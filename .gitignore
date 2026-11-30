@@ -1,0 +1,27 @@
+# Environment
+.env
+.env.*
+!.env.example
+
+# Build output
+/bin/
+/dist/
+/koala
+/koala-api
+
+# Test & coverage
+*.out
+coverage.html
+coverage.txt
+
+# Editor / OS
+.idea/
+.vscode/
+*.swp
+.DS_Store
+
+# Local runtime data
+*.db
+*.db-shm
+*.db-wal
+.koala/
