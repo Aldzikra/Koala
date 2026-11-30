@@ -21,7 +21,7 @@ func isolateHome(t *testing.T) string {
 	for _, key := range []string{
 		"KOALA_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
 		"KOALA_GEMINI_MODEL", "GEMINI_MODEL", "KOALA_GEMINI_BASE_URL",
-		"KOALA_LOG_LEVEL", "KOALA_HTTP_ADDR", "KOALA_REPO_ROOT",
+		"KOALA_LOG_LEVEL", "KOALA_HTTP_ADDR", "KOALA_REPO_ROOT", "KOALA_PROMPTS_DIR", "KOALA_DB_PATH",
 	} {
 		t.Setenv(key, "")
 	}
@@ -132,6 +132,23 @@ func TestSetInFileAndRedaction(t *testing.T) {
 	assert.NotContains(t, rendered, "super-secret")
 	assert.Contains(t, rendered, "[REDACTED]")
 	assert.False(t, strings.Contains(rendered, "api_key\": \"super-secret\""))
+}
+
+func TestPromptsDir(t *testing.T) {
+	isolateHome(t)
+	dir := t.TempDir()
+	t.Setenv("KOALA_PROMPTS_DIR", dir)
+
+	cfg := load(t, config.Options{})
+
+	assert.Equal(t, dir, cfg.Prompts.Dir)
+	value, ok := cfg.Value("prompts.dir")
+	require.True(t, ok)
+	assert.Equal(t, dir, value)
+
+	rendered, err := cfg.JSON()
+	require.NoError(t, err)
+	assert.Contains(t, rendered, "\"prompts\"")
 }
 
 func TestSetInFileRejectsUnknownKey(t *testing.T) {

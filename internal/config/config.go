@@ -25,12 +25,13 @@ const (
 // Config is the effective Koala configuration after merging defaults, the
 // config file, environment variables, and command-line flags.
 type Config struct {
-	Gemini     GeminiConfig `mapstructure:"gemini" json:"gemini"`
-	HTTP       HTTPConfig   `mapstructure:"http" json:"http"`
-	DB         DBConfig     `mapstructure:"db" json:"db"`
-	Log        LogConfig    `mapstructure:"log" json:"log"`
-	RepoRoot   string       `mapstructure:"repo_root" json:"repo_root"`
-	ConfigFile string       `mapstructure:"-" json:"-"`
+	Gemini     GeminiConfig  `mapstructure:"gemini" json:"gemini"`
+	HTTP       HTTPConfig    `mapstructure:"http" json:"http"`
+	DB         DBConfig      `mapstructure:"db" json:"db"`
+	Log        LogConfig     `mapstructure:"log" json:"log"`
+	Prompts    PromptsConfig `mapstructure:"prompts" json:"prompts"`
+	RepoRoot   string        `mapstructure:"repo_root" json:"repo_root"`
+	ConfigFile string        `mapstructure:"-" json:"-"`
 }
 
 // GeminiConfig holds Google AI Studio settings.
@@ -59,6 +60,12 @@ type DBConfig struct {
 type LogConfig struct {
 	Level  string `mapstructure:"level" json:"level"`
 	Format string `mapstructure:"format" json:"format"`
+}
+
+// PromptsConfig controls system prompt loading.
+type PromptsConfig struct {
+	// Dir overrides the embedded prompts directory when set.
+	Dir string `mapstructure:"dir" json:"dir"`
 }
 
 // Options controls how configuration is loaded.
@@ -134,6 +141,7 @@ func NewViper() *viper.Viper {
 	v.SetDefault("db.path", filepath.Join("~", defaultConfigDir, "koala.db"))
 	v.SetDefault("log.level", "info")
 	v.SetDefault("log.format", "json")
+	v.SetDefault("prompts.dir", "")
 	v.SetDefault("repo_root", ".")
 
 	v.SetEnvPrefix("KOALA")
@@ -147,7 +155,9 @@ func NewViper() *viper.Viper {
 		"gemini.base_url": {"KOALA_GEMINI_BASE_URL"},
 		"gemini.model":    {"KOALA_GEMINI_MODEL", "GEMINI_MODEL"},
 		"http.addr":       {"KOALA_HTTP_ADDR"},
+		"db.path":         {"KOALA_DB_PATH"},
 		"log.level":       {"KOALA_LOG_LEVEL"},
+		"prompts.dir":     {"KOALA_PROMPTS_DIR"},
 		"repo_root":       {"KOALA_REPO_ROOT"},
 	} {
 		// BindEnv only fails for an empty key, which cannot happen here.
@@ -241,10 +251,11 @@ func (c Config) JSON() (string, error) {
 			Temperature     float32 `json:"temperature"`
 			MaxOutputTokens int     `json:"max_output_tokens"`
 		} `json:"gemini"`
-		HTTP     HTTPConfig `json:"http"`
-		DB       DBConfig   `json:"db"`
-		Log      LogConfig  `json:"log"`
-		RepoRoot string     `json:"repo_root"`
+		HTTP     HTTPConfig    `json:"http"`
+		DB       DBConfig      `json:"db"`
+		Log      LogConfig     `json:"log"`
+		Prompts  PromptsConfig `json:"prompts"`
+		RepoRoot string        `json:"repo_root"`
 	}{}
 	redacted := c.Redacted()
 	view.Gemini.APIKey = redacted.Gemini.APIKey
@@ -257,6 +268,7 @@ func (c Config) JSON() (string, error) {
 	view.HTTP = redacted.HTTP
 	view.DB = redacted.DB
 	view.Log = redacted.Log
+	view.Prompts = redacted.Prompts
 	view.RepoRoot = redacted.RepoRoot
 
 	b, err := json.MarshalIndent(view, "", "  ")
@@ -279,6 +291,7 @@ var knownKeys = map[string]bool{
 	"db.path":                  true,
 	"log.level":                true,
 	"log.format":               true,
+	"prompts.dir":              true,
 	"repo_root":                true,
 }
 
@@ -315,6 +328,8 @@ func (c Config) Value(key string) (any, bool) {
 		return c.Log.Level, true
 	case "log.format":
 		return c.Log.Format, true
+	case "prompts.dir":
+		return c.Prompts.Dir, true
 	case "repo_root":
 		return c.RepoRoot, true
 	default:
@@ -362,6 +377,16 @@ func normalize(c *Config) error {
 	c.RepoRoot = abs
 
 	c.DB.Path = expandHome(c.DB.Path)
+
+	c.Prompts.Dir = expandHome(strings.TrimSpace(c.Prompts.Dir))
+	if c.Prompts.Dir != "" {
+		promptsDir, err := filepath.Abs(c.Prompts.Dir)
+		if err != nil {
+			return fmt.Errorf("resolve prompts dir %s: %w", c.Prompts.Dir, err)
+		}
+		c.Prompts.Dir = promptsDir
+	}
+
 	c.Log.Level = strings.ToLower(strings.TrimSpace(c.Log.Level))
 	c.Log.Format = strings.ToLower(strings.TrimSpace(c.Log.Format))
 	c.HTTP.Mode = strings.ToLower(strings.TrimSpace(c.HTTP.Mode))
