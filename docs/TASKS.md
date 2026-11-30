@@ -41,16 +41,16 @@ Backlog dikelompokkan per area. Label milestone: `[M1]`–`[M5]`.
 - [ ] [M3] tool loop (maks iterasi, timeout)
 
 ## Session
-- [ ] [M2] migration `sessions` (repo_root, status active/archived), `messages`, `tool_calls`
-- [ ] [M2] repository (SQLite)
-- [ ] [M2] service (current per repo, append, history, clear/archive)
-- [ ] [M2] handler & routes
-- [ ] [M2] `--continue` memuat sesi terakhir
+- [x] [M2] migration `sessions` (repo_root, status active/archived), `messages`, `tool_calls`
+- [x] [M2] repository (SQLite)
+- [x] [M2] service (current per repo, append, history, clear/archive)
+- [x] [M2] handler & routes
+- [x] [M2] `--continue` memuat sesi terakhir
 
 ## Prompt
-- [ ] [M2] loader template dari `prompts/`
-- [ ] [M2] system prompt default
-- [ ] [M2] variabel template (repo name, tree, tanggal)
+- [x] [M2] loader template dari `prompts/`
+- [x] [M2] system prompt default
+- [x] [M2] variabel template (repo name, tree, tanggal)
 
 ## Tool
 - [ ] [M3] interface `Tool` & registry
@@ -62,8 +62,8 @@ Backlog dikelompokkan per area. Label milestone: `[M1]`–`[M5]`.
 - [ ] [M3] truncation output
 
 ## Repository Context
-- [ ] [M2] tree (hormati `.gitignore`)
-- [ ] [M2] read file sebagai konteks
+- [x] [M2] tree (hormati `.gitignore`)
+- [x] [M2] read file sebagai konteks
 - [ ] [M4] git status
 - [ ] [M4] git diff
 - [ ] [M4] git log
@@ -88,7 +88,7 @@ Backlog dikelompokkan per area. Label milestone: `[M1]`–`[M5]`.
 - [x] [M1] `koala` (REPL) & `koala "pesan"` (one-shot)
 - [x] [M1] config (get/set/show)
 - [x] [M1] version
-- [ ] [M2] `--continue` & `/clear`
+- [x] [M2] `--continue` & `/clear`
 - [ ] [M3] prompt konfirmasi tool
 - [ ] [M4] commit
 - [ ] [M4] push
@@ -97,7 +97,7 @@ Backlog dikelompokkan per area. Label milestone: `[M1]`–`[M5]`.
 ## Testing
 - [x] [M1] unit test Gemini client (mock HTTP)
 - [x] [M1] unit test assistant service (mock provider)
-- [ ] [M2] unit test session repository (SQLite in-memory)
+- [x] [M2] unit test session repository (SQLite in-memory)
 - [ ] [M3] unit test tool sandbox & tools
 - [ ] [M5] integration test end-to-end
 - [ ] [M5] coverage ≥ 70% service layer
