@@ -1,7 +1,5 @@
 package assistant
 
-import "time"
-
 // Role identifies who produced a message.
 type Role string
 
@@ -11,14 +9,6 @@ const (
 	// RoleAssistant is a message from the model.
 	RoleAssistant Role = "assistant"
 )
-
-// Message is one conversation turn stored in a session.
-type Message struct {
-	ID        string
-	Role      Role
-	Content   string
-	CreatedAt time.Time
-}
 
 // Usage reports token accounting for a turn.
 type Usage struct {
@@ -31,6 +21,8 @@ type Usage struct {
 type ChatInput struct {
 	RepoRoot string
 	Message  string
+	// Files lists repository-relative files to include as context.
+	Files []string
 }
 
 // ChatOutput is a completed assistant turn.

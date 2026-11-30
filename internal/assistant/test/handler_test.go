@@ -4,8 +4,6 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
-	"io"
-	"log/slog"
 	"net/http"
 	"net/http/httptest"
 	"testing"
@@ -15,15 +13,26 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/aldzikra/koala/internal/assistant"
+	"github.com/aldzikra/koala/internal/repository"
 	"github.com/aldzikra/koala/pkg/gemini"
 	"github.com/aldzikra/koala/pkg/middleware"
 )
 
 func newTestRouter(t *testing.T, provider assistant.LLMProvider) *gin.Engine {
 	t.Helper()
+	return newTestRouterWith(t, provider, &fakePrompts{}, &fakeRepo{})
+}
+
+func newTestRouterWith(
+	t *testing.T,
+	provider assistant.LLMProvider,
+	prompts *fakePrompts,
+	repo *fakeRepo,
+) *gin.Engine {
+	t.Helper()
 	gin.SetMode(gin.TestMode)
-	logger := slog.New(slog.NewJSONHandler(io.Discard, nil))
-	svc := assistant.NewService(provider, assistant.NewMemoryHistory(), assistant.Options{Model: "test-model"}, logger)
+	logger := testLogger()
+	svc := newService(provider, newFakeSessions(), prompts, repo)
 	router := gin.New()
 	router.Use(middleware.RequestID())
 	assistant.RegisterRoutes(router.Group("/v1"), assistant.NewHandler(svc, logger))
@@ -86,6 +95,33 @@ func TestHandlerNonStreamSuccess(t *testing.T) {
 	assert.NotEmpty(t, body.Meta.RequestID)
 }
 
+func TestHandlerContextFiles(t *testing.T) {
+	provider := &mockProvider{
+		chatFn: func(_ context.Context, _ gemini.ChatRequest) (gemini.ChatResponse, error) {
+			return gemini.ChatResponse{Content: "ok"}, nil
+		},
+	}
+	repo := &fakeRepo{files: map[string]repository.FileContent{
+		"main.go": {Path: "main.go", Content: "package main"},
+	}}
+	prompts := &fakePrompts{}
+	router := newTestRouterWith(t, provider, prompts, repo)
+
+	rec := postMessage(t, router, map[string]any{
+		"repo_root": t.TempDir(),
+		"message":   "explain main",
+		"context": map[string]any{
+			"files": []string{"main.go"},
+		},
+	})
+
+	require.Equal(t, http.StatusOK, rec.Code)
+	files := prompts.last().Files
+	require.Len(t, files, 1)
+	assert.Equal(t, "main.go", files[0].Path)
+	assert.Equal(t, "package main", files[0].Content)
+}
+
 func TestHandlerValidationError(t *testing.T) {
 	router := newTestRouter(t, &mockProvider{})
 
@@ -103,6 +139,25 @@ func TestHandlerValidationError(t *testing.T) {
 	assert.Equal(t, "VALIDATION_ERROR", body.Error.Code)
 	assert.Equal(t, "message is required", body.Error.Message)
 	assert.Equal(t, "message is required", body.Error.Details["message"])
+}
+
+func TestHandlerContextFileValidationError(t *testing.T) {
+	router := newTestRouter(t, &mockProvider{})
+
+	rec := postMessage(t, router, map[string]any{
+		"repo_root": t.TempDir(),
+		"message":   "explain",
+		"context":   map[string]any{"files": []string{"missing.go"}},
+	})
+
+	require.Equal(t, http.StatusBadRequest, rec.Code)
+	var body struct {
+		Error struct {
+			Code string `json:"code"`
+		} `json:"error"`
+	}
+	require.NoError(t, json.Unmarshal(rec.Body.Bytes(), &body))
+	assert.Equal(t, "VALIDATION_ERROR", body.Error.Code)
 }
 
 func TestHandlerInvalidJSON(t *testing.T) {

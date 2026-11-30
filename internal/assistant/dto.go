@@ -2,9 +2,17 @@ package assistant
 
 // SendMessageRequest is the POST /v1/session/messages body.
 type SendMessageRequest struct {
-	RepoRoot string `json:"repo_root"`
-	Message  string `json:"message" binding:"required"`
-	Stream   bool   `json:"stream"`
+	RepoRoot     string         `json:"repo_root"`
+	Message      string         `json:"message" binding:"required"`
+	Stream       bool           `json:"stream"`
+	Context      ContextRequest `json:"context"`
+	ToolsEnabled bool           `json:"tools_enabled"`
+}
+
+// ContextRequest carries optional repository context supplied by the client.
+type ContextRequest struct {
+	Files          []string `json:"files"`
+	IncludeGitDiff bool     `json:"include_git_diff"`
 }
 
 // SendMessageResponse is the non-streaming chat response payload.
@@ -16,7 +24,7 @@ type SendMessageResponse struct {
 	Usage     UsageDTO      `json:"usage"`
 }
 
-// ToolCallDTO is part of the public API contract. M1 never emits tool calls.
+// ToolCallDTO is part of the public API contract. M2 never emits tool calls.
 type ToolCallDTO struct {
 	ID     string         `json:"id"`
 	Name   string         `json:"name"`
@@ -48,7 +56,11 @@ type ErrorEvent struct {
 }
 
 func (r SendMessageRequest) toInput() ChatInput {
-	return ChatInput{RepoRoot: r.RepoRoot, Message: r.Message}
+	return ChatInput{
+		RepoRoot: r.RepoRoot,
+		Message:  r.Message,
+		Files:    r.Context.Files,
+	}
 }
 
 func toResponse(out ChatOutput) SendMessageResponse {

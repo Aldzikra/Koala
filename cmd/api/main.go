@@ -15,6 +15,9 @@ import (
 
 	"github.com/aldzikra/koala/internal/assistant"
 	"github.com/aldzikra/koala/internal/config"
+	"github.com/aldzikra/koala/internal/prompt"
+	"github.com/aldzikra/koala/internal/repository"
+	"github.com/aldzikra/koala/internal/session"
 	"github.com/aldzikra/koala/internal/version"
 	"github.com/aldzikra/koala/pkg/gemini"
 	"github.com/aldzikra/koala/pkg/logger"
@@ -45,6 +48,18 @@ func run() error {
 
 	log := logger.New(cfg.Log.Level, cfg.Log.Format)
 
+	db, err := session.Open(cfg.DB.Path)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = db.Close() }()
+	sessionSvc := session.NewService(session.NewRepository(db))
+
+	promptSvc, err := prompt.NewService(cfg.Prompts.Dir)
+	if err != nil {
+		return err
+	}
+
 	geminiClient, err := gemini.NewClient(context.Background(), gemini.Config{
 		APIKey:          cfg.Gemini.APIKey,
 		Model:           cfg.Gemini.Model,
@@ -60,7 +75,9 @@ func run() error {
 
 	assistantSvc := assistant.NewService(
 		geminiClient,
-		assistant.NewMemoryHistory(),
+		sessionSvc,
+		promptSvc,
+		repository.NewService(repository.Options{}),
 		assistant.Options{Model: cfg.Gemini.Model},
 		log,
 	)
@@ -74,6 +91,7 @@ func run() error {
 
 	v1 := router.Group("/v1")
 	assistant.RegisterRoutes(v1, assistant.NewHandler(assistantSvc, log))
+	session.RegisterRoutes(v1, session.NewHandler(sessionSvc, log))
 
 	srv := &http.Server{
 		Addr:              cfg.HTTP.Addr,
@@ -122,17 +140,19 @@ func parseFlags(args []string) (cliOptions, error) {
 	fs.String("model", "", "Gemini model")
 	fs.String("log-level", "", "log level (debug, info, warn, error)")
 	fs.String("repo-root", "", "repository root used as chat context")
+	fs.String("prompts-dir", "", "directory containing prompt templates")
 
 	if err := fs.Parse(args); err != nil {
 		return cliOptions{}, err
 	}
 
 	keys := map[string]string{
-		"addr":      "http.addr",
-		"api-key":   "gemini.api_key",
-		"model":     "gemini.model",
-		"log-level": "log.level",
-		"repo-root": "repo_root",
+		"addr":        "http.addr",
+		"api-key":     "gemini.api_key",
+		"model":       "gemini.model",
+		"log-level":   "log.level",
+		"repo-root":   "repo_root",
+		"prompts-dir": "prompts.dir",
 	}
 	overrides := make(map[string]string)
 	fs.Visit(func(f *flag.Flag) {

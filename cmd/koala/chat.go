@@ -9,32 +9,27 @@ import (
 	"strings"
 
 	"github.com/aldzikra/koala/internal/assistant"
-	"github.com/aldzikra/koala/internal/config"
 	"github.com/aldzikra/koala/internal/version"
 )
 
-func runOnce(ctx context.Context, cfg *config.Config, message string) error {
-	svc, err := buildService(ctx, cfg)
-	if err != nil {
-		return err
-	}
+func runOnce(ctx context.Context, application *app, message string) error {
 	if isTerminal() {
 		printHeader(version.Version)
 	}
-	events, err := svc.Stream(ctx, assistant.ChatInput{RepoRoot: cfg.RepoRoot, Message: message})
+	events, err := application.assistant.Stream(ctx, assistant.ChatInput{
+		RepoRoot: application.cfg.RepoRoot,
+		Message:  message,
+		Files:    application.files,
+	})
 	if err != nil {
 		return err
 	}
 	return consume(events)
 }
 
-func runREPL(ctx context.Context, cfg *config.Config) error {
-	svc, err := buildService(ctx, cfg)
-	if err != nil {
-		return err
-	}
-
+func runREPL(ctx context.Context, application *app) error {
 	printHeader(version.Version)
+	printResume(ctx, application)
 	printSystem("type /help for commands, /exit to quit")
 	fmt.Println()
 
@@ -65,13 +60,24 @@ func runREPL(ctx context.Context, cfg *config.Config) error {
 		case "/help":
 			printHelp()
 			continue
+		case "/clear":
+			if _, err := application.sessions.Clear(ctx, application.cfg.RepoRoot); err != nil {
+				printError(err.Error())
+				continue
+			}
+			printSuccess("session cleared — starting fresh ʕ•ᴥ•ʔ")
+			continue
 		}
 		if strings.HasPrefix(line, "/") {
 			printError(fmt.Sprintf("unknown command %q", line))
 			continue
 		}
 
-		events, err := svc.Stream(ctx, assistant.ChatInput{RepoRoot: cfg.RepoRoot, Message: line})
+		events, err := application.assistant.Stream(ctx, assistant.ChatInput{
+			RepoRoot: application.cfg.RepoRoot,
+			Message:  line,
+			Files:    application.files,
+		})
 		if err != nil {
 			printError(err.Error())
 			continue
@@ -83,6 +89,37 @@ func runREPL(ctx context.Context, cfg *config.Config) error {
 			printError(err.Error())
 		}
 		fmt.Println()
+	}
+}
+
+// printResume tells the developer whether an earlier conversation is being
+// continued. Koala keeps one active session per repository, so this is always
+// the same conversation until /clear is used.
+func printResume(ctx context.Context, application *app) {
+	current, ok, err := application.sessions.Lookup(ctx, application.cfg.RepoRoot)
+	if err != nil {
+		printError(err.Error())
+		return
+	}
+
+	switch {
+	case ok:
+		history, historyErr := application.sessions.History(ctx, current.ID)
+		if historyErr != nil {
+			printError(historyErr.Error())
+			return
+		}
+		if len(history) > 0 {
+			printSystem(fmt.Sprintf("resumed session — %d earlier message(s)", len(history)))
+		} else {
+			printSystem("resumed empty session")
+		}
+	case opts.continueSession:
+		printSystem("no previous session found — starting a new one")
+	}
+
+	if len(application.files) > 0 {
+		printSystem("context files: " + strings.Join(application.files, ", "))
 	}
 }
 

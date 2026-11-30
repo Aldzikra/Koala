@@ -58,6 +58,7 @@ func printError(message string) {
 func printHelp() {
 	fmt.Println(tealS.Render("commands"))
 	fmt.Println("  /help         show this help")
+	fmt.Println("  /clear        archive this conversation and start fresh")
 	fmt.Println("  /exit, /quit  leave the chat")
 }
 
