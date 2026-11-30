@@ -1,0 +1,66 @@
+package assistant
+
+// SendMessageRequest is the POST /v1/session/messages body.
+type SendMessageRequest struct {
+	RepoRoot string `json:"repo_root"`
+	Message  string `json:"message" binding:"required"`
+	Stream   bool   `json:"stream"`
+}
+
+// SendMessageResponse is the non-streaming chat response payload.
+type SendMessageResponse struct {
+	MessageID string        `json:"message_id"`
+	Role      string        `json:"role"`
+	Content   string        `json:"content"`
+	ToolCalls []ToolCallDTO `json:"tool_calls"`
+	Usage     UsageDTO      `json:"usage"`
+}
+
+// ToolCallDTO is part of the public API contract. M1 never emits tool calls.
+type ToolCallDTO struct {
+	ID     string         `json:"id"`
+	Name   string         `json:"name"`
+	Args   map[string]any `json:"args"`
+	Status string         `json:"status"`
+}
+
+// UsageDTO is the public token usage shape.
+type UsageDTO struct {
+	InputTokens  int `json:"input_tokens"`
+	OutputTokens int `json:"output_tokens"`
+}
+
+// TokenEvent is an SSE "token" payload.
+type TokenEvent struct {
+	Text string `json:"text"`
+}
+
+// DoneEvent is an SSE "done" payload.
+type DoneEvent struct {
+	MessageID string   `json:"message_id"`
+	Usage     UsageDTO `json:"usage"`
+}
+
+// ErrorEvent is an SSE "error" payload.
+type ErrorEvent struct {
+	Code    string `json:"code"`
+	Message string `json:"message"`
+}
+
+func (r SendMessageRequest) toInput() ChatInput {
+	return ChatInput{RepoRoot: r.RepoRoot, Message: r.Message}
+}
+
+func toResponse(out ChatOutput) SendMessageResponse {
+	return SendMessageResponse{
+		MessageID: out.MessageID,
+		Role:      string(RoleAssistant),
+		Content:   out.Content,
+		ToolCalls: []ToolCallDTO{},
+		Usage:     toUsageDTO(out.Usage),
+	}
+}
+
+func toUsageDTO(usage Usage) UsageDTO {
+	return UsageDTO{InputTokens: usage.InputTokens, OutputTokens: usage.OutputTokens}
+}
