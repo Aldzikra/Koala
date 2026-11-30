@@ -1,0 +1,143 @@
+package config_test
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/aldzikra/koala/internal/config"
+)
+
+// isolateHome points HOME at a temp dir so tests never read the developer's
+// real ~/.koala/config.yaml.
+func isolateHome(t *testing.T) string {
+	t.Helper()
+	home := t.TempDir()
+	t.Setenv("HOME", home)
+	for _, key := range []string{
+		"KOALA_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
+		"KOALA_GEMINI_MODEL", "GEMINI_MODEL", "KOALA_GEMINI_BASE_URL",
+		"KOALA_LOG_LEVEL", "KOALA_HTTP_ADDR", "KOALA_REPO_ROOT",
+	} {
+		t.Setenv(key, "")
+	}
+	return home
+}
+
+func load(t *testing.T, opts config.Options) *config.Config {
+	t.Helper()
+	opts.EnvFiles = []string{}
+	cfg, err := config.Load(opts)
+	require.NoError(t, err)
+	return cfg
+}
+
+func TestLoadDefaults(t *testing.T) {
+	isolateHome(t)
+
+	cfg := load(t, config.Options{})
+
+	assert.Equal(t, config.DefaultModel, cfg.Gemini.Model)
+	assert.Equal(t, "127.0.0.1:8080", cfg.HTTP.Addr)
+	assert.Equal(t, "release", cfg.HTTP.Mode)
+	assert.Equal(t, "info", cfg.Log.Level)
+	assert.Equal(t, "json", cfg.Log.Format)
+	assert.Empty(t, cfg.Gemini.APIKey)
+	assert.True(t, filepath.IsAbs(cfg.RepoRoot))
+}
+
+func TestLoadPrecedence(t *testing.T) {
+	home := isolateHome(t)
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".koala"), 0o700))
+	configFile := filepath.Join(home, ".koala", "config.yaml")
+	require.NoError(t, os.WriteFile(configFile, []byte(`
+gemini:
+  model: file-model
+  max_retries: 1
+log:
+  level: warn
+`), 0o600))
+
+	t.Setenv("KOALA_GEMINI_MODEL", "env-model")
+	t.Setenv("KOALA_LOG_LEVEL", "debug")
+
+	cfg := load(t, config.Options{
+		Flags: map[string]string{
+			"gemini.model":       "flag-model",
+			"gemini.max_retries": "7",
+		},
+	})
+
+	assert.Equal(t, "flag-model", cfg.Gemini.Model, "flag beats env and file")
+	assert.Equal(t, 7, cfg.Gemini.MaxRetries, "flag beats file")
+	assert.Equal(t, "debug", cfg.Log.Level, "env beats file")
+}
+
+func TestExplicitMissingConfigFails(t *testing.T) {
+	isolateHome(t)
+
+	_, err := config.Load(config.Options{
+		ConfigPath: filepath.Join(t.TempDir(), "missing.yaml"),
+		EnvFiles:   []string{},
+	})
+
+	require.Error(t, err)
+}
+
+func TestValidateForChat(t *testing.T) {
+	isolateHome(t)
+	cfg := load(t, config.Options{})
+
+	require.Error(t, cfg.ValidateForChat())
+
+	cfg.Gemini.APIKey = "test-key"
+	require.NoError(t, cfg.ValidateForChat())
+}
+
+func TestInvalidBaseURL(t *testing.T) {
+	isolateHome(t)
+
+	_, err := config.Load(config.Options{
+		EnvFiles: []string{},
+		Flags:    map[string]string{"gemini.base_url": "not-a-url"},
+	})
+
+	require.Error(t, err)
+}
+
+func TestSetInFileAndRedaction(t *testing.T) {
+	isolateHome(t)
+	path := filepath.Join(t.TempDir(), "config.yaml")
+
+	require.NoError(t, config.SetInFile(path, "gemini.api_key", "super-secret"))
+	require.NoError(t, config.SetInFile(path, "gemini.model", "gemini-test"))
+
+	info, err := os.Stat(path)
+	require.NoError(t, err)
+	assert.Equal(t, os.FileMode(0o600), info.Mode().Perm())
+
+	cfg := load(t, config.Options{ConfigPath: path})
+	assert.Equal(t, "super-secret", cfg.Gemini.APIKey)
+	assert.Equal(t, "gemini-test", cfg.Gemini.Model)
+
+	redacted := cfg.Redacted()
+	assert.Equal(t, "[REDACTED]", redacted.Gemini.APIKey)
+
+	rendered, err := cfg.JSON()
+	require.NoError(t, err)
+	assert.NotContains(t, rendered, "super-secret")
+	assert.Contains(t, rendered, "[REDACTED]")
+	assert.False(t, strings.Contains(rendered, "api_key\": \"super-secret\""))
+}
+
+func TestSetInFileRejectsUnknownKey(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "config.yaml")
+
+	err := config.SetInFile(path, "not.a.key", "value")
+
+	require.Error(t, err)
+}
