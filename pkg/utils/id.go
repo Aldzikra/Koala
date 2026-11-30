@@ -1,20 +1,10 @@
 // Package utils contains small, dependency-free helpers shared across Koala.
 package utils
 
-import (
-	"crypto/rand"
-	"encoding/hex"
-)
+import "github.com/oklog/ulid/v2"
 
-// NewID returns a random identifier with the supplied prefix, for example
-// "msg_9f2c...". Random IDs are sufficient for M1; ULIDs arrive with the
-// persistent session store in M2.
+// NewID returns a time-ordered ULID with the supplied prefix, for example
+// "msg_01J8...". ULIDs make persisted rows naturally sortable by creation.
 func NewID(prefix string) string {
-	var b [16]byte
-	if _, err := rand.Read(b[:]); err != nil {
-		// crypto/rand.Read does not fail on supported platforms. Returning a
-		// short ID keeps the process alive if it ever does.
-		return prefix + "_" + "00000000000000000000000000000000"
-	}
-	return prefix + "_" + hex.EncodeToString(b[:])
+	return prefix + "_" + ulid.Make().String()
 }
