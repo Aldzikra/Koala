@@ -1,0 +1,146 @@
+# Architecture
+
+## Overview
+
+Koala memakai arsitektur client–server sederhana:
+
+- **CLI** adalah klien tipis: mengambil input, menampilkan output streaming, meminta konfirmasi user.
+- **Core API** (`cmd/api`) berisi semua logika: orkestrasi assistant, session, prompt, tool calling, dan integrasi Gemini.
+
+Di MVP, CLI dan API bisa berjalan dalam satu proses (CLI memanggil service secara langsung) atau terpisah (CLI → HTTP API). Desain service dibuat agnostik terhadap transport sehingga keduanya bisa didukung.
+
+## High Level Diagram
+
+```
+┌──────────┐
+│   CLI    │  cobra commands, REPL, renderer
+└────┬─────┘
+     │ HTTP / SSE (atau direct call)
+     ▼
+┌────────────────────┐
+│ Assistant Service  │  orkestrasi percakapan & tool loop
+└────┬──────────┬────┘
+     │          │
+     ▼          ▼
+┌─────────┐  ┌─────────────┐
+│ Session │  │   Prompt    │
+└─────────┘  └─────────────┘
+     │
+     ▼
+┌────────────────────┐
+│  Gemini Provider   │  pkg/gemini
+└────┬───────────────┘
+     │ function call
+     ▼
+┌────────────────────┐
+│   Tool Executor    │  internal/tool
+└────┬───────────────┘
+     ▼
+┌────────────────────┐
+│ Git / File System  │  pkg/git, os
+└────────────────────┘
+```
+
+## Components
+
+| Komponen | Lokasi | Tanggung jawab |
+|---|---|---|
+| **Assistant** | `internal/assistant` | Menerima pesan user, membangun konteks, menjalankan loop LLM ↔ tool, menyimpan hasil ke session |
+| **Gemini** | `pkg/gemini` | Wrapper client Google AI Studio: chat, stream, function calling, retry, mapping error |
+| **Tool** | `internal/tool` | Registry tools, validasi argumen, sandbox path, eksekusi, kebijakan konfirmasi |
+| **Repository** | `internal/repository` | Konteks repository: tree, file, git status/diff (fitur domain, bukan data-access layer) |
+| **Prompt** | `internal/prompt` | Memuat dan merender template system prompt dari `prompts/` |
+| **Session** | `internal/session` | Satu sesi aktif per repo: riwayat, lanjut, clear |
+| **Git** | `pkg/git` | Wrapper perintah git (read, write, pull/push) dengan whitelist |
+| **Config** | `internal/config` | Memuat konfigurasi dari env, file, flag (viper) |
+| **Logger** | `pkg/logger` | Structured logging (slog), redaksi secret |
+
+## Request Flow
+
+Alur chat tanpa tool:
+
+```
+User
+ ↓  ketik pesan
+CLI
+ ↓  POST /v1/session/messages (stream)
+Assistant Handler
+ ↓  validasi DTO
+Assistant Service
+ ↓  load session + render system prompt
+Gemini Provider
+ ↓  stream tokens
+Assistant Service
+ ↓  simpan pesan user & assistant
+CLI
+ ↓  render token per token
+User
+```
+
+## Tool Calling Flow
+
+```
+User
+ ↓
+CLI
+ ↓
+Assistant
+ ↓  kirim pesan + deklarasi tools
+Gemini
+ ↓  respons: functionCall{name, args}
+Tool Executor
+ ↓  validasi args, cek sandbox, (konfirmasi user jika write)
+Git / File System
+ ↓  hasil
+Tool Executor
+ ↓  functionResponse
+Gemini
+ ↓  (bisa memanggil tool lagi → ulangi loop)
+Response
+ ↓
+User
+```
+
+Aturan loop:
+
+- Maksimum iterasi tool per pesan: **10** (configurable) untuk mencegah infinite loop.
+- Setiap tool punya timeout (default 10 detik).
+- Output tool dipotong bila melebihi batas (default 32 KB) agar tidak menghabiskan context window.
+- Tool yang bersifat destruktif (`write_file`, `git_commit`, `git_push`, `git_pull`, dst.) mengembalikan status `pending_confirmation` ke CLI; eksekusi baru dilakukan setelah user menyetujui.
+- Semua tool call dan hasilnya disimpan di session agar bisa diaudit.
+
+## Data Storage
+
+- MVP: SQLite (file lokal di `~/.koala/koala.db`), migrasi di folder `migrations/`.
+- Tabel utama: `sessions`, `messages`, `tool_calls`.
+
+## Error Handling
+
+| Sumber | Strategi |
+|---|---|
+| Gemini 429 / 5xx | Retry exponential backoff (maks 3x) |
+| Gemini 4xx lain | Kembalikan error ke user dengan pesan jelas |
+| Tool error | Dikirim ke Gemini sebagai functionResponse berisi error, agar model bisa memperbaiki |
+| Path di luar sandbox | Ditolak, dicatat di log level warn |
+| Timeout | Context cancellation dipropagasi ke semua layer |
+
+## Future Architecture
+
+- **Provider abstraction**: `LLMProvider` interface dengan implementasi Gemini, OpenAI, Anthropic, Ollama.
+- **Vector index**: embedding repository untuk semantic search.
+- **Agent layer**: planner/coder/reviewer di atas assistant service.
+- **Plugin tools**: tools eksternal via MCP atau binary plugin.
+- **Multi-client**: IDE extension dan web UI memakai API yang sama.
+
+```
+Clients (CLI, IDE, Web)
+        ↓
+     API Gateway
+        ↓
+   Agent Orchestrator
+        ↓
+ ┌──────┼──────────┐
+ ▼      ▼          ▼
+LLM   Tools     Memory/Vector
+Providers  Plugins
+```
