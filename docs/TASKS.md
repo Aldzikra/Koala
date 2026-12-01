@@ -103,7 +103,7 @@ Backlog dikelompokkan per area. Label milestone: `[M1]`–`[M5]`.
 - [x] [M5] coverage ≥ 70% service layer
 
 ## Release
-- [ ] [M5] goreleaser multi-platform
+- [x] [M5] goreleaser multi-platform
 - [x] [M5] README & quickstart
 - [x] [M5] lengkapi API.md
-- [ ] [M5] tag v1.0.0
+- [x] [M5] tag v1.0.0
