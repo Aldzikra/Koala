@@ -1,0 +1,184 @@
+package cli
+
+import (
+	"bufio"
+	"context"
+	"encoding/json"
+	"fmt"
+	"io"
+	"os"
+	"sort"
+	"strings"
+	"sync"
+
+	"github.com/charmbracelet/lipgloss"
+	"github.com/charmbracelet/x/term"
+
+	"github.com/aldzikra/koala/pkg/logger"
+)
+
+var (
+	brass  = lipgloss.Color("#F2A33A")
+	teal   = lipgloss.Color("#5EC4B6")
+	green  = lipgloss.Color("#7FD17F")
+	red    = lipgloss.Color("#F2766B")
+	muted  = lipgloss.Color("#8A8A8A")
+	bold   = lipgloss.NewStyle().Bold(true)
+	brassB = bold.Foreground(brass)
+	tealS  = lipgloss.NewStyle().Foreground(teal)
+	greenS = lipgloss.NewStyle().Foreground(green)
+	redS   = lipgloss.NewStyle().Foreground(red)
+	mutedS = lipgloss.NewStyle().Foreground(muted)
+)
+
+// confirmLines lists every tool argument so nothing is approved unseen.
+func confirmLines(name string, raw json.RawMessage) []string {
+	var args map[string]any
+	if err := json.Unmarshal(raw, &args); err != nil {
+		return []string{sanitize(string(raw))}
+	}
+	keys := make([]string, 0, len(args))
+	for key := range args {
+		keys = append(keys, key)
+	}
+	sort.Strings(keys)
+
+	var lines []string
+	for _, key := range keys {
+		value := fmt.Sprint(args[key])
+		if list, ok := args[key].([]any); ok {
+			parts := make([]string, len(list))
+			for i, item := range list {
+				parts[i] = fmt.Sprint(item)
+			}
+			value = strings.Join(parts, ", ")
+		}
+		if name == "write_file" && key == "content" {
+			value = fmt.Sprintf("%d lines", strings.Count(strings.TrimSuffix(value, "\n"), "\n")+1)
+		}
+		lines = append(lines, strings.Split(sanitize(key+": "+value), "\n")...)
+	}
+	return lines
+}
+
+// confirmTool asks for approval in one-shot mode. all means stop asking for
+// the rest of this run.
+func confirmTool(ctx context.Context, application *app, req confirmRequest) (allow, all bool) {
+	if !isInteractive() {
+		return false, false
+	}
+	fmt.Println(renderPreview(ctx, application, req.tool, req.args, termWidth()))
+	fmt.Print("  Allow? " + mutedS.Render("[y]es / [a]llow all / [N]o "))
+	answer, err := readLine(ctx)
+	if err != nil {
+		fmt.Println()
+		return false, false
+	}
+	switch strings.ToLower(strings.TrimSpace(answer)) {
+	case "y", "yes":
+		return true, false
+	case "a", "all":
+		return true, true
+	}
+	return false, false
+}
+
+// clearTerminal starts on an empty screen. The old content is scrolled up
+// rather than erased, so it stays in the scrollback.
+func clearTerminal() {
+	if _, height, err := term.GetSize(os.Stdout.Fd()); err == nil {
+		fmt.Print(strings.Repeat("\n", max(height-1, 0)) + "\x1b[H\x1b[2J")
+	}
+}
+
+func printBox(title string, lines []string) {
+	body := append([]string{brassB.Render(title)}, lines...)
+	fmt.Println(lipgloss.NewStyle().
+		Border(lipgloss.RoundedBorder()).BorderForeground(brass).
+		Padding(0, 1).MarginLeft(2).
+		Width(min(termWidth()-6, 96)).Render(strings.Join(body, "\n")))
+}
+
+// confirm asks a yes/no question. Anything but an explicit yes, including a
+// non-interactive terminal, means no.
+func confirm(ctx context.Context, question string) bool {
+	if !isInteractive() {
+		return false
+	}
+	fmt.Print(question + " " + mutedS.Render("[y/N] "))
+	answer, err := readLine(ctx)
+	if err != nil {
+		fmt.Println()
+		return false
+	}
+	answer = strings.ToLower(strings.TrimSpace(answer))
+	return answer == "y" || answer == "yes"
+}
+
+var (
+	stdinOnce  sync.Once
+	stdinLines = make(chan string)
+)
+
+// readLine is the only stdin reader, shared by the chat prompt and
+// confirmations so neither buffers the other's input. It returns io.EOF at end
+// of input and stops waiting when ctx is canceled.
+func readLine(ctx context.Context) (string, error) {
+	stdinOnce.Do(func() {
+		go func() {
+			defer close(stdinLines)
+			reader := bufio.NewReader(os.Stdin)
+			for {
+				line, err := reader.ReadString('\n')
+				if line != "" {
+					stdinLines <- strings.TrimRight(line, "\r\n")
+				}
+				if err != nil {
+					return
+				}
+			}
+		}()
+	})
+	select {
+	case line, ok := <-stdinLines:
+		if !ok {
+			return "", io.EOF
+		}
+		return line, nil
+	case <-ctx.Done():
+		return "", ctx.Err()
+	}
+}
+
+const clearLine = "\r\x1b[K"
+
+func printSpinner(frame int) {
+	fmt.Print(clearLine + "  " + tealS.Render(spinnerFrames[frame%len(spinnerFrames)]) +
+		mutedS.Render(" thinking… ctrl+c to stop"))
+}
+
+func printSystem(message string) {
+	fmt.Println(mutedS.Render(message))
+}
+
+func printSuccess(message string) {
+	fmt.Println(greenS.Render("✓ " + message))
+}
+
+func printError(message string) {
+	fmt.Fprintln(os.Stderr, redS.Render("✗ ")+logger.RedactString(message))
+	if mentionsKey(message) {
+		fmt.Fprintln(os.Stderr, mutedS.Render("  to set or replace the key: koala auth"))
+	}
+}
+
+func isTerminal() bool { return term.IsTerminal(os.Stdout.Fd()) }
+
+func isInteractive() bool { return isTerminal() && term.IsTerminal(os.Stdin.Fd()) }
+
+func termWidth() int {
+	if width, _, err := term.GetSize(os.Stdout.Fd()); err == nil && width > 20 {
+		return width
+	}
+	return 80
+}

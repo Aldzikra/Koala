@@ -1,0 +1,590 @@
+package cli
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"os"
+	"os/exec"
+	"strings"
+	"time"
+
+	"github.com/charmbracelet/bubbles/key"
+	"github.com/charmbracelet/bubbles/textarea"
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/lipgloss"
+
+	"github.com/aldzikra/koala/internal/assistant"
+	"github.com/aldzikra/koala/internal/session"
+)
+
+// permissionMode decides which tools run without asking. It lasts for this
+// process only, so a new session always starts by asking.
+type permissionMode int
+
+const (
+	modeAsk permissionMode = iota
+	modeEdits
+	modePlan
+	modeAll
+)
+
+const (
+	maxInputRows = 10
+	maxMenuRows  = 8
+	maxUndo      = 100
+	suggestion   = "explain this repo"
+	// dialogGuard ignores keys typed just before a permission dialog appeared.
+	dialogGuard  = 200 * time.Millisecond
+	confirmAgain = 2 * time.Second
+)
+
+type (
+	eventMsg    struct{ event assistant.Event }
+	turnEndMsg  struct{ err error }
+	tickMsg     struct{}
+	filesMsg    []string
+	settingsMsg struct{ err error }
+	turnMsg     struct {
+		events <-chan assistant.Event
+		err    error
+	}
+)
+
+// dialog is an open permission question.
+type dialog struct {
+	req    confirmRequest
+	cursor int
+	opened time.Time
+}
+
+type model struct {
+	ctx   context.Context
+	app   *app
+	print func(string)
+
+	width, height int
+	input         textarea.Model
+	mode          permissionMode
+	allowed       map[string]bool // tools allowed for the rest of this process
+	dialog        *dialog
+
+	// Editing.
+	history      []string
+	historyIndex int
+	draft        string
+	undo         []string
+	killed       string
+	menu         []menuItem
+	menuCursor   int
+	menuClosed   bool
+	showHelp     bool
+	searching    bool
+	query        string
+	searchSkip   int
+	files        []string
+	lastEsc      time.Time
+	lastQuit     time.Time
+	hint         string
+
+	// Running turn.
+	cancel      context.CancelFunc
+	events      <-chan assistant.Event
+	interrupted bool
+	started     time.Time
+	frame       int
+	md          *markdown
+	inText      bool
+	away        bool
+	ranTool     bool
+	queue       []string
+	pendingCmd  string
+	lastOutput  string
+	usage       assistant.Usage
+}
+
+func newModel(ctx context.Context, application *app, print func(string)) *model {
+	input := textarea.New()
+	input.Placeholder = fmt.Sprintf("Try %q (tab)", suggestion)
+	input.ShowLineNumbers = false
+	input.CharLimit = 0
+	input.MaxHeight = 0
+	input.SetPromptFunc(2, func(line int) string {
+		if line == 0 {
+			return "❯ "
+		}
+		return "  "
+	})
+	input.FocusedStyle = textarea.Style{
+		Prompt: brassB, Placeholder: mutedS,
+		Text: lipgloss.NewStyle(), CursorLine: lipgloss.NewStyle(),
+	}
+	input.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("alt+enter", "ctrl+j"))
+	input.KeyMap.WordForward.SetKeys("alt+right", "ctrl+right", "alt+f")
+	input.KeyMap.WordBackward.SetKeys("alt+left", "ctrl+left", "alt+b")
+	input.SetHeight(1)
+	input.Focus()
+
+	m := &model{
+		ctx: ctx, app: application, print: print,
+		width: termWidth(), height: 24,
+		input: input, allowed: map[string]bool{}, md: &markdown{},
+	}
+	m.resize()
+	return m
+}
+
+func (m *model) Init() tea.Cmd { return tea.Batch(textarea.Blink, m.loadFiles) }
+
+func (m *model) loadFiles() tea.Msg {
+	tree, err := m.app.repo.Tree(m.ctx, m.app.repoRoot)
+	if err != nil {
+		return nil
+	}
+	var files filesMsg
+	for _, entry := range tree.Entries {
+		if !entry.IsDir {
+			files = append(files, entry.Path)
+		}
+	}
+	return files
+}
+
+func (m *model) working() bool { return m.cancel != nil }
+
+func (m *model) resize() {
+	m.input.SetWidth(max(m.width-1, 10))
+	m.md.width = m.width
+	m.fitInput()
+}
+
+// fitInput grows the box with its content.
+func (m *model) fitInput() {
+	rows, width := 0, max(m.input.Width(), 1)
+	for _, line := range strings.Split(m.input.Value(), "\n") {
+		rows += lipgloss.Width(line)/width + 1
+	}
+	m.input.SetHeight(min(rows, maxInputRows))
+}
+
+func (m *model) SetInput(value string) {
+	m.input.SetHeight(maxInputRows)
+	m.input.SetValue(value)
+	m.fitInput()
+	m.refreshMenu()
+}
+
+func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	switch msg := msg.(type) {
+	case tea.WindowSizeMsg:
+		m.width, m.height = msg.Width, msg.Height
+		m.resize()
+		return m, nil
+	case filesMsg:
+		m.files = msg
+		return m, nil
+	case tickMsg:
+		if !m.working() {
+			return m, nil
+		}
+		m.frame++
+		return m, tick()
+	case turnMsg:
+		if msg.err != nil {
+			return m, m.endTurn(msg.err)
+		}
+		m.events = msg.events
+		return m, m.wait()
+	case eventMsg:
+		return m, m.handleEvent(msg.event)
+	case confirmRequest:
+		return m, m.handleConfirm(msg)
+	case turnEndMsg:
+		return m, m.endTurn(msg.err)
+	case settingsMsg:
+		m.away = false
+		if err := m.app.reload(m.ctx); err != nil {
+			msg.err = err
+		}
+		if msg.err != nil {
+			m.print("  ⎿  " + mutedS.Render("nothing changed"))
+			return m, nil
+		}
+		active := m.app.Cfg.Active()
+		m.print("  ⎿  " + greenS.Render("using "+active.Name+" · "+sanitize(active.Model)))
+		return m, nil
+	case tea.KeyMsg:
+		return m, m.handleKey(msg)
+	}
+	var cmd tea.Cmd
+	m.input, cmd = m.input.Update(msg)
+	return m, cmd
+}
+
+// --- turn ---------------------------------------------------------------
+
+func tick() tea.Cmd {
+	return tea.Tick(120*time.Millisecond, func(time.Time) tea.Msg { return tickMsg{} })
+}
+
+// begin starts a turn whose events come from start, which may block.
+func (m *model) begin(start func(context.Context) (<-chan assistant.Event, error)) tea.Cmd {
+	ctx, cancel := context.WithCancel(m.ctx)
+	m.cancel = cancel
+	m.interrupted, m.inText, m.ranTool = false, false, false
+	m.started = time.Now()
+	m.md = &markdown{width: m.width}
+	return tea.Batch(tick(), func() tea.Msg {
+		events, err := start(ctx)
+		return turnMsg{events: events, err: err}
+	})
+}
+
+// wait delivers the next event or permission request. One wait is outstanding
+// at a time, which keeps output in order.
+func (m *model) wait() tea.Cmd {
+	events, confirms := m.events, m.app.Confirms
+	return func() tea.Msg {
+		select {
+		case req := <-confirms:
+			return req
+		case event, ok := <-events:
+			if !ok {
+				return turnEndMsg{}
+			}
+			return eventMsg{event}
+		}
+	}
+}
+
+func (m *model) handleEvent(event assistant.Event) tea.Cmd {
+	switch event.Type {
+	case assistant.EventToken:
+		m.printText(m.md.Write(event.Text))
+	case assistant.EventToolCall:
+		m.endText()
+		m.print("\n" + renderToolCall(event.Tool, event.Args, m.width))
+	case assistant.EventToolResult:
+		m.lastOutput, m.ranTool = event.Text, true
+		m.print(renderToolResult(event.Text, event.Failed, m.width))
+	case assistant.EventDone:
+		if event.Usage != nil {
+			m.usage = *event.Usage
+		}
+	case assistant.EventError:
+		err := errors.New("stream failed")
+		if event.Err != nil {
+			err = fmt.Errorf("%s: %s", event.Err.Kind, event.Err.Message)
+		}
+		return m.endTurn(err)
+	}
+	return m.wait()
+}
+
+// printText moves finished lines into the scrollback, marking the first one.
+func (m *model) printText(text string) {
+	if !m.inText {
+		text = strings.TrimLeft(text, "\n")
+		for strings.HasPrefix(text, "  \n") {
+			text = strings.TrimPrefix(text, "  \n")
+		}
+		if text == "" {
+			return
+		}
+		m.inText = true
+		text = "\n● " + strings.TrimPrefix(text, "  ")
+	}
+	if text != "" {
+		m.print(strings.TrimSuffix(text, "\n"))
+	}
+}
+
+func (m *model) endText() {
+	m.printText(m.md.Flush())
+	m.md = &markdown{width: m.width}
+	m.inText = false
+}
+
+func (m *model) endTurn(err error) tea.Cmd {
+	if !m.working() {
+		return nil
+	}
+	m.endText()
+	m.cancel()
+	m.cancel, m.events, m.dialog = nil, nil, nil
+	draft := m.pendingCmd
+	m.pendingCmd = ""
+
+	switch {
+	case m.interrupted:
+		m.print("  ⎿  " + redS.Render("Interrupted") + mutedS.Render(" · what should Koala do instead?"))
+		draft = strings.TrimSpace(strings.Join(append(m.queue, draft, m.input.Value()), "\n"))
+		m.queue = nil
+		m.SetInput(draft)
+	case err != nil:
+		m.print("  ⎿  " + errorLine(err.Error()))
+		if m.ranTool {
+			m.print("     " + mutedS.Render(`finished steps are kept; say "continue" to pick up from here`))
+		}
+		if len(m.queue) > 0 {
+			m.SetInput(strings.TrimSpace(strings.Join(append(m.queue, m.input.Value()), "\n")))
+			m.queue = nil
+		}
+	case len(m.queue) > 0:
+		var cmds []tea.Cmd
+		for len(m.queue) > 0 && !m.working() {
+			next := m.queue[0]
+			m.queue = m.queue[1:]
+			cmds = append(cmds, m.submit(next))
+		}
+		return tea.Batch(cmds...)
+	}
+	return m.loadFiles
+}
+
+func (m *model) interrupt() {
+	if !m.working() {
+		return
+	}
+	m.interrupted = true
+	if m.dialog != nil {
+		m.dialog.req.reply <- false
+		m.dialog = nil
+	}
+	m.cancel()
+}
+
+// --- permissions --------------------------------------------------------
+
+// autoAnswer reports whether a tool can be answered without asking.
+func (m *model) autoAnswer(tool string) (allow, decided bool) {
+	switch {
+	case m.interrupted:
+		return false, true
+	case m.mode == modePlan:
+		return false, true
+	case m.mode == modeAll, m.allowed[tool], m.mode == modeEdits && tool == "write_file":
+		return true, true
+	}
+	return false, false
+}
+
+func (m *model) handleConfirm(req confirmRequest) tea.Cmd {
+	if allow, decided := m.autoAnswer(req.tool); decided {
+		req.reply <- allow
+		return m.wait()
+	}
+	m.endText()
+	// The preview goes to the scrollback so a long one can be read in full.
+	m.print(renderPreview(m.ctx, m.app, req.tool, req.args, m.width))
+	if req.slash == "/commit" {
+		// Refusing /commit puts the message back in the input for editing.
+		m.pendingCmd = "/commit " + commitMessage(req.args)
+	}
+	m.dialog = &dialog{req: req, opened: time.Now()}
+	return nil
+}
+
+func dialogOptions(tool string) []string {
+	return []string{
+		"Yes",
+		"Yes, and don't ask again for " + toolTitle(tool),
+		"Yes, allow all and don't ask again",
+		"No, and tell Koala what to do differently",
+	}
+}
+
+func (m *model) answer(choice int) tea.Cmd {
+	d := m.dialog
+	m.dialog = nil
+	switch choice {
+	case 1:
+		m.allowed[d.req.tool] = true
+	case 2:
+		m.mode = modeAll
+	case 3:
+		m.dialog = d
+		m.interrupt()
+		return m.wait()
+	}
+	m.pendingCmd = ""
+	d.req.reply <- true
+	return m.wait()
+}
+
+func (m *model) dialogKey(msg tea.KeyMsg) tea.Cmd {
+	if time.Since(m.dialog.opened) < dialogGuard {
+		return nil
+	}
+	count := len(dialogOptions(""))
+	switch msg.String() {
+	case "up", "ctrl+p", "k":
+		m.dialog.cursor = (m.dialog.cursor + count - 1) % count
+	case "down", "ctrl+n", "j", "tab":
+		m.dialog.cursor = (m.dialog.cursor + 1) % count
+	case "enter":
+		return m.answer(m.dialog.cursor)
+	case "1", "y":
+		return m.answer(0)
+	case "2":
+		return m.answer(1)
+	case "3":
+		return m.answer(2)
+	case "shift+tab":
+		// Same shortcut as the input: move to the next mode, then re-decide.
+		m.cycleMode()
+		if allow, decided := m.autoAnswer(m.dialog.req.tool); decided && allow {
+			return m.answer(0)
+		}
+	case "4", "n", "esc", "ctrl+c":
+		return m.answer(3)
+	}
+	return nil
+}
+
+func (m *model) cycleMode() {
+	if m.mode >= modePlan {
+		m.mode = modeAsk
+		return
+	}
+	m.mode++
+}
+
+// --- commands -----------------------------------------------------------
+
+func (m *model) submit(text string) tea.Cmd {
+	text = strings.TrimSpace(text)
+	if text == "" {
+		return nil
+	}
+	name, rest, _ := strings.Cut(text, " ")
+	isCommand := strings.HasPrefix(text, "/") && !strings.Contains(name[1:], "/")
+	if m.working() {
+		m.queue = append(m.queue, text)
+		return nil
+	}
+	if name != "/clear" {
+		m.print(renderUser(text, m.width))
+	}
+	if !isCommand {
+		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
+			return m.app.assistant.Stream(ctx, assistant.ChatInput{
+				RepoRoot: m.app.Cfg.RepoRoot,
+				Message:  text,
+				Files:    append(append([]string(nil), m.app.files...), m.Mentions(text)...),
+			})
+		})
+	}
+
+	switch name {
+	case "/exit", "/quit":
+		return tea.Quit
+	case "/help":
+		m.print(renderHelp())
+	case "/clear":
+		if _, err := m.app.sessions.Clear(m.ctx, m.app.Cfg.RepoRoot); err != nil {
+			m.print(errorLine(err.Error()))
+			return nil
+		}
+		m.usage = assistant.Usage{}
+		m.lastOutput = ""
+		return tea.Sequence(tea.ClearScreen, func() tea.Msg {
+			m.print(renderWelcome(m.ctx, m.app) + "\n  ⎿  " + mutedS.Render("started a new conversation"))
+			return nil
+		})
+	case "/auth", "/provider", "/model":
+		return m.runSettings(strings.TrimPrefix(name, "/"), strings.TrimSpace(rest))
+	case "/permissions":
+		if strings.TrimSpace(rest) == "reset" {
+			m.mode, m.allowed = modeAsk, map[string]bool{}
+		}
+		m.print(m.renderPermissions())
+	case "/commit", "/push", "/pull":
+		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
+			return m.app.gitTurn(ctx, name, strings.TrimSpace(rest))
+		})
+	default:
+		m.print("  ⎿  " + errorLine(fmt.Sprintf("unknown command %s", name)))
+	}
+	return nil
+}
+
+// runSettings hands the terminal to the matching subcommand, so choosing a
+// provider looks the same inside and outside the chat and keys never enter it.
+func (m *model) runSettings(name, value string) tea.Cmd {
+	binary, err := os.Executable()
+	if err != nil {
+		m.print("  ⎿  " + errorLine(err.Error()))
+		return nil
+	}
+	args := []string{name, "--config", m.app.Cfg.ConfigFile}
+	if value != "" && name != "auth" {
+		args = append(args, "--", value)
+	}
+	m.away = true                                                                   // hide the input box while the subcommand owns the terminal
+	run := tea.ExecProcess(exec.Command(binary, args...), func(err error) tea.Msg { //nolint:gosec // re-runs this binary
+		return settingsMsg{err}
+	})
+
+	// Let the renderer print the command and clear the box first.
+	settle := func() tea.Msg { time.Sleep(80 * time.Millisecond); return nil }
+	return tea.Sequence(settle, run)
+}
+
+// Mentions returns the known files named as @path.
+func (m *model) Mentions(text string) []string {
+	known := make(map[string]bool, len(m.files))
+	for _, file := range m.files {
+		known[file] = true
+	}
+	var out []string
+	for _, word := range strings.Fields(text) {
+		if path, ok := strings.CutPrefix(word, "@"); ok && known[strings.TrimRight(path, ".,;:?!")] {
+			out = append(out, strings.TrimRight(path, ".,;:?!"))
+		}
+	}
+	return out
+}
+
+// runTUI runs the interactive session.
+func runTUI(ctx context.Context, application *app, options ...tea.ProgramOption) error {
+	out := make(chan string, 4096)
+	m := newModel(ctx, application, func(text string) { out <- text })
+	welcome := renderWelcome(ctx, application)
+
+	current, ok, err := application.sessions.Lookup(ctx, application.Cfg.RepoRoot)
+	if err != nil {
+		return err
+	}
+	if ok {
+		messages, historyErr := application.sessions.History(ctx, current.ID)
+		if historyErr != nil {
+			return historyErr
+		}
+		for _, message := range messages {
+			if message.Role == session.RoleUser {
+				m.Remember(message.Content)
+			}
+		}
+		if len(messages) > 0 {
+			welcome += "\n  ⎿  " + mutedS.Render(fmt.Sprintf("resumed %d earlier messages · /clear to start fresh", len(messages)))
+		}
+	}
+	if len(application.files) > 0 {
+		welcome += "\n  ⎿  " + mutedS.Render("context files: "+strings.Join(application.files, ", "))
+	}
+
+	program := tea.NewProgram(m, options...)
+	// One goroutine prints, so scrollback lines keep their order.
+	go func() {
+		for text := range out {
+			program.Println(text)
+		}
+	}()
+	m.print(welcome)
+	_, err = program.Run()
+	if m.cancel != nil {
+		m.cancel()
+	}
+	return err
+}
