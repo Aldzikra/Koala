@@ -2,6 +2,7 @@ package assistant
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"log/slog"
@@ -14,14 +15,24 @@ import (
 	"github.com/aldzikra/koala/internal/prompt"
 	"github.com/aldzikra/koala/internal/repository"
 	"github.com/aldzikra/koala/internal/session"
+	"github.com/aldzikra/koala/internal/tool"
 	"github.com/aldzikra/koala/pkg/gemini"
 	"github.com/aldzikra/koala/pkg/utils"
 )
+
+// ToolExecutor defines the tool port consumed by the assistant service.
+type ToolExecutor interface {
+	Declarations() []gemini.ToolDeclaration
+	Execute(ctx context.Context, name string, args json.RawMessage) (tool.Result, error)
+	Get(name string) (tool.Tool, bool)
+}
 
 const (
 	defaultMaxTreeBytes    = 16 << 10
 	defaultMaxContextBytes = 256 << 10
 	defaultMaxContextFiles = 20
+
+	maxToolIterations = 25
 )
 
 // LLMProvider is the model-port consumed by the assistant service.
@@ -56,6 +67,13 @@ type Options struct {
 	MaxTreeBytes      int
 	MaxContextBytes   int
 	MaxContextFiles   int
+	Tools             ToolExecutor
+	// ConfirmationPrompt approves tools that change state. When nil they are
+	// always refused.
+	ConfirmationPrompt func(ctx context.Context, toolName string, args json.RawMessage) bool
+	// ToolRoot is the repository the tools operate on. Turns for any other
+	// repository run without tools.
+	ToolRoot string
 	// Now is injectable for tests; it defaults to time.Now.
 	Now func() time.Time
 }
@@ -76,12 +94,13 @@ func (o Options) withDefaults() Options {
 	return o
 }
 
-// Service orchestrates chat turns between the HTTP/CLI layer and Gemini.
+// Service orchestrates chat turns between the HTTP/CLI layer and the model.
 type Service struct {
 	provider LLMProvider
 	sessions SessionStore
 	prompts  PromptRenderer
 	repo     RepoContext
+	tools    ToolExecutor
 	log      *slog.Logger
 	options  Options
 }
@@ -103,6 +122,7 @@ func NewService(
 		sessions: sessions,
 		prompts:  prompts,
 		repo:     repo,
+		tools:    options.Tools,
 		log:      log,
 		options:  options.withDefaults(),
 	}
@@ -120,18 +140,18 @@ func (s *Service) Chat(ctx context.Context, in ChatInput) (ChatOutput, error) {
 	}
 
 	userMessage := s.newMessage(sess.ID, session.RoleUser, message)
-	response, err := s.provider.Chat(ctx, s.request(history, userMessage, systemInstruction))
+	content, usage, err := s.executeTurn(ctx, s.request(history, userMessage, systemInstruction, s.toolsOff(in, repoRoot)))
 	if err != nil {
 		return ChatOutput{}, providerError(err)
 	}
-	if strings.TrimSpace(response.Content) == "" {
-		return ChatOutput{}, &Error{Kind: KindProvider, Message: "Gemini returned an empty response"}
+	if strings.TrimSpace(content) == "" {
+		return ChatOutput{}, &Error{Kind: KindProvider, Message: "the model returned an empty response"}
 	}
 
 	out := ChatOutput{
 		MessageID: utils.NewID("msg"),
-		Content:   response.Content,
-		Usage:     fromGeminiUsage(response.Usage),
+		Content:   content,
+		Usage:     usage,
 	}
 	assistantMessage := s.newMessage(sess.ID, session.RoleAssistant, out.Content)
 	assistantMessage.ID = out.MessageID
@@ -156,57 +176,127 @@ func (s *Service) Stream(ctx context.Context, in ChatInput) (<-chan Event, error
 		return nil, err
 	}
 
-	events := make(chan Event, 8)
-	go s.runStream(ctx, sess, message, history, systemInstruction, events)
+	// Unbuffered so a confirmation prompt never overtakes earlier events.
+	events := make(chan Event)
+	userMessage := s.newMessage(sess.ID, session.RoleUser, message)
+	req := s.request(history, userMessage, systemInstruction, s.toolsOff(in, repoRoot))
+	go s.runStream(ctx, sess, userMessage, req, events)
 	return events, nil
+}
+
+func (s *Service) toolsOff(in ChatInput, repoRoot string) bool {
+	return in.DisableTools || (s.options.ToolRoot != "" && s.options.ToolRoot != repoRoot)
 }
 
 func (s *Service) runStream(
 	ctx context.Context,
 	sess session.Session,
-	message string,
-	history []session.Message,
-	systemInstruction string,
+	userMessage session.Message,
+	req gemini.ChatRequest,
 	events chan<- Event,
 ) {
 	defer close(events)
 
-	userMessage := s.newMessage(sess.ID, session.RoleUser, message)
-	chunks, err := s.provider.Stream(ctx, s.request(history, userMessage, systemInstruction))
-	if err != nil {
-		s.emit(ctx, events, errorEvent(providerError(err)))
-		return
+	var totalUsage Usage
+	var finalContent strings.Builder
+	var ran []string // tools that already ran in this turn
+
+	// abort ends a turn early. When tools already changed something the turn is
+	// still saved, so the developer can simply say "continue".
+	abort := func(reason string) {
+		if len(ran) == 0 {
+			return
+		}
+		note := fmt.Sprintf("[Turn interrupted: %s. Tools already run: %s]", reason, strings.Join(ran, ", "))
+		content := strings.TrimSpace(finalContent.String() + "\n\n" + note)
+		message := s.newMessage(sess.ID, session.RoleAssistant, content)
+		message.InputTokens = totalUsage.InputTokens
+		message.OutputTokens = totalUsage.OutputTokens
+		if err := s.sessions.Append(context.WithoutCancel(ctx), sess.ID, userMessage, message); err != nil {
+			s.log.Warn("failed to save interrupted turn", "error", err)
+		}
 	}
 
-	var content strings.Builder
-	var usage Usage
-	for chunk := range chunks {
-		if chunk.Err != nil {
-			if ctx.Err() != nil {
+	for iter := 0; ; iter++ {
+		chunks, err := s.provider.Stream(ctx, req)
+		if err != nil {
+			abort("provider error")
+			s.emit(ctx, events, errorEvent(providerError(err)))
+			return
+		}
+
+		var turnContent strings.Builder
+		var turnCalls []gemini.FunctionCall
+		var turnUsage Usage
+
+		for chunk := range chunks {
+			if chunk.Err != nil {
+				if ctx.Err() != nil {
+					abort("stopped by the user")
+					return
+				}
+				abort("provider error")
+				s.emit(ctx, events, errorEvent(providerError(chunk.Err)))
 				return
 			}
-			s.emit(ctx, events, errorEvent(providerError(chunk.Err)))
-			return
+			if chunk.Usage != nil {
+				// Usage is cumulative within one stream.
+				turnUsage = fromGeminiUsage(*chunk.Usage)
+			}
+			turnCalls = append(turnCalls, chunk.FunctionCalls...)
+			if chunk.Text != "" {
+				turnContent.WriteString(chunk.Text)
+				finalContent.WriteString(chunk.Text)
+				if !s.emit(ctx, events, Event{Type: EventToken, Text: chunk.Text}) {
+					abort("stopped by the user")
+					return
+				}
+			}
 		}
-		if chunk.Usage != nil {
-			usage = fromGeminiUsage(*chunk.Usage)
+		totalUsage.add(turnUsage)
+
+		if len(turnCalls) == 0 || ctx.Err() != nil {
+			break
 		}
-		if chunk.Text == "" {
-			continue
+		if iter >= maxToolIterations {
+			// Keep the turn in history: earlier tools may have changed state.
+			notice := fmt.Sprintf("\n\nStopped after %d tool rounds.", maxToolIterations)
+			finalContent.WriteString(notice)
+			s.emit(ctx, events, Event{Type: EventToken, Text: notice})
+			break
 		}
-		content.WriteString(chunk.Text)
-		if !s.emit(ctx, events, Event{Type: EventToken, Text: chunk.Text}) {
-			return
+		if turnContent.Len() > 0 {
+			finalContent.WriteString("\n\n")
 		}
+
+		responses := s.runTools(ctx, turnCalls, events)
+		for i, response := range responses {
+			outcome := "ok"
+			if response.Response["error"] != nil {
+				outcome = "failed"
+			}
+			args, _ := json.Marshal(turnCalls[i].Args)
+			ran = append(ran, fmt.Sprintf("%s(%s) %s", response.Name, truncateUTF8(string(args), 200), outcome))
+		}
+		req.Messages = append(req.Messages,
+			gemini.Message{Role: gemini.RoleModel, Content: turnContent.String(), FunctionCalls: turnCalls},
+			gemini.Message{Role: gemini.RoleUser, FunctionResponses: responses},
+		)
 	}
+
 	if ctx.Err() != nil {
+		abort("stopped by the user")
 		return
 	}
 
+	// A turn that only ran tools still belongs in history.
+	if len(ran) > 0 && strings.TrimSpace(finalContent.String()) == "" {
+		finalContent.WriteString("(no text response)")
+	}
 	out := ChatOutput{
 		MessageID: utils.NewID("msg"),
-		Content:   content.String(),
-		Usage:     usage,
+		Content:   finalContent.String(),
+		Usage:     totalUsage,
 	}
 	assistantMessage := s.newMessage(sess.ID, session.RoleAssistant, out.Content)
 	assistantMessage.ID = out.MessageID
@@ -219,6 +309,106 @@ func (s *Service) runStream(
 	}
 
 	s.emit(ctx, events, Event{Type: EventDone, MessageID: out.MessageID, Usage: &out.Usage})
+}
+
+func (s *Service) executeTurn(ctx context.Context, req gemini.ChatRequest) (string, Usage, error) {
+	var totalUsage Usage
+
+	for range maxToolIterations {
+		resp, err := s.provider.Chat(ctx, req)
+		if err != nil {
+			return "", totalUsage, err
+		}
+		totalUsage.add(fromGeminiUsage(resp.Usage))
+
+		if len(resp.FunctionCalls) == 0 {
+			return resp.Content, totalUsage, nil
+		}
+
+		req.Messages = append(req.Messages,
+			gemini.Message{Role: gemini.RoleModel, Content: resp.Content, FunctionCalls: resp.FunctionCalls},
+			gemini.Message{Role: gemini.RoleUser, FunctionResponses: s.runTools(ctx, resp.FunctionCalls, nil)},
+		)
+	}
+
+	return "", totalUsage, fmt.Errorf("exceeded maximum tool loop iterations (%d)", maxToolIterations)
+}
+
+// runTools executes the requested calls in order. events may be nil.
+func (s *Service) runTools(ctx context.Context, calls []gemini.FunctionCall, events chan<- Event) []gemini.FunctionResponse {
+	responses := make([]gemini.FunctionResponse, 0, len(calls))
+	for _, call := range calls {
+		args, err := json.Marshal(call.Args)
+		if err != nil || call.Args == nil {
+			args = json.RawMessage("{}")
+		}
+		if events != nil {
+			s.emit(ctx, events, Event{Type: EventToolCall, ToolID: call.ID, Tool: call.Name, Args: args})
+		}
+
+		res := s.runTool(ctx, call.Name, args)
+		response := map[string]any{"content": res.Content}
+		if res.Error != "" {
+			response["error"] = res.Error
+		}
+		if res.Truncated {
+			response["truncated"] = true
+		}
+		responses = append(responses, gemini.FunctionResponse{ID: call.ID, Name: call.Name, Response: response})
+
+		if events != nil {
+			text := res.Content
+			if res.Error != "" {
+				text = res.Error
+			}
+			s.emit(ctx, events, Event{Type: EventToolResult, ToolID: call.ID, Tool: call.Name, Text: text, Truncated: res.Truncated, Failed: res.Error != ""})
+		}
+	}
+	return responses
+}
+
+func (s *Service) runTool(ctx context.Context, name string, args json.RawMessage) tool.Result {
+	if s.tools == nil {
+		return tool.Result{Error: "tool executor not configured"}
+	}
+	t, ok := s.tools.Get(name)
+	if !ok {
+		return tool.Result{Error: "tool not found: " + name}
+	}
+	if t.RequiresConfirmation() &&
+		(s.options.ConfirmationPrompt == nil || !s.options.ConfirmationPrompt(ctx, name, args)) {
+		return tool.Result{Error: "not approved by the user"}
+	}
+	if err := ctx.Err(); err != nil {
+		return tool.Result{Error: err.Error()}
+	}
+	res, err := s.tools.Execute(ctx, name, args)
+	if err != nil {
+		res.Error = err.Error()
+	}
+	return res
+}
+
+func (s *Service) request(history []session.Message, userMessage session.Message, systemInstruction string, disableTools bool) gemini.ChatRequest {
+	messages := make([]gemini.Message, 0, len(history)+1)
+	for _, m := range history {
+		role := gemini.RoleUser
+		if m.Role == session.RoleAssistant {
+			role = gemini.RoleModel
+		}
+		messages = append(messages, gemini.Message{Role: role, Content: m.Content})
+	}
+	messages = append(messages, gemini.Message{Role: gemini.RoleUser, Content: userMessage.Content})
+
+	req := gemini.ChatRequest{
+		Model:             s.options.Model,
+		SystemInstruction: systemInstruction,
+		Messages:          messages,
+	}
+	if s.tools != nil && !disableTools {
+		req.Tools = s.tools.Declarations()
+	}
+	return req
 }
 
 // prepare loads the active session and builds the system instruction from the
@@ -334,26 +524,6 @@ func (s *Service) emit(ctx context.Context, events chan<- Event, event Event) bo
 	}
 }
 
-func (s *Service) request(history []session.Message, userMessage session.Message, systemInstruction string) gemini.ChatRequest {
-	all := make([]session.Message, 0, len(history)+1)
-	all = append(all, history...)
-	all = append(all, userMessage)
-
-	messages := make([]gemini.Message, 0, len(all))
-	for _, message := range all {
-		role := gemini.RoleUser
-		if message.Role == session.RoleAssistant {
-			role = gemini.RoleModel
-		}
-		messages = append(messages, gemini.Message{Role: role, Content: message.Content})
-	}
-	return gemini.ChatRequest{
-		Model:             s.options.Model,
-		SystemInstruction: systemInstruction,
-		Messages:          messages,
-	}
-}
-
 func (s *Service) newMessage(sessionID string, role session.Role, content string) session.Message {
 	return session.Message{
 		ID:        utils.NewID("msg"),
@@ -416,6 +586,12 @@ func fromGeminiUsage(usage gemini.Usage) Usage {
 	}
 }
 
+func (u *Usage) add(other Usage) {
+	u.InputTokens += other.InputTokens
+	u.OutputTokens += other.OutputTokens
+	u.TotalTokens += other.TotalTokens
+}
+
 func sessionFailure(err error, message string) *Error {
 	var sessionErr *session.Error
 	if errors.As(err, &sessionErr) {
@@ -445,9 +621,9 @@ func providerError(err error) *Error {
 		}
 	}
 	if errors.Is(err, context.DeadlineExceeded) {
-		return &Error{Kind: KindTimeout, Message: "Gemini request timed out", Err: err}
+		return &Error{Kind: KindTimeout, Message: "the model request timed out", Err: err}
 	}
-	return &Error{Kind: KindProvider, Message: "Gemini request failed", Err: err}
+	return &Error{Kind: KindProvider, Message: "the model request failed", Err: err}
 }
 
 func errorEvent(err *Error) Event {
@@ -460,11 +636,11 @@ type ErrorKind string
 const (
 	// KindValidation is invalid user input.
 	KindValidation ErrorKind = "VALIDATION_ERROR"
-	// KindRateLimited is a Gemini 429.
+	// KindRateLimited is a provider 429.
 	KindRateLimited ErrorKind = "RATE_LIMITED"
-	// KindProvider is any other Gemini failure.
+	// KindProvider is any other provider failure.
 	KindProvider ErrorKind = "PROVIDER_ERROR"
-	// KindTimeout is an expired request context or Gemini timeout.
+	// KindTimeout is an expired request context or provider timeout.
 	KindTimeout ErrorKind = "TIMEOUT"
 	// KindInternal is a Koala-side failure.
 	KindInternal ErrorKind = "INTERNAL_ERROR"

@@ -68,6 +68,22 @@ func (h *Handler) stream(c *gin.Context, req SendMessageRequest) {
 				h.log.Debug("sse write failed", "request_id", response.RequestID(c), "error", err)
 				return
 			}
+		case EventToolCall:
+			if err := writeSSE(c, "tool_call", ToolCallEvent{ID: event.ToolID, Name: event.Tool, Args: event.Args}); err != nil {
+				h.log.Debug("sse write failed", "request_id", response.RequestID(c), "error", err)
+				return
+			}
+		case EventToolResult:
+			status := "success"
+			if event.Failed {
+				status = "error"
+			}
+			if err := writeSSE(c, "tool_result", ToolResultEvent{
+				ID: event.ToolID, Name: event.Tool, Status: status, Truncated: event.Truncated,
+			}); err != nil {
+				h.log.Debug("sse write failed", "request_id", response.RequestID(c), "error", err)
+				return
+			}
 		case EventDone:
 			usage := Usage{}
 			if event.Usage != nil {

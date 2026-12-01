@@ -1,5 +1,7 @@
 package assistant
 
+import "encoding/json"
+
 // SendMessageRequest is the POST /v1/session/messages body.
 type SendMessageRequest struct {
 	RepoRoot     string         `json:"repo_root"`
@@ -43,6 +45,21 @@ type TokenEvent struct {
 	Text string `json:"text"`
 }
 
+// ToolCallEvent is an SSE "tool_call" payload.
+type ToolCallEvent struct {
+	ID   string          `json:"id"`
+	Name string          `json:"name"`
+	Args json.RawMessage `json:"args"`
+}
+
+// ToolResultEvent is an SSE "tool_result" payload.
+type ToolResultEvent struct {
+	ID        string `json:"id"`
+	Name      string `json:"name"`
+	Status    string `json:"status"`
+	Truncated bool   `json:"truncated"`
+}
+
 // DoneEvent is an SSE "done" payload.
 type DoneEvent struct {
 	MessageID string   `json:"message_id"`
@@ -60,6 +77,8 @@ func (r SendMessageRequest) toInput() ChatInput {
 		RepoRoot: r.RepoRoot,
 		Message:  r.Message,
 		Files:    r.Context.Files,
+
+		DisableTools: !r.ToolsEnabled,
 	}
 }
 

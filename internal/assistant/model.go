@@ -1,5 +1,7 @@
 package assistant
 
+import "encoding/json"
+
 // Role identifies who produced a message.
 type Role string
 
@@ -23,6 +25,8 @@ type ChatInput struct {
 	Message  string
 	// Files lists repository-relative files to include as context.
 	Files []string
+	// DisableTools turns tool calling off for this turn.
+	DisableTools bool
 }
 
 // ChatOutput is a completed assistant turn.
@@ -38,6 +42,10 @@ type EventType string
 const (
 	// EventToken carries a text delta.
 	EventToken EventType = "token"
+	// EventToolCall reports that a tool is about to run (Tool, Args).
+	EventToolCall EventType = "tool_call"
+	// EventToolResult reports a tool outcome (Tool, Text, Failed).
+	EventToolResult EventType = "tool_result"
 	// EventDone closes a successful stream.
 	EventDone EventType = "done"
 	// EventError closes a failed stream.
@@ -48,6 +56,11 @@ const (
 type Event struct {
 	Type      EventType
 	Text      string
+	ToolID    string
+	Tool      string
+	Truncated bool
+	Args      json.RawMessage
+	Failed    bool
 	MessageID string
 	Usage     *Usage
 	Err       *Error
