@@ -101,7 +101,7 @@ Exponential backoff untuk error 429/5xx dari Gemini dan error jaringan saat push
 
 ### Tooling
 - **golangci-lint**: lint di CI.
-- **GoReleaser**: build binary Linux/macOS/Windows + Homebrew tap.
+- **GoReleaser**: build binary Linux/macOS/Windows (Homebrew tap menyusul).
 
 ## Tidak Dipakai (dan alasannya)
 

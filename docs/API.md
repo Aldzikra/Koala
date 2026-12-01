@@ -6,7 +6,9 @@ HTTP API untuk core service Koala. Dipakai oleh CLI dan klien lain di masa depan
 - Prefix versi: `/v1`
 - Format: JSON (`Content-Type: application/json`)
 - Streaming: Server-Sent Events (`text/event-stream`)
-- Auth (MVP): tidak ada, server hanya listen di `127.0.0.1`. Opsional header `Authorization: Bearer <token>` bila `KOALA_API_TOKEN` diset.
+- Auth: tidak ada. Server default hanya listen di `127.0.0.1`; jangan diekspos ke jaringan.
+
+Dokumen ini hanya memuat endpoint yang benar-benar ada di v1. Operasi Git dan tool tidak punya endpoint sendiri: pakai CLI (`koala commit`, `koala push`, `koala pull`) atau chat.
 
 ## Format Respons Standar
 
@@ -37,25 +39,25 @@ Error:
 | HTTP | Code | Keterangan |
 |---|---|---|
 | 400 | `VALIDATION_ERROR` | Input tidak valid |
-| 401 | `UNAUTHORIZED` | Token salah/tidak ada |
-| 404 | `NOT_FOUND` | Session/resource tidak ditemukan |
-| 409 | `CONFIRMATION_REQUIRED` | Tool butuh persetujuan user |
+| 404 | `NOT_FOUND` | Session tidak ditemukan |
 | 429 | `RATE_LIMITED` | Rate limit Gemini |
 | 502 | `PROVIDER_ERROR` | Error dari Gemini |
 | 504 | `TIMEOUT` | Request melebihi batas waktu |
-| 500 | `INTERNAL_ERROR` | Error internal |
+| 500 | `INTERNAL_ERROR` | Error internal (detail tidak dibocorkan) |
+
+Header `X-Request-ID` ada di setiap respons dan sama dengan `meta.request_id`.
 
 ## Health
 
 ### `GET /health`
 
 ```json
-{ "data": { "status": "ok", "version": "0.1.0" } }
+{ "data": { "status": "ok", "version": "1.0.0" }, "meta": { "request_id": "req_01H..." } }
 ```
 
 ## Session
 
-Satu sesi aktif per repository (seperti Claude Code). Tidak ada session ID di API publik; sesi ditentukan oleh `repo_root`.
+Satu sesi aktif per repository. Tidak ada session ID di API publik; sesi ditentukan oleh `repo_root`.
 
 ### `GET /v1/session?repo_root=/path`
 Sesi aktif beserta riwayat pesan. Dibuat otomatis jika belum ada.
@@ -65,7 +67,9 @@ Sesi aktif beserta riwayat pesan. Dibuat otomatis jika belum ada.
   "data": {
     "repo_root": "/home/user/project",
     "started_at": "2026-11-30T04:16:00Z",
-    "messages": [ { "role": "user", "content": "..." } ]
+    "messages": [
+      { "id": "msg_01H...", "role": "user", "content": "...", "created_at": "2026-11-30T04:16:05Z" }
+    ]
   }
 }
 ```
@@ -78,21 +82,30 @@ Request: `{ "repo_root": "/home/user/project" }` · Response `204`.
 ## Messages (Chat)
 
 ### `POST /v1/session/messages`
-Mengirim pesan ke sesi aktif.
 
-Request:
+| Field | Wajib | Keterangan |
+|---|---|---|
+| `message` | ya | Pesan user |
+| `repo_root` | tidak | Default: working directory server |
+| `stream` | tidak | `true` = SSE |
+| `context.files` | tidak | Path relatif repo, maks. 20 file / 256 KB |
+| `context.include_git_diff` | tidak | Diterima, belum dipakai |
+| `tools_enabled` | tidak | Default `false` |
+
 ```json
 {
   "repo_root": "/home/user/project",
   "message": "Jelaskan bagaimana auth bekerja",
   "stream": true,
-  "context": {
-    "files": ["internal/auth/service.go"],
-    "include_git_diff": false
-  },
+  "context": { "files": ["internal/auth/service.go"] },
   "tools_enabled": true
 }
 ```
+
+#### Aturan tool lewat API
+- Hanya tool baca yang berjalan: `read_file`, `list_dir`, `grep`, `git_status`, `git_diff`, `git_log`, `git_branches`.
+- Tool yang mengubah sesuatu selalu ditolak, karena API tidak punya jalur konfirmasi.
+- Tool hanya aktif bila `repo_root` sama dengan repo root server; selain itu request berjalan tanpa tool.
 
 #### Non-streaming (`stream: false`) — Response `200`
 ```json
@@ -101,13 +114,14 @@ Request:
     "message_id": "msg_01H...",
     "role": "assistant",
     "content": "Auth di project ini ...",
-    "tool_calls": [
-      { "id": "tc_1", "name": "grep", "args": { "pattern": "auth" }, "status": "success" }
-    ],
+    "tool_calls": [],
     "usage": { "input_tokens": 1200, "output_tokens": 340 }
-  }
+  },
+  "meta": { "request_id": "req_01H..." }
 }
 ```
+
+`tool_calls` selalu kosong di v1; pakai streaming untuk melihat tool yang dijalankan.
 
 #### Streaming (`stream: true`) — SSE events
 
@@ -119,10 +133,7 @@ event: tool_call
 data: {"id": "tc_1", "name": "grep", "args": {"pattern": "auth"}}
 
 event: tool_result
-data: {"id": "tc_1", "status": "success", "truncated": false}
-
-event: confirmation_required
-data: {"id": "tc_2", "name": "git_push", "args": {"remote": "origin", "branch": "feat/refresh"}, "preview": "3 commit → origin/feat/refresh"}
+data: {"id": "tc_1", "name": "grep", "status": "success", "truncated": false}
 
 event: done
 data: {"message_id": "msg_01H...", "usage": {"input_tokens": 1200, "output_tokens": 340}}
@@ -131,77 +142,15 @@ event: error
 data: {"code": "PROVIDER_ERROR", "message": "..."}
 ```
 
-## Tool Confirmation
+`status` bernilai `success` atau `error`. Stream berakhir dengan tepat satu `done` atau `error`, kecuali klien memutus koneksi. Jika turn gagal setelah ada tool yang berjalan, progresnya tetap tersimpan di riwayat.
 
-### `POST /v1/session/tool-calls/{tool_call_id}/confirm`
+## Contoh
 
-Request:
-```json
-{ "approved": true }
+```bash
+curl -N http://127.0.0.1:8080/v1/session/messages \
+  -H 'Content-Type: application/json' \
+  -d '{"message":"jelaskan repo ini","stream":true}'
 ```
-
-Response `200`: melanjutkan tool loop; bila request awal streaming, event berikutnya dikirim pada stream yang sama.
-
-## Tools
-
-### `GET /v1/tools`
-List tools yang tersedia.
-
-```json
-{
-  "data": [
-    { "name": "read_file", "description": "Read file content", "requires_confirmation": false },
-    { "name": "write_file", "description": "Write file content", "requires_confirmation": true },
-    { "name": "list_dir", "description": "List directory", "requires_confirmation": false },
-    { "name": "grep", "description": "Search text in files", "requires_confirmation": false },
-    { "name": "git_status", "description": "Working tree status", "requires_confirmation": false },
-    { "name": "git_commit", "description": "Commit staged changes", "requires_confirmation": true },
-    { "name": "git_push", "description": "Push branch to remote", "requires_confirmation": true },
-    { "name": "git_pull", "description": "Pull from remote", "requires_confirmation": true }
-  ]
-}
-```
-
-## Repository Context
-
-### `GET /v1/repository/tree?root=/path&depth=3`
-### `GET /v1/repository/git/status?root=/path`
-### `GET /v1/repository/git/diff?root=/path&staged=true`
-
-## Git
-
-Semua endpoint menerima `repo_root`. Operasi tulis yang dipanggil langsung lewat endpoint dianggap sudah dikonfirmasi oleh klien (CLI menampilkan konfirmasi sebelum memanggil).
-
-| Method | Endpoint | Body / Query | Keterangan |
-|---|---|---|---|
-| GET | `/v1/git/status` | `repo_root` | Status working tree |
-| GET | `/v1/git/diff` | `repo_root`, `staged` | Diff |
-| GET | `/v1/git/log` | `repo_root`, `limit` | Riwayat commit |
-| GET | `/v1/git/branches` | `repo_root` | Daftar branch + upstream |
-| POST | `/v1/git/add` | `{ "paths": ["."] }` | Stage file |
-| POST | `/v1/git/commit-message` | `{ "style": "conventional" }` | Usulan commit message |
-| POST | `/v1/git/commit` | `{ "message": "..." }` | Commit staged changes |
-| POST | `/v1/git/branches` | `{ "name": "feat/x", "switch": true }` | Buat branch |
-| POST | `/v1/git/switch` | `{ "branch": "main" }` | Pindah branch |
-| POST | `/v1/git/stash` | `{ "action": "push" \| "pop" }` | Stash |
-| POST | `/v1/git/fetch` | `{ "remote": "origin" }` | Fetch |
-| POST | `/v1/git/pull` | `{ "remote": "origin", "branch": "main" }` | Pull (fast-forward atau merge) |
-| POST | `/v1/git/push` | `{ "remote": "origin", "branch": "feat/x", "set_upstream": true }` | Push; `force` ditolak |
-
-Contoh respons push:
-```json
-{ "data": { "remote": "origin", "branch": "feat/x", "pushed_commits": 3, "upstream_set": true } }
-```
-
-Error khusus Git:
-
-| HTTP | Code | Keterangan |
-|---|---|---|
-| 409 | `GIT_CONFLICT` | Pull menghasilkan konflik; `details.files` berisi daftar file |
-| 409 | `GIT_NON_FAST_FORWARD` | Push ditolak, perlu pull dulu |
-| 401 | `GIT_AUTH_FAILED` | Kredensial remote gagal (SSH/credential helper) |
-| 400 | `GIT_NOTHING_TO_COMMIT` | Tidak ada perubahan staged |
-| 403 | `GIT_FORBIDDEN_OP` | Operasi tidak diizinkan (force push, rebase) |
 
 ## Versioning
 

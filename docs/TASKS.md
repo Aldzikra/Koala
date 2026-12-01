@@ -30,7 +30,7 @@ Backlog dikelompokkan per area. Label milestone: `[M1]`–`[M5]`.
 - [x] [M1] stream
 - [x] [M1] error handling & mapping error
 - [x] [M1] retry exponential backoff (429/5xx)
-- [ ] [M3] function calling (deklarasi tools, parse functionCall)
+- [x] [M3] function calling (deklarasi tools, parse functionCall)
 
 ## Assistant
 - [x] [M1] model
@@ -38,7 +38,7 @@ Backlog dikelompokkan per area. Label milestone: `[M1]`–`[M5]`.
 - [x] [M1] service
 - [x] [M1] handler
 - [x] [M1] routes (SSE streaming)
-- [ ] [M3] tool loop (maks iterasi, timeout)
+- [x] [M3] tool loop (maks iterasi, timeout)
 
 ## Session
 - [x] [M2] migration `sessions` (repo_root, status active/archived), `messages`, `tool_calls`
@@ -53,7 +53,7 @@ Backlog dikelompokkan per area. Label milestone: `[M1]`–`[M5]`.
 - [x] [M2] variabel template (repo name, tree, tanggal)
 
 ## Tool
-- [ ] [M3] interface `Tool` & registry
+- [x] [M3] interface `Tool` & registry
 - [x] [M3] sandbox path (tolak path di luar repo root)
 - [x] [M3] read file
 - [x] [M3] write file (dengan konfirmasi)
@@ -64,46 +64,46 @@ Backlog dikelompokkan per area. Label milestone: `[M1]`–`[M5]`.
 ## Repository Context
 - [x] [M2] tree (hormati `.gitignore`)
 - [x] [M2] read file sebagai konteks
-- [ ] [M4] git status
-- [ ] [M4] git diff
-- [ ] [M4] git log
+- [x] [M4] git status
+- [x] [M4] git diff
+- [x] [M4] git log
 
 ## Git
-- [ ] [M4] `pkg/git` wrapper (exec git, whitelist subcommand)
-- [ ] [M4] add / restore --staged
-- [ ] [M4] commit
-- [ ] [M4] push
-- [ ] [M4] pull
-- [ ] [M4] branch list / create / switch
-- [ ] [M4] stash push / pop
-- [ ] [M4] fetch / pull (deteksi konflik)
-- [ ] [M4] push (set upstream, tolak --force)
-- [ ] [M4] mapping error auth remote & non-fast-forward
-- [ ] [M4] git tools untuk AI + konfirmasi operasi tulis
-- [ ] [M4] generate commit message dari staged diff
-- [ ] [M4] konfirmasi/edit commit message
-- [ ] [M4] integration test dengan bare repo lokal sebagai remote
+- [x] [M4] `pkg/git` wrapper (exec git, whitelist subcommand)
+- [x] [M4] add / restore --staged
+- [x] [M4] commit
+- [x] [M4] push
+- [x] [M4] pull
+- [x] [M4] branch list / create / switch
+- [x] [M4] stash push / pop
+- [x] [M4] fetch / pull (deteksi konflik)
+- [x] [M4] push (set upstream, tolak --force)
+- [x] [M4] mapping error auth remote & non-fast-forward
+- [x] [M4] git tools untuk AI + konfirmasi operasi tulis
+- [x] [M4] generate commit message dari staged diff
+- [x] [M4] konfirmasi/edit commit message
+- [x] [M4] integration test dengan bare repo lokal sebagai remote
 
 ## CLI
 - [x] [M1] `koala` (REPL) & `koala "pesan"` (one-shot)
 - [x] [M1] config (get/set/show)
 - [x] [M1] version
 - [x] [M2] `--continue` & `/clear`
-- [ ] [M3] prompt konfirmasi tool
-- [ ] [M4] commit
-- [ ] [M4] push
-- [ ] [M4] pull
+- [x] [M3] prompt konfirmasi tool
+- [x] [M4] commit
+- [x] [M4] push
+- [x] [M4] pull
 
 ## Testing
 - [x] [M1] unit test Gemini client (mock HTTP)
 - [x] [M1] unit test assistant service (mock provider)
 - [x] [M2] unit test session repository (SQLite in-memory)
-- [ ] [M3] unit test tool sandbox & tools
-- [ ] [M5] integration test end-to-end
-- [ ] [M5] coverage ≥ 70% service layer
+- [x] [M3] unit test tool sandbox & tools
+- [x] [M5] integration test end-to-end
+- [x] [M5] coverage ≥ 70% service layer
 
 ## Release
 - [ ] [M5] goreleaser multi-platform
-- [ ] [M5] README & quickstart
-- [ ] [M5] lengkapi API.md
+- [x] [M5] README & quickstart
+- [x] [M5] lengkapi API.md
 - [ ] [M5] tag v1.0.0
