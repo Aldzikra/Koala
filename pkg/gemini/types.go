@@ -11,10 +11,52 @@ const (
 	RoleModel Role = "model"
 )
 
-// Message is one conversation turn.
+// Message is one conversation turn. FunctionCalls are produced by the model;
+// FunctionResponses are sent back as tool results.
 type Message struct {
-	Role    Role
-	Content string
+	Role              Role
+	Content           string
+	FunctionCalls     []FunctionCall
+	FunctionResponses []FunctionResponse
+}
+
+// FunctionCall is a model-requested tool invocation.
+type FunctionCall struct {
+	ID   string
+	Name string
+	Args map[string]any
+}
+
+// FunctionResponse is the result of a tool execution sent back to the model.
+type FunctionResponse struct {
+	ID       string
+	Name     string
+	Response map[string]any
+}
+
+// Schema types understood by Gemini function declarations.
+const (
+	SchemaObject  = "OBJECT"
+	SchemaString  = "STRING"
+	SchemaNumber  = "NUMBER"
+	SchemaInteger = "INTEGER"
+	SchemaBoolean = "BOOLEAN"
+	SchemaArray   = "ARRAY"
+)
+
+// Schema describes the JSON shape of a tool argument object.
+type Schema struct {
+	Type        string
+	Description string
+	Properties  map[string]*Schema
+	Required    []string
+}
+
+// ToolDeclaration advertises one callable function to the model.
+type ToolDeclaration struct {
+	Name        string
+	Description string
+	Parameters  *Schema
 }
 
 // ChatRequest describes a single generation request.
@@ -22,6 +64,7 @@ type ChatRequest struct {
 	Model             string
 	SystemInstruction string
 	Messages          []Message
+	Tools             []ToolDeclaration
 	Temperature       *float32
 	MaxOutputTokens   int32
 }
@@ -33,18 +76,22 @@ type Usage struct {
 	TotalTokens  int
 }
 
-// ChatResponse is a complete non-streaming response.
+// ChatResponse is a complete non-streaming response. FunctionCalls is set when
+// the model requested tool executions instead of a final answer.
 type ChatResponse struct {
-	Content      string
-	Usage        Usage
-	FinishReason string
+	Content       string
+	FunctionCalls []FunctionCall
+	Usage         Usage
+	FinishReason  string
 }
 
 // StreamChunk is one streamed piece of a response. Err is set when the
-// stream fails after it has started.
+// stream fails after it has started. FunctionCalls carries tool requests
+// emitted by the model during the stream.
 type StreamChunk struct {
-	Text         string
-	Usage        *Usage
-	FinishReason string
-	Err          error
+	Text          string
+	FunctionCalls []FunctionCall
+	Usage         *Usage
+	FinishReason  string
+	Err           error
 }

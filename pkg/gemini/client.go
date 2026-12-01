@@ -236,15 +236,15 @@ func (c *Client) prepare(req ChatRequest) (string, []*genai.Content, *genai.Gene
 
 	contents := make([]*genai.Content, 0, len(req.Messages))
 	for _, message := range req.Messages {
-		content := strings.TrimSpace(message.Content)
-		if content == "" {
+		parts := toParts(message)
+		if len(parts) == 0 {
 			continue
 		}
 		role := genai.Role(genai.RoleUser)
 		if message.Role == RoleModel {
 			role = genai.Role(genai.RoleModel)
 		}
-		contents = append(contents, genai.NewContentFromText(content, role))
+		contents = append(contents, genai.NewContentFromParts(parts, role))
 	}
 	if len(contents) == 0 {
 		return "", nil, nil, &Error{Code: CodeProvider, Message: "messages must not be empty"}
@@ -286,10 +286,51 @@ func (c *Client) newBackoff() *backoff.ExponentialBackOff {
 
 func toChatResponse(resp *genai.GenerateContentResponse) ChatResponse {
 	return ChatResponse{
-		Content:      resp.Text(),
-		Usage:        toUsage(resp.UsageMetadata),
-		FinishReason: finishReason(resp),
+		Content:       resp.Text(),
+		FunctionCalls: toFunctionCalls(resp),
+		Usage:         toUsage(resp.UsageMetadata),
+		FinishReason:  finishReason(resp),
 	}
+}
+
+func toFunctionCalls(resp *genai.GenerateContentResponse) []FunctionCall {
+	if len(resp.Candidates) == 0 || resp.Candidates[0] == nil || resp.Candidates[0].Content == nil {
+		return nil
+	}
+	var calls []FunctionCall
+	for _, part := range resp.Candidates[0].Content.Parts {
+		if part.FunctionCall != nil {
+			calls = append(calls, FunctionCall{
+				Name: part.FunctionCall.Name,
+				Args: part.FunctionCall.Args,
+			})
+		}
+	}
+	return calls
+}
+
+func toParts(msg Message) []*genai.Part {
+	var parts []*genai.Part
+	if msg.Content != "" {
+		parts = append(parts, &genai.Part{Text: msg.Content})
+	}
+	for _, fc := range msg.FunctionCalls {
+		parts = append(parts, &genai.Part{
+			FunctionCall: &genai.FunctionCall{
+				Name: fc.Name,
+				Args: fc.Args,
+			},
+		})
+	}
+	for _, fr := range msg.FunctionResponses {
+		parts = append(parts, &genai.Part{
+			FunctionResponse: &genai.FunctionResponse{
+				Name:     fr.Name,
+				Response: fr.Response,
+			},
+		})
+	}
+	return parts
 }
 
 func toUsagePtr(resp *genai.GenerateContentResponse) *Usage {
