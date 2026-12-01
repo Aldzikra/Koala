@@ -35,3 +35,15 @@ jobs:
         run: go build ./...
       - name: Test
         run: go test ./... -race -cover
+      - name: Service coverage (minimum 70%)
+        run: make coverage-check
+
+  release-config:
+    name: Release config
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: goreleaser/goreleaser-action@v6
+        with:
+          version: "~> v2"
+          args: check
