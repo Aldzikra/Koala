@@ -1,6 +1,8 @@
 // Package gemini wraps the official Google Gen AI SDK for Koala.
 package gemini
 
+import "strings"
+
 // Role is a message author understood by Gemini.
 type Role string
 
@@ -99,4 +101,33 @@ type StreamChunk struct {
 	Usage         *Usage
 	FinishReason  string
 	Err           error
+}
+
+// JSON renders the schema as standard JSON Schema, for other providers.
+func (s *Schema) JSON() map[string]any {
+	out := map[string]any{}
+	if s == nil {
+		return map[string]any{"type": "object", "properties": map[string]any{}}
+	}
+	out["type"] = strings.ToLower(s.Type)
+	if s.Description != "" {
+		out["description"] = s.Description
+	}
+	if s.Type == SchemaObject {
+		properties := map[string]any{}
+		for name, property := range s.Properties {
+			properties[name] = property.JSON()
+		}
+		out["properties"] = properties
+	}
+	if s.Items != nil {
+		out["items"] = s.Items.JSON()
+	}
+	if len(s.Required) > 0 {
+		out["required"] = s.Required
+	}
+	if len(s.Enum) > 0 {
+		out["enum"] = s.Enum
+	}
+	return out
 }

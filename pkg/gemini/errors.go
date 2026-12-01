@@ -112,3 +112,18 @@ func fallback(value, fallbackValue string) string {
 	}
 	return value
 }
+
+// StatusError classifies an HTTP failure from any provider.
+func StatusError(status int, message string, err error) *Error {
+	out := &Error{StatusCode: status, Code: CodeProvider, Message: fallback(message, fmt.Sprintf("the provider returned HTTP %d", status)), Err: err}
+	switch {
+	case status == 429:
+		out.Code, out.Retryable = CodeRateLimited, true
+	case status >= 500:
+		out.Retryable = true
+	}
+	return out
+}
+
+// Classify turns a transport error from any provider into an Error.
+func Classify(err error) *Error { return classify(err) }

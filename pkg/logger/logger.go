@@ -11,6 +11,7 @@ import (
 
 var (
 	googleAPIKeyPattern = regexp.MustCompile(`AIza[0-9A-Za-z_-]{35}`)
+	vendorKeyPattern    = regexp.MustCompile(`\b(?:sk|gsk|xai)[-_][0-9A-Za-z_-]{16,}|\bAQ\.[0-9A-Za-z_-]{20,}`)
 	bearerPattern       = regexp.MustCompile(`(?i)bearer\s+[A-Za-z0-9._~+/=-]+`)
 	querySecretPattern  = regexp.MustCompile(`(?i)\b(api[_-]?key|access[_-]?token|token|key|secret|password)=([^&\s"']+)`)
 )
@@ -38,6 +39,7 @@ func NewWithWriter(w io.Writer, level, format string) *slog.Logger {
 // RedactString removes well-known secret shapes from free-form strings.
 func RedactString(s string) string {
 	s = googleAPIKeyPattern.ReplaceAllString(s, "[REDACTED]")
+	s = vendorKeyPattern.ReplaceAllString(s, "[REDACTED]")
 	s = bearerPattern.ReplaceAllString(s, "Bearer [REDACTED]")
 	s = querySecretPattern.ReplaceAllString(s, "$1=[REDACTED]")
 	return s

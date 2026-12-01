@@ -19,7 +19,7 @@ const (
 
 	defaultTimeout        = 60 * time.Second
 	defaultMaxRetries     = 3
-	defaultRetryBaseDelay = 500 * time.Millisecond
+	defaultRetryBaseDelay = time.Second
 	maxRetryInterval      = 10 * time.Second
 )
 
@@ -33,7 +33,7 @@ type Config struct {
 	Temperature     float32
 	MaxOutputTokens int
 	HTTPClient      *http.Client
-	// RetryBaseDelay is exposed for tests; production uses 500ms.
+	// RetryBaseDelay is exposed for tests; production uses 1s.
 	RetryBaseDelay time.Duration
 }
 
@@ -426,4 +426,21 @@ func blockedError(resp *genai.GenerateContentResponse) *Error {
 		reason = msg
 	}
 	return &Error{Code: CodeProvider, Message: "Gemini blocked the request: " + reason}
+}
+
+// Models lists the models that can generate text.
+func (c *Client) Models(ctx context.Context) ([]string, error) {
+	var out []string
+	for model, err := range c.sdk.Models.All(ctx) {
+		if err != nil {
+			return nil, classify(err)
+		}
+		for _, action := range model.SupportedActions {
+			if action == "generateContent" {
+				out = append(out, strings.TrimPrefix(model.Name, "models/"))
+				break
+			}
+		}
+	}
+	return out, nil
 }
