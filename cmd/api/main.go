@@ -8,6 +8,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"path/filepath"
 	"syscall"
 	"time"
 
@@ -15,11 +16,12 @@ import (
 
 	"github.com/aldzikra/koala/internal/assistant"
 	"github.com/aldzikra/koala/internal/config"
+	"github.com/aldzikra/koala/internal/llm"
 	"github.com/aldzikra/koala/internal/prompt"
 	"github.com/aldzikra/koala/internal/repository"
 	"github.com/aldzikra/koala/internal/session"
+	"github.com/aldzikra/koala/internal/tool"
 	"github.com/aldzikra/koala/internal/version"
-	"github.com/aldzikra/koala/pkg/gemini"
 	"github.com/aldzikra/koala/pkg/logger"
 	"github.com/aldzikra/koala/pkg/middleware"
 	"github.com/aldzikra/koala/pkg/response"
@@ -60,25 +62,30 @@ func run() error {
 		return err
 	}
 
-	geminiClient, err := gemini.NewClient(context.Background(), gemini.Config{
-		APIKey:          cfg.Gemini.APIKey,
-		Model:           cfg.Gemini.Model,
-		BaseURL:         cfg.Gemini.BaseURL,
-		Timeout:         cfg.Gemini.Timeout,
-		MaxRetries:      cfg.Gemini.MaxRetries,
-		Temperature:     cfg.Gemini.Temperature,
-		MaxOutputTokens: cfg.Gemini.MaxOutputTokens,
-	})
+	client, err := llm.New(context.Background(), cfg)
 	if err != nil {
 		return err
 	}
 
+	repoRoot := cfg.RepoRoot
+	if repoRoot == "" {
+		repoRoot = "."
+	}
+	if repoRoot, err = filepath.Abs(repoRoot); err != nil {
+		return fmt.Errorf("resolve repo root: %w", err)
+	}
+	repoSvc := repository.NewService(repository.Options{})
+	toolSvc := tool.NewDefaultService(repoRoot, repoSvc)
+
 	assistantSvc := assistant.NewService(
-		geminiClient,
+		client,
 		sessionSvc,
 		promptSvc,
-		repository.NewService(repository.Options{}),
-		assistant.Options{Model: cfg.Gemini.Model},
+		repoSvc,
+		assistant.Options{
+			Tools:    toolSvc,
+			ToolRoot: repoRoot,
+		},
 		log,
 	)
 
@@ -105,7 +112,7 @@ func run() error {
 
 	errCh := make(chan error, 1)
 	go func() {
-		log.Info("koala api listening", "addr", cfg.HTTP.Addr, "model", cfg.Gemini.Model)
+		log.Info("koala api listening", "addr", cfg.HTTP.Addr, "model", cfg.Active().Model)
 		errCh <- srv.ListenAndServe()
 	}()
 
@@ -136,8 +143,8 @@ func parseFlags(args []string) (cliOptions, error) {
 	fs := flag.NewFlagSet("koala-api", flag.ContinueOnError)
 	configPath := fs.String("config", "", "path to config file (default ~/.koala/config.yaml)")
 	fs.String("addr", "", "HTTP listen address")
-	fs.String("api-key", "", "Gemini API key")
-	fs.String("model", "", "Gemini model")
+	fs.String("api-key", "", "API key")
+	fs.String("model", "", "model")
 	fs.String("log-level", "", "log level (debug, info, warn, error)")
 	fs.String("repo-root", "", "repository root used as chat context")
 	fs.String("prompts-dir", "", "directory containing prompt templates")
@@ -148,8 +155,8 @@ func parseFlags(args []string) (cliOptions, error) {
 
 	keys := map[string]string{
 		"addr":        "http.addr",
-		"api-key":     "gemini.api_key",
-		"model":       "gemini.model",
+		"api-key":     "api_key",
+		"model":       "model",
 		"log-level":   "log.level",
 		"repo-root":   "repo_root",
 		"prompts-dir": "prompts.dir",
