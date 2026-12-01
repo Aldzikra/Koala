@@ -69,7 +69,7 @@ func (a *app) Close() error {
 func newRootCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "koala [message]",
-		Short:         "Koala — AI coding assistant in your terminal",
+		Short:         "Koala — AI Git assistant in your terminal",
 		Long:          "Koala chats with the AI provider of your choice. Run without arguments for an interactive session.",
 		Args:          cobra.ArbitraryArgs,
 		Version:       version.Version,

@@ -183,7 +183,7 @@ func TestLineDiff(t *testing.T) {
 func TestTab(t *testing.T) {
 	tab := pressed(tea.KeyTab)
 	for name, tc := range map[string]struct{ in, want string }{
-		"empty takes the suggestion": {"", "explain this repo"},
+		"empty takes the suggestion": {"", "commit my changes"},
 		"command":                    {"/pus", "/push "},
 		"mention":                    {"see @READ", "see @README.md "},
 		"bare path":                  {"see READ", "see @README.md "},

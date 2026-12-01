@@ -2,7 +2,7 @@
 
 ## Overview
 
-Koala adalah AI Coding Assistant berbasis CLI yang menggunakan Google AI Studio (Gemini) untuk membantu developer memahami repository, menghasilkan kode, melakukan review, refactor, dan Git workflow.
+Koala adalah AI Git Assistant berbasis CLI untuk workflow Git: memahami perubahan, menulis commit message, commit, branch, stash, pull, dan push. Koala bisa memakai beberapa provider AI. Untuk saat ini fokusnya Git; kemampuan coding yang lebih luas menyusul.
 
 Koala terdiri dari dua bagian:
 

@@ -33,7 +33,7 @@ const (
 	maxInputRows = 10
 	maxMenuRows  = 8
 	maxUndo      = 100
-	suggestion   = "explain this repo"
+	suggestion   = "commit my changes"
 	// dialogGuard ignores keys typed just before a permission dialog appeared.
 	dialogGuard  = 200 * time.Millisecond
 	confirmAgain = 2 * time.Second

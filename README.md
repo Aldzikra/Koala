@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  An AI coding assistant for your terminal — it reads your repo, edits files and runs your Git workflow, and asks before it changes anything.
+  An AI Git assistant for your terminal — it reads your changes, writes the commit message, and stages, commits, branches, pulls and pushes, asking before it changes anything.
 </p>
 
 <p align="center">
@@ -19,20 +19,21 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/demo.svg" alt="Koala showing a diff and asking permission before it writes a file" width="720">
+  <img src="docs/assets/demo.svg" alt="Koala reading the changes and asking permission before it commits" width="720">
 </p>
 
 ---
 
 ## Features
 
+- **Full Git workflow:** stage, commit, branch, stash, fetch, pull and push, in plain language or with slash commands.
+- **Commit messages from your diff:** conventional commits, ready to approve or edit.
 - **Any provider:** Gemini, OpenAI, Claude, OpenRouter, Groq, DeepSeek, Mistral, Grok, local Ollama, or any OpenAI-compatible server.
 - **Set up once:** enter an API key one time and use it in every project; switch provider or model mid-chat.
-- **Knows your repo:** lists, reads and searches files, respects `.gitignore`, and stays inside the repository.
-- **Edits with a diff:** every file change is previewed before it is written.
-- **Full Git workflow:** stage, commit, branch, stash, fetch, pull and push, with commit messages written from your diff.
+- **Knows your repo:** lists, reads and searches files for context, respects `.gitignore`, and stays inside the repository.
 - **You stay in control:** approve once, per tool, or everything; plan mode is read-only. Force push, rebase and arbitrary shell commands are not available.
 - **Remembers:** one conversation per repository, stored locally and resumed automatically, even after a provider error.
+- **Small file edits:** can write files too, with a diff preview first.
 - **Comfortable terminal:** streaming Markdown, history search, multi-line editing, and Tab completion for commands and files.
 
 ## Tech stack
@@ -172,8 +173,8 @@ The first run asks for a provider, an API key and a model, then saves them for e
 ### 3. Ask
 
 ```text
-❯ explain how auth works in @internal/auth/service.go
-❯ add a /health endpoint
+❯ what changed since the last commit?
+❯ split my changes into separate commits
 ❯ commit everything and push to a new branch
 ```
 
