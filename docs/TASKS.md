@@ -54,12 +54,12 @@ Backlog dikelompokkan per area. Label milestone: `[M1]`–`[M5]`.
 
 ## Tool
 - [ ] [M3] interface `Tool` & registry
-- [ ] [M3] sandbox path (tolak path di luar repo root)
-- [ ] [M3] read file
-- [ ] [M3] write file (dengan konfirmasi)
-- [ ] [M3] list dir
-- [ ] [M3] grep
-- [ ] [M3] truncation output
+- [x] [M3] sandbox path (tolak path di luar repo root)
+- [x] [M3] read file
+- [x] [M3] write file (dengan konfirmasi)
+- [x] [M3] list dir
+- [x] [M3] grep
+- [x] [M3] truncation output
 
 ## Repository Context
 - [x] [M2] tree (hormati `.gitignore`)
