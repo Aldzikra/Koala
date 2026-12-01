@@ -1,0 +1,25 @@
+# Copy to ~/.koala/config.yaml. Priority: flag > environment > this file.
+# Easiest is `koala auth`, which fills in everything below.
+provider: gemini
+
+# timeout and max_retries apply to every provider.
+gemini:
+  model: gemini-2.5-flash
+  timeout: 60s
+  max_retries: 3
+  temperature: 0.7
+  max_output_tokens: 8192
+
+# providers:
+#   groq:
+#     model: model-name
+#   custom:
+#     model: model-name
+#     base_url: https://llm.example.com/v1
+
+http:
+  addr: 127.0.0.1:8080
+  mode: release
+
+log:
+  level: info

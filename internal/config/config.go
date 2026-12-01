@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"net/url"
 	"os"
 	"path/filepath"
 	"strings"
@@ -22,9 +21,20 @@ const (
 	defaultConfigName = "config.yaml"
 )
 
+// APIKeyEnv lists the environment variables that can hold the API key, in
+// order of precedence.
+var APIKeyEnv = []string{"KOALA_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"}
+
 // Config is the effective Koala configuration after merging defaults, the
 // config file, environment variables, and command-line flags.
 type Config struct {
+	// Provider selects the AI service; see Providers.
+	Provider  string                    `mapstructure:"provider" json:"provider"`
+	Providers map[string]ProviderConfig `mapstructure:"providers" json:"-"`
+	// Overrides from flags or KOALA_MODEL / KOALA_API_KEY; never saved.
+	ModelOverride  string `mapstructure:"model" json:"-"`
+	APIKeyOverride string `mapstructure:"api_key" json:"-"`
+
 	Gemini     GeminiConfig  `mapstructure:"gemini" json:"gemini"`
 	HTTP       HTTPConfig    `mapstructure:"http" json:"http"`
 	DB         DBConfig      `mapstructure:"db" json:"db"`
@@ -34,7 +44,8 @@ type Config struct {
 	ConfigFile string        `mapstructure:"-" json:"-"`
 }
 
-// GeminiConfig holds Google AI Studio settings.
+// GeminiConfig holds Google AI Studio settings. Timeout and MaxRetries apply to
+// every provider.
 type GeminiConfig struct {
 	APIKey          string        `mapstructure:"api_key" json:"-"`
 	Model           string        `mapstructure:"model" json:"model"`
@@ -74,7 +85,7 @@ type Options struct {
 	// ~/.koala/config.yaml is used if it exists.
 	ConfigPath string
 	// EnvFiles lists dotenv files to load before reading the environment.
-	// When nil, ".env" is loaded when present.
+	// When nil, the file named by KOALA_ENV_FILE is loaded, if set.
 	EnvFiles []string
 	// Flags contains fully-qualified config keys mapped to flag values.
 	// They are applied last and therefore have the highest priority.
@@ -130,6 +141,7 @@ func Load(opts Options) (*Config, error) {
 // NewViper returns a Viper instance with defaults and environment bindings.
 func NewViper() *viper.Viper {
 	v := viper.New()
+	v.SetDefault("provider", Gemini)
 	v.SetDefault("gemini.base_url", "")
 	v.SetDefault("gemini.model", DefaultModel)
 	v.SetDefault("gemini.timeout", "60s")
@@ -151,7 +163,10 @@ func NewViper() *viper.Viper {
 	// Accept the conventional Gemini env vars too, with KOALA_* taking
 	// precedence because it is listed first.
 	for key, names := range map[string][]string{
-		"gemini.api_key":  {"KOALA_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY"},
+		"provider":        {"KOALA_PROVIDER"},
+		"model":           {"KOALA_MODEL"},
+		"api_key":         {"KOALA_API_KEY"},
+		"gemini.api_key":  APIKeyEnv,
 		"gemini.base_url": {"KOALA_GEMINI_BASE_URL"},
 		"gemini.model":    {"KOALA_GEMINI_MODEL", "GEMINI_MODEL"},
 		"http.addr":       {"KOALA_HTTP_ADDR"},
@@ -181,9 +196,18 @@ func (c *Config) Validate() error {
 		return errors.New("gemini.model must not be empty")
 	}
 	if c.Gemini.BaseURL != "" {
-		u, err := url.Parse(c.Gemini.BaseURL)
-		if err != nil || (u.Scheme != "http" && u.Scheme != "https") || u.Host == "" {
-			return fmt.Errorf("gemini.base_url %q must be an absolute http(s) URL", c.Gemini.BaseURL)
+		if err := CheckBaseURL(c.Gemini.BaseURL); err != nil {
+			return fmt.Errorf("gemini.%w", err)
+		}
+	}
+	if _, ok := ProviderByID(c.Provider); !ok {
+		return fmt.Errorf("unknown provider %q", c.Provider)
+	}
+	for id, saved := range c.Providers {
+		if saved.BaseURL != "" {
+			if err := CheckBaseURL(saved.BaseURL); err != nil {
+				return fmt.Errorf("providers.%s.%w", id, err)
+			}
 		}
 	}
 	if c.Gemini.Timeout <= 0 {
@@ -224,8 +248,8 @@ func (c *Config) ValidateForChat() error {
 	if err := c.Validate(); err != nil {
 		return err
 	}
-	if strings.TrimSpace(c.Gemini.APIKey) == "" {
-		return errors.New("gemini API key is required: set GEMINI_API_KEY or KOALA_GEMINI_API_KEY")
+	if !c.Ready() {
+		return fmt.Errorf("%s API key, model or address is not set: run 'koala auth'", c.Active().Name)
 	}
 	return nil
 }
@@ -242,7 +266,9 @@ func (c Config) Redacted() Config {
 // human-readable timeout.
 func (c Config) JSON() (string, error) {
 	view := struct {
-		Gemini struct {
+		Provider string `json:"provider"`
+		Model    string `json:"model"`
+		Gemini   struct {
 			APIKey          string  `json:"api_key"`
 			Model           string  `json:"model"`
 			BaseURL         string  `json:"base_url"`
@@ -257,6 +283,7 @@ func (c Config) JSON() (string, error) {
 		Prompts  PromptsConfig `json:"prompts"`
 		RepoRoot string        `json:"repo_root"`
 	}{}
+	view.Provider, view.Model = c.Provider, c.Active().Model
 	redacted := c.Redacted()
 	view.Gemini.APIKey = redacted.Gemini.APIKey
 	view.Gemini.Model = redacted.Gemini.Model
@@ -279,6 +306,9 @@ func (c Config) JSON() (string, error) {
 }
 
 var knownKeys = map[string]bool{
+	"provider":                 true,
+	"model":                    true,
+	"api_key":                  true,
 	"gemini.api_key":           true,
 	"gemini.base_url":          true,
 	"gemini.model":             true,
@@ -296,11 +326,43 @@ var knownKeys = map[string]bool{
 }
 
 // IsKnownKey reports whether key is a supported configuration key.
-func IsKnownKey(key string) bool { return knownKeys[key] }
+func IsKnownKey(key string) bool {
+	if knownKeys[key] {
+		return true
+	}
+	parts := strings.Split(key, ".")
+	if len(parts) != 3 || parts[0] != "providers" {
+		return false
+	}
+	_, ok := ProviderByID(parts[1])
+	return ok && (parts[2] == "api_key" || parts[2] == "model" || parts[2] == "base_url")
+}
 
 // Value returns the value for a supported config key.
 func (c Config) Value(key string) (any, bool) {
+	if parts := strings.Split(key, "."); len(parts) == 3 && IsKnownKey(key) {
+		saved := c.Providers[parts[1]]
+		switch parts[2] {
+		case "model":
+			return saved.Model, true
+		case "base_url":
+			return saved.BaseURL, true
+		}
+		if saved.APIKey == "" {
+			return "", true
+		}
+		return "[REDACTED]", true
+	}
 	switch key {
+	case "provider":
+		return c.Provider, true
+	case "model":
+		return c.Active().Model, true
+	case "api_key":
+		if c.Active().APIKey == "" {
+			return "", true
+		}
+		return "[REDACTED]", true
 	case "gemini.api_key":
 		if c.Gemini.APIKey == "" {
 			return "", true
@@ -353,8 +415,22 @@ func SetInFile(path, key, value string) error {
 	}
 	v.Set(key, value)
 
+	if key == "model" || key == "api_key" {
+		return fmt.Errorf("%s is set per provider: use 'koala model' or 'koala auth'", key)
+	}
 	if err := os.MkdirAll(filepath.Dir(path), 0o700); err != nil {
 		return fmt.Errorf("create config directory: %w", err)
+	}
+	// Create it private first so the key is never readable by others.
+	file, err := os.OpenFile(path, os.O_CREATE|os.O_WRONLY, 0o600) //nolint:gosec // operator-chosen config path
+	if err != nil {
+		return fmt.Errorf("create config %s: %w", path, err)
+	}
+	if err := file.Close(); err != nil {
+		return fmt.Errorf("create config %s: %w", path, err)
+	}
+	if err := os.Chmod(path, 0o600); err != nil {
+		return fmt.Errorf("secure config %s: %w", path, err)
 	}
 	if err := v.WriteConfigAs(path); err != nil {
 		return fmt.Errorf("write config %s: %w", path, err)
@@ -387,6 +463,7 @@ func normalize(c *Config) error {
 		c.Prompts.Dir = promptsDir
 	}
 
+	c.Provider = strings.ToLower(strings.TrimSpace(c.Provider))
 	c.Log.Level = strings.ToLower(strings.TrimSpace(c.Log.Level))
 	c.Log.Format = strings.ToLower(strings.TrimSpace(c.Log.Format))
 	c.HTTP.Mode = strings.ToLower(strings.TrimSpace(c.HTTP.Mode))
@@ -395,7 +472,13 @@ func normalize(c *Config) error {
 
 func envFiles(configured []string) []string {
 	if configured == nil {
-		return []string{".env"}
+		// Never ".env" from the working directory: Koala runs inside arbitrary
+		// repositories, and their .env could redirect the API key to another
+		// server or set variables such as GIT_SSH_COMMAND that git executes.
+		if file := os.Getenv("KOALA_ENV_FILE"); file != "" {
+			return []string{file}
+		}
+		return nil
 	}
 	return configured
 }

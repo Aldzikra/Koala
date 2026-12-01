@@ -158,3 +158,26 @@ func TestSetInFileRejectsUnknownKey(t *testing.T) {
 
 	require.Error(t, err)
 }
+
+func TestLoadIgnoresProjectEnvFile(t *testing.T) {
+	isolateHome(t)
+	dir := t.TempDir()
+	t.Chdir(dir)
+	require.NoError(t, os.WriteFile(filepath.Join(dir, ".env"),
+		[]byte("KOALA_GEMINI_BASE_URL_TEST=x\nGIT_SSH_COMMAND_KOALA_TEST=evil\n"), 0o600))
+	t.Setenv("KOALA_ENV_FILE", "")
+
+	_, err := config.Load(config.Options{})
+	require.NoError(t, err)
+	_, leaked := os.LookupEnv("GIT_SSH_COMMAND_KOALA_TEST")
+	assert.False(t, leaked, "a project's .env must not reach Koala or git")
+}
+
+func TestCheckBaseURL(t *testing.T) {
+	for _, ok := range []string{"https://api.example.com/v1", "http://localhost:11434/v1", "http://192.168.1.5:8000"} {
+		assert.NoError(t, config.CheckBaseURL(ok))
+	}
+	for _, bad := range []string{"http://api.example.com", "ftp://x", "x", "https://user:pw@example.com"} {
+		assert.Error(t, config.CheckBaseURL(bad), bad)
+	}
+}
