@@ -15,4 +15,8 @@ var (
 	ErrNotRegularFile = errors.New("not a regular file")
 	// ErrBinaryFile means the file contains binary data.
 	ErrBinaryFile = errors.New("binary file is not supported")
+	// ErrWriteTooLarge means the write exceeds the configured size cap.
+	ErrWriteTooLarge = errors.New("file too large to write")
+	// ErrInvalidPattern means the grep pattern is not a valid regular expression.
+	ErrInvalidPattern = errors.New("invalid search pattern")
 )

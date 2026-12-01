@@ -187,3 +187,143 @@ func TestReadFileHonorsCanceledContext(t *testing.T) {
 	_, err = svc.Tree(ctx, root)
 	require.Error(t, err)
 }
+
+func TestListDir(t *testing.T) {
+	root := newRepo(t)
+	svc := repository.NewService(repository.Options{})
+
+	entries, err := svc.ListDir(context.Background(), root, ".")
+
+	require.NoError(t, err)
+	names := make([]string, 0, len(entries))
+	for _, entry := range entries {
+		names = append(names, entry.Name)
+	}
+	assert.Contains(t, names, "main.go")
+	assert.Contains(t, names, "internal")
+	assert.Contains(t, names, ".env.example")
+	assert.NotContains(t, names, ".env")
+	assert.NotContains(t, names, "node_modules")
+	assert.NotContains(t, names, "debug.log")
+	assert.NotContains(t, names, ".git")
+	// Directories sort before files.
+	assert.True(t, entries[0].IsDir)
+
+	sub, err := svc.ListDir(context.Background(), root, "internal")
+	require.NoError(t, err)
+	subNames := make([]string, 0, len(sub))
+	for _, entry := range sub {
+		subNames = append(subNames, entry.Name)
+	}
+	assert.Contains(t, subNames, "config")
+	assert.Contains(t, subNames, "secret.txt")
+}
+
+func TestListDirRejectsFileAndTraversal(t *testing.T) {
+	root := newRepo(t)
+	svc := repository.NewService(repository.Options{})
+
+	_, err := svc.ListDir(context.Background(), root, "main.go")
+	require.ErrorIs(t, err, repository.ErrNotRegularFile)
+
+	_, err = svc.ListDir(context.Background(), root, "../outside")
+	require.ErrorIs(t, err, repository.ErrPathOutsideRoot)
+}
+
+func TestWriteFile(t *testing.T) {
+	root := t.TempDir()
+	svc := repository.NewService(repository.Options{})
+
+	result, err := svc.WriteFile(context.Background(), root, "nested/new.txt", "hello")
+
+	require.NoError(t, err)
+	assert.Equal(t, "nested/new.txt", result.Path)
+	assert.Equal(t, 5, result.Bytes)
+	assert.True(t, result.Created)
+
+	data, err := os.ReadFile(filepath.Join(root, "nested/new.txt"))
+	require.NoError(t, err)
+	assert.Equal(t, "hello", string(data))
+
+	// Overwrite reports Created=false.
+	result, err = svc.WriteFile(context.Background(), root, "nested/new.txt", "hi")
+	require.NoError(t, err)
+	assert.False(t, result.Created)
+}
+
+func TestWriteFileRejectsEscapesSecretsAndOversize(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.MkdirAll(filepath.Join(root, "sub"), 0o755))
+	svc := repository.NewService(repository.Options{MaxWriteBytes: 4})
+
+	_, err := svc.WriteFile(context.Background(), root, "../evil.txt", "x")
+	require.ErrorIs(t, err, repository.ErrPathOutsideRoot)
+
+	_, err = svc.WriteFile(context.Background(), root, ".env", "SECRET=1")
+	require.ErrorIs(t, err, repository.ErrSecretFile)
+
+	_, err = svc.WriteFile(context.Background(), root, ".git/config", "x")
+	require.ErrorIs(t, err, repository.ErrPathOutsideRoot)
+
+	_, err = svc.WriteFile(context.Background(), root, "big.txt", "12345")
+	require.ErrorIs(t, err, repository.ErrWriteTooLarge)
+}
+
+func TestWriteFileRejectsSymlinkEscape(t *testing.T) {
+	root := t.TempDir()
+	outside := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(outside, "target.txt"), []byte("safe"), 0o600))
+	link := filepath.Join(root, "link")
+	require.NoError(t, os.Symlink(outside, link))
+	svc := repository.NewService(repository.Options{})
+
+	_, err := svc.WriteFile(context.Background(), root, "link/evil.txt", "x")
+	require.ErrorIs(t, err, repository.ErrPathOutsideRoot)
+}
+
+func TestGrep(t *testing.T) {
+	root := newRepo(t)
+	svc := repository.NewService(repository.Options{})
+
+	result, err := svc.Grep(context.Background(), root, repository.GrepOptions{
+		Pattern: "package",
+	})
+
+	require.NoError(t, err)
+	paths := make(map[string]bool)
+	for _, match := range result.Matches {
+		paths[match.Path] = true
+		assert.Equal(t, "package", match.Text[:7])
+	}
+	assert.True(t, paths["main.go"])
+	assert.True(t, paths["internal/config/config.go"])
+	assert.False(t, paths["node_modules/pkg/index.js"])
+	assert.False(t, paths["debug.log"])
+	assert.False(t, result.Truncated)
+}
+
+func TestGrepCaseInsensitiveAndLimit(t *testing.T) {
+	root := t.TempDir()
+	require.NoError(t, os.WriteFile(filepath.Join(root, "a.txt"), []byte("Alpha\nalpha\nbeta\n"), 0o600))
+	require.NoError(t, os.WriteFile(filepath.Join(root, "b.txt"), []byte("alpha\n"), 0o600))
+	svc := repository.NewService(repository.Options{})
+
+	result, err := svc.Grep(context.Background(), root, repository.GrepOptions{
+		Pattern:         "alpha",
+		CaseInsensitive: true,
+		MaxMatches:      2,
+	})
+
+	require.NoError(t, err)
+	assert.Len(t, result.Matches, 2)
+	assert.True(t, result.Truncated)
+}
+
+func TestGrepInvalidPattern(t *testing.T) {
+	svc := repository.NewService(repository.Options{})
+	_, err := svc.Grep(context.Background(), t.TempDir(), repository.GrepOptions{Pattern: "["})
+	require.ErrorIs(t, err, repository.ErrInvalidPattern)
+
+	_, err = svc.Grep(context.Background(), t.TempDir(), repository.GrepOptions{})
+	require.ErrorIs(t, err, repository.ErrInvalidPattern)
+}
