@@ -87,9 +87,11 @@ The backend modules follow the same layering: **handler** (HTTP) → **service**
 
 #### Linux and macOS
 
-Open a terminal in the root of this repository and run:
+Clone the repository and install:
 
 ```bash
+git clone https://github.com/Aldzikra/Koala.git
+cd Koala
 make install
 ```
 
@@ -115,16 +117,18 @@ If your shell cannot find `koala`, add the folder to your `PATH` and open a new 
 
 #### Windows
 
-In PowerShell, from the root of this repository:
+In PowerShell:
 
 ```powershell
+git clone https://github.com/Aldzikra/Koala.git
+cd Koala
 $bin = "$env:LOCALAPPDATA\Programs\koala"
 New-Item -ItemType Directory -Force $bin | Out-Null
 go build -o "$bin\koala.exe" ./cmd/koala
 [Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$bin", "User")
 ```
 
-Open a new terminal afterwards. Run the last line only on the first install.
+Open a new terminal afterwards. To update later, run `git pull` in the `Koala` folder, then repeat the `$bin` and `go build` lines.
 
 #### Check it
 
@@ -134,9 +138,10 @@ koala version
 
 #### Update
 
-Get the latest source, then install again. Your keys, settings and history are kept.
+From the `Koala` folder, pull the latest version and install again. Your keys, settings and history are kept.
 
 ```bash
+git pull
 make install
 ```
 
