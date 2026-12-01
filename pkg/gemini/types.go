@@ -25,6 +25,9 @@ type FunctionCall struct {
 	ID   string
 	Name string
 	Args map[string]any
+	// ThoughtSignature must be echoed back unchanged; Gemini 3 rejects the
+	// follow-up request without it.
+	ThoughtSignature []byte
 }
 
 // FunctionResponse is the result of a tool execution sent back to the model.
@@ -49,6 +52,8 @@ type Schema struct {
 	Type        string
 	Description string
 	Properties  map[string]*Schema
+	Items       *Schema
+	Enum        []string
 	Required    []string
 }
 

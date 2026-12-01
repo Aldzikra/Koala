@@ -201,16 +201,18 @@ func (c *Client) streamOnce(
 			continue
 		}
 
-		text := resp.Text()
-		if text != "" {
+		text := responseText(resp)
+		calls := toFunctionCalls(resp)
+		if text != "" || len(calls) > 0 {
 			emitted = true
 		}
 		chunk := StreamChunk{
-			Text:         text,
-			Usage:        toUsagePtr(resp),
-			FinishReason: finishReason(resp),
+			Text:          text,
+			FunctionCalls: calls,
+			Usage:         toUsagePtr(resp),
+			FinishReason:  finishReason(resp),
 		}
-		if chunk.Text == "" && chunk.Usage == nil && chunk.FinishReason == "" {
+		if chunk.Text == "" && len(calls) == 0 && chunk.Usage == nil && chunk.FinishReason == "" {
 			continue
 		}
 		if !c.send(ctx, out, chunk) {
@@ -271,6 +273,9 @@ func (c *Client) prepare(req ChatRequest) (string, []*genai.Content, *genai.Gene
 	if strings.TrimSpace(req.SystemInstruction) != "" {
 		cfg.SystemInstruction = genai.NewContentFromText(req.SystemInstruction, genai.RoleUser)
 	}
+	if len(req.Tools) > 0 {
+		cfg.Tools = []*genai.Tool{{FunctionDeclarations: toDeclarations(req.Tools)}}
+	}
 	return model, contents, cfg, nil
 }
 
@@ -286,11 +291,26 @@ func (c *Client) newBackoff() *backoff.ExponentialBackOff {
 
 func toChatResponse(resp *genai.GenerateContentResponse) ChatResponse {
 	return ChatResponse{
-		Content:       resp.Text(),
+		Content:       responseText(resp),
 		FunctionCalls: toFunctionCalls(resp),
 		Usage:         toUsage(resp.UsageMetadata),
 		FinishReason:  finishReason(resp),
 	}
+}
+
+// responseText replaces resp.Text(), which logs a warning to stderr whenever a
+// response contains function calls.
+func responseText(resp *genai.GenerateContentResponse) string {
+	if len(resp.Candidates) == 0 || resp.Candidates[0] == nil || resp.Candidates[0].Content == nil {
+		return ""
+	}
+	var sb strings.Builder
+	for _, part := range resp.Candidates[0].Content.Parts {
+		if !part.Thought {
+			sb.WriteString(part.Text)
+		}
+	}
+	return sb.String()
 }
 
 func toFunctionCalls(resp *genai.GenerateContentResponse) []FunctionCall {
@@ -301,12 +321,47 @@ func toFunctionCalls(resp *genai.GenerateContentResponse) []FunctionCall {
 	for _, part := range resp.Candidates[0].Content.Parts {
 		if part.FunctionCall != nil {
 			calls = append(calls, FunctionCall{
-				Name: part.FunctionCall.Name,
-				Args: part.FunctionCall.Args,
+				ID:               part.FunctionCall.ID,
+				Name:             part.FunctionCall.Name,
+				Args:             part.FunctionCall.Args,
+				ThoughtSignature: part.ThoughtSignature,
 			})
 		}
 	}
 	return calls
+}
+
+func toDeclarations(tools []ToolDeclaration) []*genai.FunctionDeclaration {
+	out := make([]*genai.FunctionDeclaration, 0, len(tools))
+	for _, t := range tools {
+		decl := &genai.FunctionDeclaration{Name: t.Name, Description: t.Description}
+		// Gemini rejects an OBJECT schema without properties.
+		if t.Parameters != nil && len(t.Parameters.Properties) > 0 {
+			decl.Parameters = toSchema(t.Parameters)
+		}
+		out = append(out, decl)
+	}
+	return out
+}
+
+func toSchema(s *Schema) *genai.Schema {
+	if s == nil {
+		return nil
+	}
+	out := &genai.Schema{
+		Type:        genai.Type(s.Type),
+		Description: s.Description,
+		Required:    s.Required,
+		Enum:        s.Enum,
+		Items:       toSchema(s.Items),
+	}
+	if len(s.Properties) > 0 {
+		out.Properties = make(map[string]*genai.Schema, len(s.Properties))
+		for name, property := range s.Properties {
+			out.Properties[name] = toSchema(property)
+		}
+	}
+	return out
 }
 
 func toParts(msg Message) []*genai.Part {
@@ -316,7 +371,9 @@ func toParts(msg Message) []*genai.Part {
 	}
 	for _, fc := range msg.FunctionCalls {
 		parts = append(parts, &genai.Part{
+			ThoughtSignature: fc.ThoughtSignature,
 			FunctionCall: &genai.FunctionCall{
+				ID:   fc.ID,
 				Name: fc.Name,
 				Args: fc.Args,
 			},
@@ -325,6 +382,7 @@ func toParts(msg Message) []*genai.Part {
 	for _, fr := range msg.FunctionResponses {
 		parts = append(parts, &genai.Part{
 			FunctionResponse: &genai.FunctionResponse{
+				ID:       fr.ID,
 				Name:     fr.Name,
 				Response: fr.Response,
 			},
