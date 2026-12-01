@@ -1,90 +1,316 @@
-# Koala
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/assets/logo/logo-full-dark.svg">
+    <img src="docs/assets/logo/logo-full-light.svg" alt="koala" height="64">
+  </picture>
+</p>
 
-Koala adalah AI coding assistant di terminal, ditenagai Google Gemini. Koala membaca repo, menulis file, dan menjalankan workflow Git (stage, commit, branch, stash, pull, push), dengan izin kamu untuk setiap perubahan.
+<p align="center">
+  An AI coding assistant for your terminal — it reads your repo, edits files and runs your Git workflow, and asks before it changes anything.
+</p>
 
-## Quickstart
+<p align="center">
+  <img alt="Go" src="https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white">
+  <img alt="Bubble Tea" src="https://img.shields.io/badge/Bubble_Tea-1.3-F2A33A">
+  <img alt="Gin" src="https://img.shields.io/badge/Gin-1.12-008ECF">
+  <img alt="SQLite" src="https://img.shields.io/badge/SQLite-003B57?logo=sqlite&logoColor=white">
+  <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-7FD17F">
+  <img alt="AI providers" src="https://img.shields.io/badge/AI_providers-10-5EC4B6">
+</p>
 
-Butuh `git` dan [API key Google AI Studio](https://aistudio.google.com/apikey).
+<p align="center">
+  <img src="docs/assets/demo.svg" alt="Koala showing a diff and asking permission before it writes a file" width="720">
+</p>
 
-1. Build (butuh Go sesuai `go.mod`):
+---
 
-   ```bash
-   make build
-   ```
+## Features
 
-2. Simpan API key sebagai environment variable:
+- **Any provider:** Gemini, OpenAI, Claude, OpenRouter, Groq, DeepSeek, Mistral, Grok, local Ollama, or any OpenAI-compatible server.
+- **Set up once:** enter an API key one time and use it in every project; switch provider or model mid-chat.
+- **Knows your repo:** lists, reads and searches files, respects `.gitignore`, and stays inside the repository.
+- **Edits with a diff:** every file change is previewed before it is written.
+- **Full Git workflow:** stage, commit, branch, stash, fetch, pull and push, with commit messages written from your diff.
+- **You stay in control:** approve once, per tool, or everything; plan mode is read-only. Force push, rebase and arbitrary shell commands are not available.
+- **Remembers:** one conversation per repository, stored locally and resumed automatically, even after a provider error.
+- **Comfortable terminal:** streaming Markdown, history search, multi-line editing, and Tab completion for commands and files.
 
-   ```bash
-   export GEMINI_API_KEY=...
-   ```
+## Tech stack
 
-3. Jalankan di dalam repo:
-
-   ```bash
-   ./bin/koala
-   ```
-
-## Pemakaian
-
-| Perintah | Fungsi |
+| Layer | Tech |
 |---|---|
-| `koala` | Sesi interaktif |
-| `koala "pesan"` | Satu pertanyaan lalu selesai |
-| `koala commit [-a] [-m pesan] [-y]` | Commit, pesan dibuat dari diff |
-| `koala push [-y]` / `koala pull [-y]` | Sinkron dengan remote |
-| `koala config [show\|get\|set]` | Lihat atau ubah konfigurasi |
-| `koala --file path` | Sertakan file sebagai konteks |
+| CLI | Go, [Cobra](https://github.com/spf13/cobra), [Viper](https://github.com/spf13/viper) |
+| Terminal UI | [Bubble Tea](https://github.com/charmbracelet/bubbletea), [Bubbles](https://github.com/charmbracelet/bubbles), [Lip Gloss](https://github.com/charmbracelet/lipgloss) |
+| AI | [Google Gen AI SDK](https://github.com/googleapis/go-genai), [Anthropic SDK](https://github.com/anthropics/anthropic-sdk-go), OpenAI-compatible client on `net/http` |
+| HTTP API | [Gin](https://gin-gonic.com/) with Server-Sent Events |
+| Storage | [SQLite](https://modernc.org/sqlite) (pure Go), [golang-migrate](https://github.com/golang-migrate/migrate) |
+| Git | your own `git`, so SSH keys, credential helpers and hooks keep working |
 
-Di dalam sesi: `/help`, `/commit [pesan]`, `/push`, `/pull`, `/permissions`, `/clear`, `/exit`. Ketik `@` untuk menyertakan file.
+## Project structure
 
-## Izin
+```
+koala/
+├── cmd/
+│   ├── koala/             # CLI entry point
+│   └── api/               # HTTP API entry point
+├── internal/
+│   ├── assistant/         # chat turns and the tool loop
+│   ├── cli/               # commands and terminal UI
+│   ├── config/            # settings and provider list
+│   ├── llm/               # picks the active provider
+│   ├── prompt/            # system prompt rendering
+│   ├── repository/        # sandboxed file access
+│   ├── session/           # conversation history (SQLite)
+│   └── tool/              # tools the model can call
+├── pkg/
+│   ├── gemini/            # Gemini client and shared model types
+│   ├── anthropic/         # Claude client
+│   ├── openai/            # OpenAI-compatible client
+│   └── git/               # git wrapper with an allowlist
+├── migrations/            # SQL migrations (up / down)
+├── prompts/               # system prompt
+└── docs/                  # architecture, API, scope, design assets
+```
 
-Tool baca berjalan langsung. Tool yang mengubah file atau Git menampilkan pratinjau lalu bertanya:
+The backend modules follow the same layering: **handler** (HTTP) → **service** (business rules) → **repository** (SQL).
 
-1. **Yes**: sekali ini saja
-2. **Yes, and don't ask again for …**: tool ini saja
-3. **Yes, allow all and don't ask again**: semua tool, termasuk push
-4. **No**: tolak dan hentikan
+## Getting started
 
-Pilihan 2 dan 3 berlaku sampai Koala ditutup. `shift+tab` mengganti mode: tanya → accept edits → plan (read-only). `/permissions reset` mengembalikan ke mode tanya. Force push, rebase, dan shell bebas tidak tersedia.
+### Prerequisites
+
+- Go 1.27+
+- Git
+- An API key from any supported provider, or [Ollama](https://ollama.com/) running locally
+
+### 1. Install
+
+#### Linux and macOS
+
+Open a terminal in the root of this repository and run:
+
+```bash
+make install
+```
+
+This builds Koala and puts it in `~/.local/bin`. To install somewhere else, set `PREFIX`; the binary goes in its `bin` folder:
+
+```bash
+make install PREFIX="$HOME/tools"
+```
+
+Without `make`, build it directly:
+
+```bash
+mkdir -p ~/.local/bin && go build -o ~/.local/bin/koala ./cmd/koala
+```
+
+If your shell cannot find `koala`, add the folder to your `PATH` and open a new terminal:
+
+| Shell | Run once |
+|---|---|
+| zsh | `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.zshrc` |
+| bash | `echo 'export PATH="$HOME/.local/bin:$PATH"' >> ~/.bashrc` |
+| fish | `fish_add_path ~/.local/bin` |
+
+#### Windows
+
+In PowerShell, from the root of this repository:
+
+```powershell
+$bin = "$env:LOCALAPPDATA\Programs\koala"
+New-Item -ItemType Directory -Force $bin | Out-Null
+go build -o "$bin\koala.exe" ./cmd/koala
+[Environment]::SetEnvironmentVariable("Path", [Environment]::GetEnvironmentVariable("Path", "User") + ";$bin", "User")
+```
+
+Open a new terminal afterwards. Run the last line only on the first install.
+
+#### Check it
+
+```bash
+koala version
+```
+
+#### Update
+
+Get the latest source, then install again. Your keys, settings and history are kept.
+
+```bash
+make install
+```
+
+#### Uninstall
+
+```bash
+make uninstall
+```
+
+If you installed with a custom `PREFIX`, pass the same one. Settings, saved keys and history stay in `~/.koala`; delete that folder to remove them too.
+
+#### Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| `koala: command not found` | Add the install folder to `PATH` (above) and open a new terminal |
+| `go: command not found` | Install [Go](https://go.dev/dl/) 1.27 or newer |
+| Asked for a key, or "API key … is not set" | Run `koala auth` |
+| The provider rejects the key | Check `koala auth status`; an environment variable may override the saved key |
+| It chats but never edits files | Choose a model with tool calling: `koala model` |
+| `tab` moves focus in VS Code | Press `ctrl+m` to turn off "Tab Key Moves Focus" |
+
+### 2. Connect a provider
+
+Run Koala inside any project:
+
+```bash
+cd ~/code/my-project
+koala
+```
+
+The first run asks for a provider, an API key and a model, then saves them for every project. The key is typed hidden and tested before it is stored.
+
+### 3. Ask
+
+```text
+❯ explain how auth works in @internal/auth/service.go
+❯ add a /health endpoint
+❯ commit everything and push to a new branch
+```
+
+## Providers
+
+| ID | Service | API key |
+|---|---|---|
+| `gemini` | Google Gemini | [Get a key](https://aistudio.google.com/apikey) |
+| `openai` | OpenAI | [Get a key](https://platform.openai.com/api-keys) |
+| `anthropic` | Anthropic Claude | [Get a key](https://platform.claude.com/settings/keys) |
+| `openrouter` | OpenRouter | [Get a key](https://openrouter.ai/keys) |
+| `groq` | Groq | [Get a key](https://console.groq.com/keys) |
+| `deepseek` | DeepSeek | [Get a key](https://platform.deepseek.com/api_keys) |
+| `mistral` | Mistral | [Get a key](https://console.mistral.ai/api-keys) |
+| `xai` | xAI Grok | [Get a key](https://console.x.ai) |
+| `ollama` | Ollama | not needed |
+| `custom` | Any OpenAI-compatible server | optional |
+
+Several providers can be connected at once, each with its own key and model. Pick a model that supports tool calling, or Koala can only chat.
+
+### Replacing an API key
+
+1. Create a new key on the provider's site.
+2. Run `koala auth` (or `/auth` in chat), choose the provider and enter the key. A key the provider rejects never replaces the old one.
+3. Check the result with `koala auth status`.
+4. **Revoke the old key on the provider's site.** Replacing it in Koala does not disable it.
+
+## Commands
+
+| Shell | In chat | Description |
+|---|---|---|
+| `koala` | – | Start an interactive session |
+| `koala "message"` | – | Ask once and exit |
+| `koala commit [-a] [-m msg] [-y]` | `/commit [msg]` | Commit, with a message generated from the diff |
+| `koala push [-y]` | `/push` | Push the current branch |
+| `koala pull [-y]` | `/pull` | Pull the current branch |
+| `koala auth` | `/auth` | Connect a provider or replace a key |
+| `koala auth status` | – | Show connected providers |
+| `koala auth remove` | – | Remove the active provider's saved key |
+| `koala provider [id]` | `/provider [id]` | Switch provider |
+| `koala model [name]` | `/model [name]` | Switch model |
+| `koala config [show\|get\|set]` | – | View or change settings |
+| – | `/permissions [reset]` | Show or reset what is allowed |
+| – | `/clear` | Archive the conversation and start fresh |
+| – | `/help`, `/exit` | Help, leave |
+
+Useful flags: `--file path` adds a file as context, and `--provider` and `--model` apply to a single run.
+
+## Permissions
+
+Reading never asks. Anything that changes a file or Git shows a preview first:
+
+| Choice | Effect |
+|---|---|
+| Yes | This time only |
+| Yes, and don't ask again for … | This tool, until you exit |
+| Yes, allow all and don't ask again | Every tool, **including push**, until you exit |
+| No | Refuse and stop, so you can redirect Koala |
+
+`shift+tab` cycles between **ask**, **accept edits** and **plan** (read-only).
 
 ## Keyboard
 
-| Tombol | Fungsi |
+| Key | Action |
 |---|---|
-| `↑` `↓` | Pindah baris, lalu riwayat |
-| `ctrl+r` | Cari riwayat |
-| `alt+enter`, `ctrl+j`, `\`+`enter` | Baris baru |
-| `ctrl+a` `ctrl+e`, `home` `end` | Awal / akhir baris |
-| `alt+←` `alt+→`, `ctrl+←` `ctrl+→` | Pindah per kata |
-| `ctrl+u` `ctrl+k` `ctrl+w`, `ctrl+y` | Hapus, tempel kembali |
+| `↑` `↓` | Move between lines, then through history |
+| `ctrl+r` | Search history |
+| `tab` | Complete a command or path, or take the suggestion |
+| `@` `/` | Mention a file, open the command menu |
+| `alt+enter`, `ctrl+j`, `\` + `enter` | New line |
+| `alt+←` `alt+→`, `ctrl+←` `ctrl+→` | Move by word |
+| `ctrl+a` `ctrl+e` | Start / end of line |
+| `ctrl+u` `ctrl+k` `ctrl+w`, `ctrl+y` | Delete, paste back |
 | `ctrl+_` | Undo |
-| `tab` | Lengkapi perintah atau file |
-| `esc` | Hentikan jawaban; dua kali untuk mengosongkan input |
-| `ctrl+o` | Output tool lengkap |
-| `ctrl+l` / `ctrl+z` | Gambar ulang / suspend |
-| `ctrl+c` / `ctrl+d` dua kali | Keluar |
+| `esc` | Stop the answer; twice clears the input |
+| `shift+tab` | Change permission mode |
+| `ctrl+o` | Show full tool output |
+| `ctrl+l`, `ctrl+z` | Redraw, suspend |
+| `ctrl+c` or `ctrl+d` twice | Exit |
 
-Pesan yang dikirim saat Koala bekerja akan masuk antrean.
+Messages sent while Koala is working are queued.
 
-## Konfigurasi
+## Configuration
 
-Prioritas: flag, environment, `~/.koala/config.yaml`, default. Lihat [config.example.yaml](config.example.yaml) dan [.env.example](.env.example).
+Priority, highest first: flags → environment → `~/.koala/config.yaml` → defaults. See [`config.example.yaml`](config.example.yaml).
 
-Pesan, konteks file, dan hasil tool dikirim ke Google Gemini. File rahasia (`.env`, `*.pem`, `*.key`, dan sejenisnya) ditolak oleh tool file, tetapi isi file rahasia yang sudah dilacak Git bisa muncul di diff. Riwayat disimpan lokal di `~/.koala/koala.db`.
+| Variable | Default | Description |
+|---|---|---|
+| `KOALA_PROVIDER` | `gemini` | Active provider |
+| `KOALA_MODEL` | – | Model, overrides the saved one |
+| `KOALA_API_KEY` | – | API key, overrides the saved one |
+| `KOALA_DB_PATH` | `~/.koala/koala.db` | Conversation history |
+| `KOALA_PROMPTS_DIR` | built in | Folder with a custom `default.md` system prompt |
+| `KOALA_ENV_FILE` | – | Env file to load, for development |
 
-## Pengembangan
+For Gemini, `GEMINI_API_KEY` and `GOOGLE_API_KEY` also override the saved key.
 
-```bash
-make test
-```
+## Security and privacy
 
-```bash
-make lint
-```
+- Keys are stored in `~/.koala/config.yaml`, readable only by your user.
+- Your messages, file context and tool results are sent to the active provider. History stays on your machine.
+- Secret files such as `.env`, `*.pem` and `*.key` are refused by the file tools. Secrets already tracked by Git can still appear in a diff.
+- A project's `.env` is never loaded, so a repository cannot redirect your key or change what Git runs.
+- Provider addresses must use HTTPS, except on local and private networks.
 
-```bash
-make coverage-check
-```
+## API overview
 
-Dokumentasi: [arsitektur](docs/ARCHITECTURE.md), [HTTP API](docs/API.md), [scope](docs/MVP_SCOPE.md). Rilis dibuat GoReleaser saat tag `v*` di-push.
+Koala also ships an HTTP API, built as `bin/koala-api` by `make build`. Base URL: `http://127.0.0.1:8080`. It has no authentication, so keep it on localhost.
+
+| Method | Endpoint | Description |
+|---|---|---|
+| GET | `/health` | Health check |
+| GET | `/v1/session` | Current conversation of a repository |
+| POST | `/v1/session/clear` | Archive it and start fresh |
+| POST | `/v1/session/messages` | Send a message (JSON or SSE stream) |
+
+Tools that change anything are always refused over HTTP. The full reference is in [`docs/API.md`](docs/API.md).
+
+## Development
+
+| Command | Description |
+|---|---|
+| `make build` | Build `bin/koala` and `bin/koala-api` |
+| `make test` | Run all tests with the race detector |
+| `make lint` | Run golangci-lint |
+| `make coverage-check` | Require 70% coverage in the service layer |
+
+Read more: [architecture](docs/ARCHITECTURE.md), [clean architecture rules](docs/CLEAN_ARCHITECTURE.md), [libraries](docs/LIBRARIES.md), [product requirements](docs/PRD.md), [scope](docs/MVP_SCOPE.md).
+
+## Design
+
+The mascot is pixel art, drawn in the terminal by [`mascot.go`](internal/cli/mascot.go). The logo and icon are in [`docs/assets/logo`](docs/assets/logo), and the original prototype is in [`docs/mockup`](docs/mockup/README.md).
+
+| Brass | Teal | Green | Red | Muted |
+|---|---|---|---|---|
+| `#F2A33A` | `#5EC4B6` | `#7FD17F` | `#F2766B` | `#8A8A8A` |
+
+## License
+
+[MIT](LICENSE) © 2026 aldzikra

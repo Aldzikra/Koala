@@ -10,6 +10,8 @@ Versi tidak dikunci di dokumen ini; gunakan versi stabil terbaru saat `go get`, 
 |---|---|---|---|
 | Go | Go 1.23+ | — | M1 |
 | LLM | Google Gen AI SDK | `google.golang.org/genai` | M1 |
+| LLM | Anthropic SDK | `github.com/anthropics/anthropic-sdk-go/v2` | v1 |
+| LLM | API kompatibel OpenAI | `net/http` (stdlib), `pkg/openai` | v1 |
 | CLI | Cobra | `github.com/spf13/cobra` | M1 |
 | Config | Viper | `github.com/spf13/viper` | M1 |
 | Env | godotenv | `github.com/joho/godotenv` | M1 |

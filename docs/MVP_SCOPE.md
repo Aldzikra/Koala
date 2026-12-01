@@ -17,6 +17,7 @@ Dokumen ini menjaga agar MVP tidak mengalami scope creep. Fitur di luar daftar �
 | Git write (add, commit, branch, switch, stash) | ✅ |
 | Git remote (pull, push, fetch) | ✅ |
 | Generate commit message | ✅ |
+| Multi provider LLM (Gemini, OpenAI-compatible, Anthropic) | ✅ |
 
 ## Out of Scope (Post-MVP)
 
@@ -28,7 +29,6 @@ Dokumen ini menjaga agar MVP tidak mengalami scope creep. Fitur di luar daftar �
 | Refactor multi-file | ❌ |
 | PR review (GitHub/GitLab) | ❌ |
 | Multi agent | ❌ |
-| Multi provider LLM | ❌ |
 | Semantic search / embedding | ❌ |
 | Eksekusi shell command arbitrer | ❌ |
 | Web UI / IDE extension | ❌ |
