@@ -150,6 +150,42 @@ func (h *Handler) SendMessage(c *gin.Context) {
 }
 ```
 
+## CLI Rendering Packages
+
+Fase 4a memecah `internal/cli` menjadi tiga lapisan. `cli` tetap memiliki
+perintah Cobra, wiring `app`, dan TUI Bubble Tea; ia menyusul dipisah di fase
+4b.
+
+```
+internal/cli/
+  theme/          # palet Night Fur + lipgloss styles (hanya import lipgloss)
+  render/         # rendering murni (markdown, tool output, diff, mascot, teks)
+  *.go            # cobra, app wiring, TUI (fase 4b)
+  test/           # integration test yang belum pindah
+```
+
+Aturan dependensi:
+
+1. `theme` hanya boleh import `github.com/charmbracelet/lipgloss`. Tidak ada
+   `os`, `exec`, filesystem, atau package `internal/` lain.
+2. `render` tidak boleh import `internal/cli`, `internal/assistant`,
+   `internal/session`, `internal/config`, atau melakukan I/O (`os`,
+   `os/exec`, `io`, `path/filepath`). Ia hanya boleh bergantung pada `theme`
+   dan library presentasi seperti `lipgloss`/`ansi`.
+3. Pembacaan file dan git tetap di `cli`: `render.Preview` menerima isi lama
+   (`oldContent`, `oldOK`) dan patch staging sebagai parameter, bukan pointer
+   `*app`.
+4. Data app yang dibutuhkan renderer dikirim lewat struct kecil, misalnya
+   `render.WelcomeInfo`, bukan `*app`.
+5. `internal/cli/api.go` untuk sementara hanya meneruskan ke `render`; file
+   itu dihapus di fase 4b setelah semua test pindah.
+6. Test import-boundary memakai `go list` di `internal/cli/render/test` dan
+   `internal/cli/theme/test`, mengikuti pola `pkg/llm/test/imports_test.go`.
+
+Konsekuensinya, perubahan warna atau style hanya menyentuh `theme`, dan
+perubahan format output hanya menyentuh `render`. Golden TUI byte-identik
+menjadi jaring pengaman bahwa pemecahan ini tidak mengubah tampilan.
+
 ## Interface Design
 
 Prinsip:

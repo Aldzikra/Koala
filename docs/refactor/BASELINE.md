@@ -277,3 +277,23 @@ exceeds 60 lines.
 `llm.*`. Existing files keep working, but Koala prints one deprecation warning
 per process until they are updated.
 
+
+## Phase 4a — CLI theme and render extraction
+
+- `internal/cli/theme` holds the Night Fur palette, the tool/diff/surface
+  palettes, and every lipgloss style. It imports only `lipgloss`.
+- `internal/cli/render` holds pure rendering: `Markdown`, `Sanitize`,
+  tool-call/result formatting, diff rendering, the mascot, welcome/help/user
+  text, and preview body plus gutter. It does not import `internal/cli`,
+  `internal/assistant`, `internal/session`, `internal/config`, or I/O packages.
+- App-dependent renderers now take data: `render.WelcomeInfo` for the banner
+  and `oldContent`/`oldOK` (plus the staging patch) for previews. File and git
+  reads stay in `cli`.
+- `internal/cli` shrank from 6,747 to 4,899 lines across 15 files. `theme` is
+  165 lines; `render` is 1,988 lines across 14 files. The largest file is
+  `render/markdown_table.go` at 282 lines.
+- `internal/cli/api.go` remains for the tests that have not moved and now only
+  forwards to `render`.
+- Render and theme tests moved to `internal/cli/render/test` and
+  `internal/cli/theme/test`, with `go list` import-boundary tests.
+- Total coverage is 72.4%; `make golden` passes without `-update`.
