@@ -10,6 +10,7 @@ import (
 	"time"
 
 	"github.com/aldzikra/koala/internal/assistant"
+	"github.com/aldzikra/koala/internal/cli/render"
 )
 
 func runOnce(ctx context.Context, application *app, message string) error {
@@ -68,7 +69,7 @@ func runREPL(ctx context.Context, application *app) error {
 func consume(ctx context.Context, application *app, events <-chan assistant.Event) error {
 	tty, allowAll := isTerminal(), false
 	allowedTools := map[string]bool{}
-	md := &markdown{width: min(termWidth(), 100)}
+	md := render.NewMarkdown(min(termWidth(), 100))
 
 	frame, spinning := 0, tty
 	ticker := time.NewTicker(100 * time.Millisecond)
@@ -127,12 +128,12 @@ func consume(ctx context.Context, application *app, events <-chan assistant.Even
 			case assistant.EventToolCall:
 				if tty {
 					flush()
-					fmt.Println(renderToolCall(event.Tool, event.Args, termWidth()))
+					fmt.Println(render.ToolCall(event.Tool, event.Args, termWidth()))
 				}
 			case assistant.EventToolResult:
 				if tty {
 					flush()
-					fmt.Println(renderToolResultFor(event.Tool, event.Args, event.Text, event.Failed, termWidth()))
+					fmt.Println(render.ToolResult(event.Tool, event.Args, event.Text, event.Failed, termWidth()))
 				}
 			case assistant.EventDone:
 				flush()

@@ -12,6 +12,7 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/aldzikra/koala/internal/assistant"
+	"github.com/aldzikra/koala/internal/cli/theme"
 	"github.com/aldzikra/koala/internal/config"
 	"github.com/aldzikra/koala/internal/prompt"
 	"github.com/aldzikra/koala/internal/provider"
@@ -100,7 +101,7 @@ func newRootCmd() *cobra.Command {
 				return runOnce(cmd.Context(), application, strings.Join(args, " "))
 			}
 			if !isInteractive() && strings.EqualFold(cfg.UI.Layout, "split") {
-				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), furS.Render("split layout needs a terminal; using inline"))
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), theme.Styles.Fur.Render("split layout needs a terminal; using inline"))
 			}
 			if isInteractive() {
 				clearTerminal()

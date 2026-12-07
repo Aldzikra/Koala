@@ -10,6 +10,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/aldzikra/koala/internal/assistant"
+	"github.com/aldzikra/koala/internal/cli/render"
+	"github.com/aldzikra/koala/internal/cli/theme"
 	"github.com/aldzikra/koala/internal/config"
 	"github.com/aldzikra/koala/internal/provider"
 	"github.com/aldzikra/koala/pkg/git"
@@ -76,8 +78,8 @@ func commit(ctx context.Context, cfg *config.Config, o commitOptions) error {
 	}
 
 	for !o.yes {
-		printBox("commit message", strings.Split(sanitize(message), "\n"))
-		fmt.Print("  Commit? " + furS.Render("[y]es / [e]dit / [N]o "))
+		printBox("commit message", strings.Split(render.Sanitize(message), "\n"))
+		fmt.Print("  Commit? " + theme.Styles.Fur.Render("[y]es / [e]dit / [N]o "))
 		answer, readErr := readLine(ctx)
 		if readErr != nil {
 			fmt.Println()
@@ -91,7 +93,7 @@ func commit(ctx context.Context, cfg *config.Config, o commitOptions) error {
 			return nil
 		}
 		// ponytail: one-line edit; open $EDITOR if multi-line edits are needed.
-		fmt.Print(earB.Render("  message › "))
+		fmt.Print(theme.Styles.EarBold.Render("  message › "))
 		if edited, editErr := readLine(ctx); editErr == nil && strings.TrimSpace(edited) != "" {
 			message = strings.TrimSpace(edited)
 		}
@@ -101,7 +103,7 @@ func commit(ctx context.Context, cfg *config.Config, o commitOptions) error {
 		return err
 	}
 	subject, _, _ := strings.Cut(message, "\n")
-	printSuccess("committed: " + sanitize(subject))
+	printSuccess("committed: " + render.Sanitize(subject))
 	return nil
 }
 

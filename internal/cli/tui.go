@@ -16,6 +16,8 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/aldzikra/koala/internal/assistant"
+	"github.com/aldzikra/koala/internal/cli/render"
+	"github.com/aldzikra/koala/internal/cli/theme"
 	"github.com/aldzikra/koala/internal/session"
 	toolpkg "github.com/aldzikra/koala/internal/tool"
 	"github.com/aldzikra/koala/pkg/git"
@@ -127,7 +129,7 @@ type model struct {
 	interrupted bool
 	started     time.Time
 	frame       int
-	md          *markdown
+	md          *render.Markdown
 	inText      bool
 	away        bool
 	ranTool     bool
@@ -167,7 +169,7 @@ func newModel(ctx context.Context, application *app, print func(string)) *model 
 		return "  "
 	})
 	input.FocusedStyle = textarea.Style{
-		Prompt: earB, Placeholder: furS,
+		Prompt: theme.Styles.EarBold, Placeholder: theme.Styles.Fur,
 		Text: lipgloss.NewStyle(), CursorLine: lipgloss.NewStyle(),
 	}
 	input.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("alt+enter", "ctrl+j"))
@@ -179,7 +181,7 @@ func newModel(ctx context.Context, application *app, print func(string)) *model 
 	m := &model{
 		ctx: ctx, app: application, print: print, now: time.Now,
 		width: termWidth(), height: 24,
-		input: input, allowed: map[string]bool{}, md: &markdown{},
+		input: input, allowed: map[string]bool{}, md: render.NewMarkdown(0),
 		status:     newStatusPicker(application.Cfg.UI.StatusLang, time.Now().UnixNano()),
 		autoScroll: true, sidebar: true,
 		clipboard: systemClipboard,
@@ -255,7 +257,7 @@ func (m *model) resize() {
 		inputWidth = m.width - 2
 	}
 	m.input.SetWidth(max(inputWidth, 10))
-	m.md.width = m.width
+	m.md.SetWidth(m.width)
 	m.fitInput()
 	if m.split {
 		m.syncViewport()
@@ -317,11 +319,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			msg.err = err
 		}
 		if msg.err != nil {
-			m.emit("  └─ " + furS.Render("nothing changed"))
+			m.emit("  └─ " + theme.Styles.Fur.Render("nothing changed"))
 			return m, nil
 		}
 		active := m.app.Cfg.Active()
-		m.emit("  └─ " + sproutS.Render("using "+active.Name+" · "+sanitize(active.Model)))
+		m.emit("  └─ " + theme.Styles.Sprout.Render("using "+active.Name+" · "+render.Sanitize(active.Model)))
 		return m, nil
 	case tea.MouseMsg:
 		return m, m.handleMouse(msg)
@@ -350,7 +352,7 @@ func (m *model) begin(start func(context.Context) (<-chan assistant.Event, error
 	m.answerRaw.Reset()
 	m.started = time.Now()
 	m.status.Set(phaseThinking, m.started)
-	m.md = &markdown{width: m.width}
+	m.md = render.NewMarkdown(m.width)
 	return tea.Batch(tick(), func() tea.Msg {
 		events, err := start(ctx)
 		return turnMsg{events: events, err: err}
@@ -434,7 +436,7 @@ func (m *model) printText(text string) {
 			return
 		}
 		m.inText = true
-		text = "\n" + earB.Render("koala ›") + " " + strings.TrimPrefix(text, "  ")
+		text = "\n" + theme.Styles.EarBold.Render("koala ›") + " " + strings.TrimPrefix(text, "  ")
 	}
 	if text != "" {
 		m.emit(strings.TrimSuffix(text, "\n"))
@@ -447,11 +449,11 @@ func (m *model) endText() {
 	} else {
 		m.printText(m.md.Flush())
 		if strings.TrimSpace(m.answerRaw.String()) != "" {
-			m.lastAnswer = sanitize(m.answerRaw.String())
+			m.lastAnswer = render.Sanitize(m.answerRaw.String())
 		}
 	}
 	m.answerRaw.Reset()
-	m.md = &markdown{width: m.width}
+	m.md = render.NewMarkdown(m.width)
 	m.inText = false
 }
 
@@ -479,19 +481,19 @@ func (m *model) endTurn(err error) tea.Cmd {
 		if m.toolCount == 1 {
 			plural = "tool"
 		}
-		m.emit(furS.Render(fmt.Sprintf("└─ done in %ds · %d %s", elapsed, m.toolCount, plural)))
+		m.emit(theme.Styles.Fur.Render(fmt.Sprintf("└─ done in %ds · %d %s", elapsed, m.toolCount, plural)))
 	}
 
 	switch {
 	case m.interrupted:
-		m.emit("  └─ " + emberS.Render("Interrupted") + furS.Render(" · what should Koala do instead?"))
+		m.emit("  └─ " + theme.Styles.Ember.Render("Interrupted") + theme.Styles.Fur.Render(" · what should Koala do instead?"))
 		draft = strings.TrimSpace(strings.Join(append(m.queue, draft, m.input.Value()), "\n"))
 		m.queue = nil
 		m.SetInput(draft)
 	case err != nil:
 		m.emit("  └─ " + errorLine(err.Error()))
 		if m.ranTool {
-			m.emit("     " + furS.Render(`finished steps are kept; say "continue" to pick up from here`))
+			m.emit("     " + theme.Styles.Fur.Render(`finished steps are kept; say "continue" to pick up from here`))
 		}
 		if len(m.queue) > 0 {
 			m.SetInput(strings.TrimSpace(strings.Join(append(m.queue, m.input.Value()), "\n")))
@@ -722,12 +724,12 @@ func (m *model) submit(text string) tea.Cmd {
 			m.turns = 0
 			m.autoScroll = true
 			m.viewport.GotoTop()
-			m.emit(renderWelcome(m.ctx, m.app) + "\n  └─ " + furS.Render("started a new conversation"))
+			m.emit(renderWelcome(m.ctx, m.app) + "\n  └─ " + theme.Styles.Fur.Render("started a new conversation"))
 			m.syncViewport()
 			return tea.Batch(tea.ClearScreen, m.loadGit())
 		}
 		return tea.Sequence(tea.ClearScreen, func() tea.Msg {
-			m.emit(renderWelcome(m.ctx, m.app) + "\n  └─ " + furS.Render("started a new conversation"))
+			m.emit(renderWelcome(m.ctx, m.app) + "\n  └─ " + theme.Styles.Fur.Render("started a new conversation"))
 			return nil
 		})
 	case "/auth", "/provider", "/model":
@@ -796,7 +798,7 @@ func (m *model) Mentions(text string) []string {
 func runTUI(ctx context.Context, application *app, options ...tea.ProgramOption) error {
 	layout, warn := resolveLayout(application.Cfg.UI.Layout, isTerminal(), termWidth())
 	if warn {
-		fmt.Fprintln(os.Stderr, furS.Render("split layout needs a terminal; using inline"))
+		fmt.Fprintln(os.Stderr, theme.Styles.Fur.Render("split layout needs a terminal; using inline"))
 	}
 	out := make(chan string, 4096)
 	m := newModel(ctx, application, func(text string) { out <- text })
@@ -819,11 +821,11 @@ func runTUI(ctx context.Context, application *app, options ...tea.ProgramOption)
 			}
 		}
 		if len(messages) > 0 {
-			welcome += "\n  └─ " + furS.Render(fmt.Sprintf("resumed %d earlier messages · /clear to start fresh", len(messages)))
+			welcome += "\n  └─ " + theme.Styles.Fur.Render(fmt.Sprintf("resumed %d earlier messages · /clear to start fresh", len(messages)))
 		}
 	}
 	if len(application.files) > 0 {
-		welcome += "\n  └─ " + furS.Render("context files: "+strings.Join(application.files, ", "))
+		welcome += "\n  └─ " + theme.Styles.Fur.Render("context files: "+strings.Join(application.files, ", "))
 	}
 
 	if m.split {
@@ -860,5 +862,5 @@ func printSplitExit(m *model) {
 		fmt.Println(m.lastRendered)
 	}
 	total := m.usage.InputTokens + m.usage.OutputTokens
-	fmt.Println(furS.Render(fmt.Sprintf("koala · %d turns · %s tok · session saved, resume with koala --continue", m.turns, formatTokens(total))))
+	fmt.Println(theme.Styles.Fur.Render(fmt.Sprintf("koala · %d turns · %s tok · session saved, resume with koala --continue", m.turns, formatTokens(total))))
 }

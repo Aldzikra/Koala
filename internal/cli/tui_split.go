@@ -5,6 +5,8 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/aldzikra/koala/internal/cli/render"
+	"github.com/aldzikra/koala/internal/cli/theme"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -125,9 +127,9 @@ func (b transcriptBlock) render(width int) []string {
 	case blockAssistant:
 		return assistantCard(b.raw, width)
 	case blockToolCall:
-		return []string{"", renderToolCall(b.tool, b.args, width)}
+		return []string{"", render.ToolCall(b.tool, b.args, width)}
 	case blockToolResult:
-		return strings.Split(renderToolResultFor(b.tool, b.args, b.raw, b.failed, width), "\n")
+		return strings.Split(render.ToolResult(b.tool, b.args, b.raw, b.failed, width), "\n")
 	default:
 		return wrapBlock(b.raw, width)
 	}
@@ -151,7 +153,7 @@ func renderAssistant(raw string, width int) []string {
 	if strings.TrimSpace(raw) == "" {
 		return nil
 	}
-	md := &markdown{width: width}
+	md := render.NewMarkdown(width)
 	body := md.Write(raw)
 	body += md.Flush()
 	body = strings.TrimSuffix(body, "\n")
@@ -159,7 +161,7 @@ func renderAssistant(raw string, width int) []string {
 	if len(lines) == 0 {
 		return nil
 	}
-	lines[0] = earB.Render("koala ›") + " " + strings.TrimPrefix(lines[0], "  ")
+	lines[0] = theme.Styles.EarBold.Render("koala ›") + " " + strings.TrimPrefix(lines[0], "  ")
 	return lines
 }
 
@@ -167,22 +169,17 @@ func renderAssistant(raw string, width int) []string {
 // easy to tell apart on any terminal theme; the user's card also gets a
 // full-width band. The band only wraps sanitized plain text, so no inner ANSI
 // reset can cut it.
-var (
-	userBand   = lipgloss.NewStyle().Background(lipgloss.Color("#262B33")).Foreground(text)
-	userBar    = lipgloss.NewStyle().Foreground(fur).Background(lipgloss.Color("#262B33"))
-	answerBar  = earS
-	cardMargin = ""
-)
+var cardMargin = ""
 
 func userCard(raw string, width int) []string {
 	inner := max(width-3, 10)
-	wrapped := strings.Split(ansi.Wrap(sanitize(raw), inner, ""), "\n")
+	wrapped := strings.Split(ansi.Wrap(render.Sanitize(raw), inner, ""), "\n")
 	pad := func(line string) string {
 		return line + strings.Repeat(" ", max(inner-ansi.StringWidth(line), 0))
 	}
-	out := []string{cardMargin, userBar.Render("▌ ") + userBand.Bold(true).Foreground(fur).Render(pad("you"))}
+	out := []string{cardMargin, theme.Styles.UserBar.Render("▌ ") + theme.Styles.UserBand.Bold(true).Foreground(theme.Fur).Render(pad("you"))}
 	for _, line := range wrapped {
-		out = append(out, userBar.Render("▌ ")+userBand.Render(pad(line)))
+		out = append(out, theme.Styles.UserBar.Render("▌ ")+theme.Styles.UserBand.Render(pad(line)))
 	}
 	return out
 }
@@ -193,10 +190,10 @@ func assistantCard(raw string, width int) []string {
 		return nil
 	}
 	// renderAssistant puts "koala ›" on the first line; give it its own row.
-	first := strings.TrimPrefix(body[0], earB.Render("koala ›")+" ")
-	lines := []string{cardMargin, answerBar.Render("▎ ") + earB.Render("koala")}
+	first := strings.TrimPrefix(body[0], theme.Styles.EarBold.Render("koala ›")+" ")
+	lines := []string{cardMargin, theme.Styles.Ear.Render("▎ ") + theme.Styles.EarBold.Render("koala")}
 	if strings.TrimSpace(ansi.Strip(first)) != "" {
-		lines = append(lines, answerBar.Render("▎ ")+first)
+		lines = append(lines, theme.Styles.Ear.Render("▎ ")+first)
 	}
 	blank := 0
 	for _, line := range body[1:] {
@@ -208,7 +205,7 @@ func assistantCard(raw string, width int) []string {
 		} else {
 			blank = 0
 		}
-		lines = append(lines, answerBar.Render("▎ ")+strings.TrimPrefix(line, "  "))
+		lines = append(lines, theme.Styles.Ear.Render("▎ ")+strings.TrimPrefix(line, "  "))
 	}
 	for len(lines) > 2 && strings.TrimSpace(ansi.Strip(lines[len(lines)-1])) == "▎" {
 		lines = lines[:len(lines)-1]
@@ -231,7 +228,7 @@ func (m *model) emit(text string) {
 
 func (m *model) emitUser(text string) {
 	if !m.split {
-		m.print(renderUser(text, m.width))
+		m.print(render.User(text, m.width))
 		return
 	}
 	m.addBlock(transcriptBlock{kind: blockUser, raw: text})
@@ -239,7 +236,7 @@ func (m *model) emitUser(text string) {
 
 func (m *model) emitToolCall(tool string, args json.RawMessage) {
 	if !m.split {
-		m.print("\n" + renderToolCall(tool, args, m.width))
+		m.print("\n" + render.ToolCall(tool, args, m.width))
 		return
 	}
 	m.addBlock(transcriptBlock{kind: blockToolCall, tool: tool, args: args})
@@ -247,7 +244,7 @@ func (m *model) emitToolCall(tool string, args json.RawMessage) {
 
 func (m *model) emitToolResult(tool string, args json.RawMessage, text string, failed bool) {
 	if !m.split {
-		m.print(renderToolResultFor(tool, args, text, failed, m.width))
+		m.print(render.ToolResult(tool, args, text, failed, m.width))
 		return
 	}
 	m.addBlock(transcriptBlock{kind: blockToolResult, tool: tool, args: args, raw: text, failed: failed})
@@ -275,7 +272,7 @@ func (m *model) finishAnswer() {
 	}
 	if n := len(m.transcript); n > 0 && m.transcript[n-1].kind == blockAssistant {
 		raw := m.transcript[n-1].raw
-		m.lastAnswer = sanitize(raw)
+		m.lastAnswer = render.Sanitize(raw)
 		width := max(m.viewport.Width, 20)
 		m.lastRendered = strings.Join(renderAssistant(raw, width), "\n")
 	}
@@ -327,7 +324,7 @@ func (m *model) splitContent(width int) []string {
 	lines := m.transcriptLines(width)
 	for _, queued := range m.queue {
 		first, _, _ := strings.Cut(queued, "\n")
-		lines = append(lines, furS.Render(ansi.Truncate("  … "+sanitize(first)+" (queued)", max(width-1, 10), "…")))
+		lines = append(lines, theme.Styles.Fur.Render(ansi.Truncate("  … "+render.Sanitize(first)+" (queued)", max(width-1, 10), "…")))
 	}
 	if m.dialog != nil {
 		lines = append(lines, "")
@@ -342,10 +339,10 @@ func (m *model) splitContent(width int) []string {
 				suffix = "(waiting for you)"
 			}
 		}
-		lines = append(lines, "", earB.Render(spinnerFrames[m.frame%len(spinnerFrames)]+" "+status)+furS.Render(" "+suffix))
+		lines = append(lines, "", theme.Styles.EarBold.Render(spinnerFrames[m.frame%len(spinnerFrames)]+" "+status)+theme.Styles.Fur.Render(" "+suffix))
 	}
 	if len(lines) == 0 {
-		lines = []string{furS.Render("  ask koala anything · / commands · ? help")}
+		lines = []string{theme.Styles.Fur.Render("  ask koala anything · / commands · ? help")}
 	}
 	return lines
 }
@@ -366,12 +363,12 @@ func (m *model) viewSplit() string {
 	if !m.autoScroll && m.dialog == nil && len(convLines) > 0 {
 		inner := max(convWidth-4, 10)
 		label := ansi.Truncate("↓ new output (end)", inner, "…")
-		convLines[len(convLines)-1] = strings.Repeat(" ", max(inner-ansi.StringWidth(label), 0)) + earS.Render(label)
+		convLines[len(convLines)-1] = strings.Repeat(" ", max(inner-ansi.StringWidth(label), 0)) + theme.Styles.Ear.Render(label)
 	}
-	body := box(convLines, convWidth, middle, "koala", rim)
+	body := box(convLines, convWidth, middle, "koala", theme.Rim)
 	if showSidebar {
 		side := strings.Split(renderSidebar(m.side, m.git, m.usage, sidebarContentW, viewportHeight), "\n")
-		body = lipgloss.JoinHorizontal(lipgloss.Top, body, box(side, sidebarWidth, middle, "repo", rim))
+		body = lipgloss.JoinHorizontal(lipgloss.Top, body, box(side, sidebarWidth, middle, "repo", theme.Rim))
 	}
 	body = fitHeight(body, middle)
 
@@ -384,9 +381,9 @@ func (m *model) viewSplit() string {
 }
 
 func (m *model) splitInput() []string {
-	color := ear
+	color := theme.Ear
 	if m.working() {
-		color = rim
+		color = theme.Rim
 	}
 	lines := strings.Split(m.input.View(), "\n")
 	return strings.Split(box(lines, m.width, len(lines)+2, "", color), "\n")
@@ -403,7 +400,7 @@ func box(lines []string, width, height int, title string, color lipgloss.Color) 
 	top := "╭" + strings.Repeat("─", width-2) + "╮"
 	if title != "" && ansi.StringWidth(title)+4 <= width-2 {
 		label := " " + title + " "
-		top = edge.Render("╭─") + earB.Render(label) +
+		top = edge.Render("╭─") + theme.Styles.EarBold.Render(label) +
 			edge.Render(strings.Repeat("─", width-4-ansi.StringWidth(label))+"╮")
 	} else {
 		top = edge.Render(top)
@@ -436,7 +433,7 @@ func fitHeight(text string, height int) string {
 func (m *model) splitStatusBar() string {
 	segments := []string{"koala"}
 	if m.git.isRepo {
-		branch := sanitize(m.git.branch)
+		branch := render.Sanitize(m.git.branch)
 		switch {
 		case m.git.noCommits:
 			branch = "(no commits)"
@@ -446,7 +443,7 @@ func (m *model) splitStatusBar() string {
 		segments = append(segments, fmt.Sprintf("%s +%d ~%d -%d", branch, m.git.staged, m.git.modified, m.git.deleted))
 	}
 	if m.width >= 60 {
-		if model := sanitize(m.app.Cfg.Active().Model); model != "" {
+		if model := render.Sanitize(m.app.Cfg.Active().Model); model != "" {
 			segments = append(segments, model)
 		}
 		segments = append(segments, formatTokens(m.usage.InputTokens+m.usage.OutputTokens)+" tok")
@@ -470,11 +467,11 @@ func (m *model) splitStatusBar() string {
 	if pad := m.width - ansi.StringWidth(line); pad > 0 {
 		line += strings.Repeat(" ", pad)
 	}
-	rendered := noseBar.Render(line)
+	rendered := theme.Styles.NoseBar.Render(line)
 	if right != "" {
 		// Keep the hint dim while the rest of the strip stays readable.
-		rendered = noseBar.Render(left+strings.Repeat(" ", gap)) +
-			noseBar.Foreground(fur).Render(right)
+		rendered = theme.Styles.NoseBar.Render(left+strings.Repeat(" ", gap)) +
+			theme.Styles.NoseBar.Foreground(theme.Fur).Render(right)
 	}
 	return rendered
 }
@@ -483,7 +480,7 @@ func (m *model) splitFooter() []string {
 	width := max(m.width, 1)
 	switch {
 	case m.searching:
-		return []string{"  " + barkS.Render("search history: ") + m.query + "▏" + furS.Render("  ctrl+r older · enter accept · esc cancel")}
+		return []string{"  " + theme.Styles.Bark.Render("search history: ") + m.query + "▏" + theme.Styles.Fur.Render("  ctrl+r older · enter accept · esc cancel")}
 	case len(m.menu) > 0:
 		start := max(0, min(m.menuCursor-maxMenuRows+1, len(m.menu)-maxMenuRows))
 		var out []string
@@ -491,24 +488,24 @@ func (m *model) splitFooter() []string {
 			item := m.menu[i]
 			line := ansi.Truncate(fmt.Sprintf("  %-14s %s", item.value, item.help), width-1, "…")
 			if i == m.menuCursor {
-				out = append(out, noseBar.Render(padLine(line, width)))
+				out = append(out, theme.Styles.NoseBar.Render(padLine(line, width)))
 			} else {
-				out = append(out, furS.Render(line))
+				out = append(out, theme.Styles.Fur.Render(line))
 			}
 		}
 		return out
 	case m.showHelp:
 		var out []string
 		for _, row := range shortcuts {
-			out = append(out, furS.Render(ansi.Truncate(fmt.Sprintf("  %-38s %s", row[0], row[1]), width-1, "…")))
+			out = append(out, theme.Styles.Fur.Render(ansi.Truncate(fmt.Sprintf("  %-38s %s", row[0], row[1]), width-1, "…")))
 		}
 		return out
 	}
-	left := furS.Render("  ? help · / commands · @ files · shift+tab mode · ctrl+b sidebar")
+	left := theme.Styles.Fur.Render("  ? help · / commands · @ files · shift+tab mode · ctrl+b sidebar")
 	if m.hint == "" {
 		return []string{left}
 	}
-	right := furS.Render(m.hint)
+	right := theme.Styles.Fur.Render(m.hint)
 	gap := width - 2 - ansi.StringWidth(left) - ansi.StringWidth(right)
 	if gap < 1 {
 		return []string{left}
@@ -520,8 +517,8 @@ func (m *model) splitDialog(width int) []string {
 	card := max(min(width-2, 96), 40)
 	inner := card - 2
 	out := []string{
-		earS.Render("┌┄ ") + earB.Render("permission") +
-			earS.Render(" "+strings.Repeat("┄", max(inner-13, 0))+"┐"),
+		theme.Styles.Ear.Render("┌┄ ") + theme.Styles.EarBold.Render("permission") +
+			theme.Styles.Ear.Render(" "+strings.Repeat("┄", max(inner-13, 0))+"┐"),
 	}
 	add := func(text string) {
 		content := " " + text
@@ -529,18 +526,18 @@ func (m *model) splitDialog(width int) []string {
 			content = " " + ansi.Truncate(text, inner-1, "…")
 		}
 		pad := inner - ansi.StringWidth(content)
-		out = append(out, earS.Render("┆")+content+strings.Repeat(" ", max(pad, 0))+earS.Render("┆"))
+		out = append(out, theme.Styles.Ear.Render("┆")+content+strings.Repeat(" ", max(pad, 0))+theme.Styles.Ear.Render("┆"))
 	}
 
 	name := m.dialog.req.tool
-	add("koala wants to run " + barkS.Render("["+toolCategory(name, m.dialog.req.args)+"]") + " " + bold.Render(toolLabel(name, m.dialog.req.args)))
+	add("koala wants to run " + theme.Styles.Bark.Render("["+render.ToolCategory(name, m.dialog.req.args)+"]") + " " + theme.Styles.Bold.Render(render.ToolLabel(name, m.dialog.req.args)))
 	for _, line := range m.dialog.preview {
 		add("┆ " + line)
 	}
 	add("")
 
 	if _, destructive := dialogDestructive(m.dialog.req); destructive {
-		add(honeyS.Render("! destructive: type the branch name to continue"))
+		add(theme.Styles.Honey.Render("! destructive: type the branch name to continue"))
 		add("branch: " + m.dialog.confirmInput + "▏")
 	}
 
@@ -549,17 +546,17 @@ func (m *model) splitDialog(width int) []string {
 		line := option
 		switch {
 		case i == m.dialog.cursor && enabled:
-			add(noseBar.Render(" " + line + " "))
+			add(theme.Styles.NoseBar.Render(" " + line + " "))
 			continue
 		case i == m.dialog.cursor:
-			line = furS.Render(line + " (type the branch name)")
+			line = theme.Styles.Fur.Render(line + " (type the branch name)")
 		case !enabled:
-			line = furS.Render(line)
+			line = theme.Styles.Fur.Render(line)
 		}
 		add("  " + line)
 	}
-	add(furS.Render("↑↓ select · enter confirm · esc cancel"))
-	out = append(out, earS.Render("└"+strings.Repeat("┄", max(inner, 0))+"┘"))
+	add(theme.Styles.Fur.Render("↑↓ select · enter confirm · esc cancel"))
+	out = append(out, theme.Styles.Ear.Render("└"+strings.Repeat("┄", max(inner, 0))+"┘"))
 	return out
 }
 
@@ -640,18 +637,10 @@ func (m *model) handleMouse(msg tea.MouseMsg) tea.Cmd {
 
 // --- plan ---------------------------------------------------------------
 
-func gitOpsAction(args json.RawMessage) string {
-	var in struct {
-		Action string `json:"action"`
-	}
-	_ = json.Unmarshal(args, &in)
-	return strings.TrimSpace(in.Action)
-}
-
 func (m *model) planCall(tool string, args json.RawMessage) {
 	action := ""
 	if tool == "git_ops" {
-		action = gitOpsAction(args)
+		action = render.GitOpsAction(args)
 		m.pendingAction = action
 	} else {
 		m.pendingAction = ""
@@ -739,7 +728,7 @@ func (m *model) loadSplitPlan(text string) {
 		}
 	}
 	var commits []string
-	for _, line := range strings.Split(sanitize(text), "\n") {
+	for _, line := range strings.Split(render.Sanitize(text), "\n") {
 		if match := splitCommitPattern.FindStringSubmatch(strings.TrimSpace(line)); match != nil {
 			commits = append(commits, strings.TrimSpace(match[1]))
 		}
@@ -750,7 +739,7 @@ func (m *model) loadSplitPlan(text string) {
 	for i, commit := range commits {
 		kept = append(kept, planItem{Text: fmt.Sprintf("commit %d/%d %s", i+1, len(commits), commit), State: planTodo})
 	}
-	branch := sanitize(m.git.branch)
+	branch := render.Sanitize(m.git.branch)
 	if branch == "" {
 		branch = "branch"
 	}

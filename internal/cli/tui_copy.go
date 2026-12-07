@@ -4,6 +4,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/aldzikra/koala/internal/cli/render"
+	"github.com/aldzikra/koala/internal/cli/theme"
 	"github.com/atotto/clipboard"
 	tea "github.com/charmbracelet/bubbletea"
 )
@@ -26,12 +28,12 @@ var systemClipboard clipboardWriter = clipboardFunc(clipboard.WriteAll)
 func (m *model) CopyAnswer() {
 	answer := strings.TrimSpace(m.lastAnswer)
 	if answer == "" {
-		m.emit("  └─ " + furS.Render("nothing to copy yet"))
+		m.emit("  └─ " + theme.Styles.Fur.Render("nothing to copy yet"))
 		return
 	}
 	if m.clipboard != nil {
 		if err := m.clipboard.WriteAll(m.lastAnswer); err == nil {
-			m.emit("  └─ " + sproutS.Render("copied the last answer"))
+			m.emit("  └─ " + theme.Styles.Sprout.Render("copied the last answer"))
 			return
 		}
 	}
@@ -51,7 +53,7 @@ func (m *model) CopyAnswer() {
 		m.emit("  └─ " + errorLine("write answer: "+err.Error()))
 		return
 	}
-	m.emit("  └─ " + honeyS.Render("clipboard unavailable · saved to "+sanitize(path)))
+	m.emit("  └─ " + theme.Styles.Honey.Render("clipboard unavailable · saved to "+render.Sanitize(path)))
 }
 
 // SetClipboard replaces the clipboard used by /copy.

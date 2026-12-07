@@ -7,6 +7,8 @@ import (
 	"github.com/charmbracelet/x/ansi"
 
 	"github.com/aldzikra/koala/internal/assistant"
+	"github.com/aldzikra/koala/internal/cli/render"
+	"github.com/aldzikra/koala/internal/cli/theme"
 )
 
 const (
@@ -68,61 +70,61 @@ func sidebarSections(s sidebarState, git gitSnapshot, usage assistant.Usage, wid
 	blank := func() {
 		if len(lines) > 0 && lines[len(lines)-1] != "" {
 			add("")
-			add(lineS.Render(strings.Repeat("─", max(width, 1))))
+			add(theme.Styles.Line.Render(strings.Repeat("─", max(width, 1))))
 		}
 	}
 
 	// BRANCH
-	add(earB.Render("BRANCH"))
-	branch := sanitize(git.branch)
+	add(theme.Styles.EarBold.Render("BRANCH"))
+	branch := render.Sanitize(git.branch)
 	switch {
 	case !git.isRepo:
-		add(furS.Render("not a git repo"))
+		add(theme.Styles.Fur.Render("not a git repo"))
 	case git.noCommits:
-		add(bold.Render("(no commits)"))
+		add(theme.Styles.Bold.Render("(no commits)"))
 	case branch == "" || branch == "(detached)":
-		add(bold.Render("(detached)"))
+		add(theme.Styles.Bold.Render("(detached)"))
 	default:
-		line := bold.Render(branch)
-		if upstream := sanitize(git.upstream); upstream != "" {
-			line += furS.Render(" → " + upstream)
+		line := theme.Styles.Bold.Render(branch)
+		if upstream := render.Sanitize(git.upstream); upstream != "" {
+			line += theme.Styles.Fur.Render(" → " + upstream)
 		}
 		add(line)
 	}
 	if git.isRepo && !git.noCommits {
-		ahead := furS.Render("↑0")
+		ahead := theme.Styles.Fur.Render("↑0")
 		if git.ahead > 0 {
-			ahead = sproutS.Render("↑" + itoa(git.ahead))
+			ahead = theme.Styles.Sprout.Render("↑" + itoa(git.ahead))
 		}
-		tail := furS.Render(" ↓" + itoa(git.behind))
+		tail := theme.Styles.Fur.Render(" ↓" + itoa(git.behind))
 		if git.base != "" {
-			tail += furS.Render(" · base " + sanitize(git.base))
+			tail += theme.Styles.Fur.Render(" · base " + render.Sanitize(git.base))
 		}
 		add(ahead + tail)
 	}
 
 	// CHANGES
 	blank()
-	add(earB.Render("CHANGES") + furS.Render("  staged "+itoa(git.staged)+" · work "+itoa(git.modified)))
+	add(theme.Styles.EarBold.Render("CHANGES") + theme.Styles.Fur.Render("  staged "+itoa(git.staged)+" · work "+itoa(git.modified)))
 	if !git.isRepo {
-		add(furS.Render("nothing to compare"))
+		add(theme.Styles.Fur.Render("nothing to compare"))
 	} else if len(git.files) == 0 {
-		add(furS.Render("working tree clean"))
+		add(theme.Styles.Fur.Render("working tree clean"))
 	} else {
 		show := min(len(git.files), sidebarMaxFiles)
 		for _, file := range git.files[:show] {
 			add(renderSidebarFile(file, width))
 		}
 		if rest := len(git.files) - show; rest > 0 {
-			add(furS.Render("… +" + itoa(rest) + " more"))
+			add(theme.Styles.Fur.Render("… +" + itoa(rest) + " more"))
 		}
 	}
 
 	// PLAN
 	blank()
-	add(earB.Render("PLAN"))
+	add(theme.Styles.EarBold.Render("PLAN"))
 	if len(s.plan) == 0 {
-		add(furS.Render("no active plan"))
+		add(theme.Styles.Fur.Render("no active plan"))
 	} else {
 		for _, item := range s.plan {
 			add(renderPlanItem(item))
@@ -131,33 +133,33 @@ func sidebarSections(s sidebarState, git gitSnapshot, usage assistant.Usage, wid
 
 	// CONTEXT
 	blank()
-	add(earB.Render("CONTEXT"))
+	add(theme.Styles.EarBold.Render("CONTEXT"))
 	total := usage.InputTokens + usage.OutputTokens
-	add(earS.Render(tokenBar(total, contextLimit)))
-	add(furS.Render(formatTokens(total) + " / " + formatTokens(contextLimit)))
-	add(furS.Render("backups " + itoa(git.backups)))
+	add(theme.Styles.Ear.Render(tokenBar(total, contextLimit)))
+	add(theme.Styles.Fur.Render(formatTokens(total) + " / " + formatTokens(contextLimit)))
+	add(theme.Styles.Fur.Render("backups " + itoa(git.backups)))
 
 	return lines
 }
 
 func renderSidebarFile(file fileState, width int) string {
-	path := sanitize(file.Path)
-	code, style := "  ", furS
+	path := render.Sanitize(file.Path)
+	code, style := "  ", theme.Styles.Fur
 	switch {
 	case file.Index == "?" && file.Work == "?":
 		code = "??"
 	case file.Index != "." && file.Index != "" && file.Index != "?":
 		code = file.Index + " "
-		style = addS
+		style = theme.Styles.DiffAdd
 	case file.Work == "D":
 		code = " D"
-		style = delS
+		style = theme.Styles.DiffDel
 	case file.Work != "." && file.Work != "":
 		code = " " + file.Work
-		style = modS
+		style = theme.Styles.DiffMod
 	}
 	if file.Index == "D" || file.Work == "D" {
-		style = delS
+		style = theme.Styles.DiffDel
 	}
 	prefix := style.Render(code) + " "
 	path = truncateLeft(path, max(width-lipglossWidth(code)-1, 1))
@@ -165,16 +167,16 @@ func renderSidebarFile(file fileState, width int) string {
 }
 
 func renderPlanItem(item planItem) string {
-	mark, style := "[ ]", furS
+	mark, style := "[ ]", theme.Styles.Fur
 	switch item.State {
 	case planNow:
-		mark, style = "[>]", earS
+		mark, style = "[>]", theme.Styles.Ear
 	case planDone:
-		mark, style = "[x]", sproutS
+		mark, style = "[x]", theme.Styles.Sprout
 	case planFailed:
-		mark, style = "[!]", emberS
+		mark, style = "[!]", theme.Styles.Ember
 	}
-	return style.Render(mark) + " " + furS.Render(sanitize(item.Text))
+	return style.Render(mark) + " " + theme.Styles.Fur.Render(render.Sanitize(item.Text))
 }
 
 func tokenBar(total, limit int) string {

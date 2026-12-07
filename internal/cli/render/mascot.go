@@ -1,4 +1,4 @@
-package cli
+package render
 
 import (
 	"strings"
@@ -32,8 +32,8 @@ var mascotColors = map[byte]lipgloss.Color{
 	'S': "#4A515B", // nose shine
 }
 
-// mascot returns the koala as terminal rows of equal width.
-func mascot() []string {
+// Mascot returns the koala as terminal rows of equal width.
+func Mascot() []string {
 	if lipgloss.ColorProfile() == termenv.Ascii {
 		// Without color the pixels would be one solid blob.
 		return []string{"ʕ•ᴥ•ʔ"}

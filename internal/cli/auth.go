@@ -12,6 +12,8 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
+	"github.com/aldzikra/koala/internal/cli/render"
+	"github.com/aldzikra/koala/internal/cli/theme"
 	"github.com/aldzikra/koala/internal/config"
 	"github.com/aldzikra/koala/internal/provider"
 	"github.com/aldzikra/koala/pkg/llm"
@@ -103,7 +105,7 @@ func printAuthStatus(cfg *config.Config) {
 		if provider.ID == cfg.Provider {
 			model = cfg.Active().Model
 		}
-		fmt.Println(mark + provider.Name + furS.Render("  "+model+" · "+source))
+		fmt.Println(mark + provider.Name + theme.Styles.Fur.Render("  "+model+" · "+source))
 	}
 }
 
@@ -218,7 +220,7 @@ func checkAndPickModel(ctx context.Context, cfg *config.Config, model string, in
 	}
 	if model == "" {
 		if listErr != nil {
-			printSystem("Could not list models (" + sanitize(listErr.Error()) + "); type a model name.")
+			printSystem("Could not list models (" + render.Sanitize(listErr.Error()) + "); type a model name.")
 		}
 		if model, err = pickModel(models, current); err != nil {
 			return "", err
@@ -244,7 +246,7 @@ func checkAndPickModel(ctx context.Context, cfg *config.Config, model string, in
 	case rejectsKey(err):
 		return "", fmt.Errorf("%s rejected this key, nothing was changed: %w", cfg.Active().Name, err)
 	default:
-		printSystem("Saved without a successful test: " + sanitize(err.Error()))
+		printSystem("Saved without a successful test: " + render.Sanitize(err.Error()))
 	}
 	return model, nil
 }
@@ -310,7 +312,7 @@ func newModelCmd() *cobra.Command {
 				defer cancel()
 				models, err := client.Models(listCtx)
 				if err != nil {
-					printSystem("Could not list models (" + sanitize(err.Error()) + "); type a model name.")
+					printSystem("Could not list models (" + render.Sanitize(err.Error()) + "); type a model name.")
 				}
 				if model, err = pickModel(models, active.Model); err != nil {
 					return err
@@ -319,7 +321,7 @@ func newModelCmd() *cobra.Command {
 			if err := saveValues(cfg, [][2]string{{config.ProviderKey(active.ID, "model"), model}}); err != nil {
 				return err
 			}
-			printSuccess(fmt.Sprintf("using %s with %s", active.Name, sanitize(model)))
+			printSuccess(fmt.Sprintf("using %s with %s", active.Name, render.Sanitize(model)))
 			return nil
 		},
 	}
@@ -369,14 +371,9 @@ func rejectsKey(err error) bool {
 		(apiErr.StatusCode == 401 || apiErr.StatusCode == 403 || apiErr.StatusCode == 400 && mentionsKey(apiErr.Message))
 }
 
-func mentionsKey(message string) bool {
-	lower := strings.ToLower(message)
-	return strings.Contains(lower, "api key") || strings.Contains(lower, "x-api-key")
-}
-
 func readSecret(ctx context.Context, provider config.Provider) (string, error) {
 	if provider.KeyURL != "" {
-		fmt.Fprintln(os.Stderr, furS.Render("Create a key at "+provider.KeyURL))
+		fmt.Fprintln(os.Stderr, theme.Styles.Fur.Render("Create a key at "+provider.KeyURL))
 	}
 	if !term.IsTerminal(os.Stdin.Fd()) {
 		line, err := readLine(ctx)
@@ -386,7 +383,7 @@ func readSecret(ctx context.Context, provider config.Provider) (string, error) {
 	if provider.KeyOptional {
 		note = "(hidden, enter for none) "
 	}
-	fmt.Fprint(os.Stderr, earB.Render(provider.Name+" API key › ")+furS.Render(note))
+	fmt.Fprint(os.Stderr, theme.Styles.EarBold.Render(provider.Name+" API key › ")+theme.Styles.Fur.Render(note))
 	secret, err := term.ReadPassword(os.Stdin.Fd())
 	fmt.Fprintln(os.Stderr)
 	return strings.TrimSpace(string(secret)), err

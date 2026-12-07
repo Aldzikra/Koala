@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/aldzikra/koala/internal/assistant"
+	"github.com/aldzikra/koala/internal/cli/render"
 	"github.com/aldzikra/koala/internal/config"
 	"github.com/aldzikra/koala/pkg/git"
 )
@@ -24,7 +25,7 @@ type App = app
 type Model = model
 
 // Markdown renders streamed assistant text.
-type Markdown = markdown
+type Markdown = render.Markdown
 
 // ConfirmRequest asks the UI to approve a tool call.
 type ConfirmRequest = confirmRequest
@@ -69,7 +70,7 @@ func NewModel(ctx context.Context, application *App, print func(string)) *Model 
 }
 
 // NewMarkdown builds a renderer for the given terminal width.
-func NewMarkdown(width int) *Markdown { return &markdown{width: width} }
+func NewMarkdown(width int) *Markdown { return render.NewMarkdown(width) }
 
 // NewConfirmRequest builds a permission request for the UI channel.
 func NewConfirmRequest(tool string, args json.RawMessage, reply chan bool) ConfirmRequest {
@@ -77,27 +78,27 @@ func NewConfirmRequest(tool string, args json.RawMessage, reply chan bool) Confi
 }
 
 // Sanitize drops escape sequences and control characters from untrusted text.
-func Sanitize(text string) string { return sanitize(text) }
+func Sanitize(text string) string { return render.Sanitize(text) }
 
 // ConfirmLines lists every tool argument for a permission preview.
-func ConfirmLines(name string, raw json.RawMessage) []string { return confirmLines(name, raw) }
+func ConfirmLines(name string, raw json.RawMessage) []string { return render.ConfirmLines(name, raw) }
 
 // LineDiff renders the changed region between two texts.
-func LineDiff(before, after string) []string { return lineDiff(before, after) }
+func LineDiff(before, after string) []string { return render.LineDiff(before, after) }
 
 // FormatToolOutput colours one tool's output line by line.
 func FormatToolOutput(tool string, args json.RawMessage, text string) []string {
-	return formatToolOutput(tool, args, text)
+	return render.FormatToolOutput(tool, args, text)
 }
 
 // RenderToolCall renders the call line for a tool.
 func RenderToolCall(name string, args json.RawMessage, width int) string {
-	return renderToolCall(name, args, width)
+	return render.ToolCall(name, args, width)
 }
 
 // RenderToolResult renders the preview lines for a tool result.
 func RenderToolResult(tool string, args json.RawMessage, text string, failed bool, width int) string {
-	return renderToolResultFor(tool, args, text, failed, width)
+	return render.ToolResult(tool, args, text, failed, width)
 }
 
 // Working reports whether a turn is running.
@@ -247,7 +248,7 @@ func (m *model) EmitAssistant(text string) {
 		m.addBlock(transcriptBlock{kind: blockAssistant, raw: text})
 		return
 	}
-	md := &markdown{width: m.width}
+	md := render.NewMarkdown(m.width)
 	m.printText(md.Write(text) + md.Flush())
 }
 
