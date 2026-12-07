@@ -11,6 +11,7 @@ import (
 
 	"github.com/charmbracelet/bubbles/key"
 	"github.com/charmbracelet/bubbles/textarea"
+	"github.com/charmbracelet/bubbles/viewport"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
 
@@ -54,14 +55,28 @@ type (
 	}
 )
 
+// fileState is one path shown in the sidebar.
+type fileState struct {
+	Path  string
+	Index string
+	Work  string
+}
+
 // gitSnapshot is the display state of the repository, refreshed off the UI
 // goroutine so View never runs git.
 type gitSnapshot struct {
-	isRepo   bool
-	branch   string
-	staged   int
-	modified int
-	deleted  int
+	isRepo    bool
+	branch    string
+	upstream  string
+	base      string
+	ahead     int
+	behind    int
+	staged    int
+	modified  int
+	deleted   int
+	noCommits bool
+	backups   int
+	files     []fileState
 }
 
 // dialog is an open permission question.
@@ -119,6 +134,19 @@ type model struct {
 	usage       assistant.Usage
 	status      *statusPicker
 	git         gitSnapshot
+
+	// Split layout.
+	split         bool
+	transcript    []transcriptBlock
+	viewport      viewport.Model
+	autoScroll    bool
+	sidebar       bool
+	side          sidebarState
+	answerRaw     strings.Builder
+	lastAnswer    string
+	lastRendered  string
+	turns         int
+	pendingAction string
 }
 
 func newModel(ctx context.Context, application *app, print func(string)) *model {
@@ -147,8 +175,11 @@ func newModel(ctx context.Context, application *app, print func(string)) *model 
 		ctx: ctx, app: application, print: print,
 		width: termWidth(), height: 24,
 		input: input, allowed: map[string]bool{}, md: &markdown{},
-		status: newStatusPicker(application.Cfg.UI.StatusLang, time.Now().UnixNano()),
+		status:     newStatusPicker(application.Cfg.UI.StatusLang, time.Now().UnixNano()),
+		autoScroll: true, sidebar: true,
 	}
+	m.viewport = viewport.New(80, 10)
+	m.viewport.MouseWheelEnabled = true
 	m.resize()
 	return m
 }
@@ -165,12 +196,24 @@ func (m *model) loadGit() tea.Cmd {
 		if err != nil {
 			return gitSnapshotMsg{}
 		}
+		backups, _ := git.New(root).ListBackups(ctx)
+		files := make([]fileState, 0, len(snapshot.Files))
+		for _, file := range snapshot.Files {
+			files = append(files, fileState{Path: file.Path, Index: file.Index, Work: file.Work})
+		}
 		return gitSnapshotMsg{snapshot: gitSnapshot{
-			isRepo:   true,
-			branch:   snapshot.Branch,
-			staged:   snapshot.Staged,
-			modified: snapshot.Modified,
-			deleted:  snapshot.Deleted,
+			isRepo:    true,
+			branch:    snapshot.Branch,
+			upstream:  snapshot.Upstream,
+			base:      snapshot.Base,
+			ahead:     snapshot.Ahead,
+			behind:    snapshot.Behind,
+			staged:    snapshot.Staged,
+			modified:  snapshot.Modified,
+			deleted:   snapshot.Deleted,
+			noCommits: snapshot.NoCommits,
+			backups:   len(backups),
+			files:     files,
 		}}
 	}
 }
@@ -192,9 +235,16 @@ func (m *model) loadFiles() tea.Msg {
 func (m *model) working() bool { return m.cancel != nil }
 
 func (m *model) resize() {
-	m.input.SetWidth(max(m.width-1, 10))
+	inputWidth := m.width - 1
+	if m.split {
+		inputWidth = m.width - 2
+	}
+	m.input.SetWidth(max(inputWidth, 10))
 	m.md.width = m.width
 	m.fitInput()
+	if m.split {
+		m.syncViewport()
+	}
 }
 
 // fitInput grows the box with its content.
@@ -230,6 +280,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			return m, nil
 		}
 		m.frame++
+		if m.split {
+			m.syncViewport()
+		}
 		return m, tick()
 	case turnMsg:
 		if msg.err != nil {
@@ -249,12 +302,14 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			msg.err = err
 		}
 		if msg.err != nil {
-			m.print("  └─ " + furS.Render("nothing changed"))
+			m.emit("  └─ " + furS.Render("nothing changed"))
 			return m, nil
 		}
 		active := m.app.Cfg.Active()
-		m.print("  └─ " + sproutS.Render("using "+active.Name+" · "+sanitize(active.Model)))
+		m.emit("  └─ " + sproutS.Render("using "+active.Name+" · "+sanitize(active.Model)))
 		return m, nil
+	case tea.MouseMsg:
+		return m, m.handleMouse(msg)
 	case tea.KeyMsg:
 		return m, m.handleKey(msg)
 	}
@@ -275,6 +330,9 @@ func (m *model) begin(start func(context.Context) (<-chan assistant.Event, error
 	m.cancel = cancel
 	m.interrupted, m.inText, m.ranTool = false, false, false
 	m.toolCount = 0
+	m.turns++
+	m.clearFinishedPlan()
+	m.answerRaw.Reset()
 	m.started = time.Now()
 	m.status.Set(phaseThinking, m.started)
 	m.md = &markdown{width: m.width}
@@ -307,20 +365,27 @@ func (m *model) handleEvent(event assistant.Event) tea.Cmd {
 		if !m.interrupted && strings.TrimSpace(event.Text) != "" {
 			m.status.Set(phaseWriting, time.Now())
 		}
-		m.printText(m.md.Write(event.Text))
+		m.answerRaw.WriteString(event.Text)
+		if m.split {
+			m.appendAnswer(event.Text)
+		} else {
+			m.printText(m.md.Write(event.Text))
+		}
 	case assistant.EventToolCall:
 		m.endText()
 		m.toolCount++
+		m.planCall(event.Tool, event.Args)
 		if !m.interrupted {
 			m.status.Set(phaseForTool(event.Tool, event.Args), time.Now())
 		}
-		m.print("\n" + renderToolCall(event.Tool, event.Args, m.width))
+		m.emitToolCall(event.Tool, event.Args)
 	case assistant.EventToolResult:
 		m.lastOutput, m.ranTool = event.Text, true
+		m.planResult(event.Tool, event.Text, event.Failed)
 		if !m.interrupted {
 			m.status.Set(phaseThinking, time.Now())
 		}
-		m.print(renderToolResult(event.Text, event.Failed, m.width))
+		m.emitToolResult(event.Text, event.Failed)
 		if isGitTool(event.Tool) {
 			return tea.Batch(m.loadGit(), m.wait())
 		}
@@ -357,12 +422,20 @@ func (m *model) printText(text string) {
 		text = "\n" + earB.Render("koala ›") + " " + strings.TrimPrefix(text, "  ")
 	}
 	if text != "" {
-		m.print(strings.TrimSuffix(text, "\n"))
+		m.emit(strings.TrimSuffix(text, "\n"))
 	}
 }
 
 func (m *model) endText() {
-	m.printText(m.md.Flush())
+	if m.split {
+		m.finishAnswer()
+	} else {
+		m.printText(m.md.Flush())
+		if strings.TrimSpace(m.answerRaw.String()) != "" {
+			m.lastAnswer = sanitize(m.answerRaw.String())
+		}
+	}
+	m.answerRaw.Reset()
 	m.md = &markdown{width: m.width}
 	m.inText = false
 }
@@ -379,6 +452,9 @@ func (m *model) endTurn(err error) tea.Cmd {
 		m.dialog = nil
 	}
 	m.status.Restore(time.Now())
+	if m.split {
+		m.input.Focus()
+	}
 	m.cancel, m.events = nil, nil
 	draft := m.pendingCmd
 	m.pendingCmd = ""
@@ -388,19 +464,19 @@ func (m *model) endTurn(err error) tea.Cmd {
 		if m.toolCount == 1 {
 			plural = "tool"
 		}
-		m.print(furS.Render(fmt.Sprintf("└─ done in %ds · %d %s", elapsed, m.toolCount, plural)))
+		m.emit(furS.Render(fmt.Sprintf("└─ done in %ds · %d %s", elapsed, m.toolCount, plural)))
 	}
 
 	switch {
 	case m.interrupted:
-		m.print("  └─ " + emberS.Render("Interrupted") + furS.Render(" · what should Koala do instead?"))
+		m.emit("  └─ " + emberS.Render("Interrupted") + furS.Render(" · what should Koala do instead?"))
 		draft = strings.TrimSpace(strings.Join(append(m.queue, draft, m.input.Value()), "\n"))
 		m.queue = nil
 		m.SetInput(draft)
 	case err != nil:
-		m.print("  └─ " + errorLine(err.Error()))
+		m.emit("  └─ " + errorLine(err.Error()))
 		if m.ranTool {
-			m.print("     " + furS.Render(`finished steps are kept; say "continue" to pick up from here`))
+			m.emit("     " + furS.Render(`finished steps are kept; say "continue" to pick up from here`))
 		}
 		if len(m.queue) > 0 {
 			m.SetInput(strings.TrimSpace(strings.Join(append(m.queue, m.input.Value()), "\n")))
@@ -469,6 +545,10 @@ func (m *model) handleConfirm(req confirmRequest) tea.Cmd {
 		opened:  time.Now(),
 		preview: previewLines(m.ctx, m.app, req.tool, req.args, inner-4),
 	}
+	if m.split {
+		m.input.Blur()
+		m.syncViewport()
+	}
 	m.status.Set(phaseWaiting, time.Now())
 	return nil
 }
@@ -503,6 +583,10 @@ func (m *model) answer(choice int) tea.Cmd {
 	}
 	m.status.Restore(time.Now())
 	m.pendingCmd = ""
+	if m.split {
+		m.input.Focus()
+		m.syncViewport()
+	}
 	d.req.reply <- true
 	return m.wait()
 }
@@ -587,7 +671,7 @@ func (m *model) submit(text string) tea.Cmd {
 		return nil
 	}
 	if name != "/clear" {
-		m.print(renderUser(text, m.width))
+		m.emitUser(text)
 	}
 	if !isCommand {
 		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
@@ -603,16 +687,16 @@ func (m *model) submit(text string) tea.Cmd {
 	case "/exit", "/quit":
 		return tea.Quit
 	case "/help":
-		m.print(renderHelp())
+		m.emit(renderHelp())
 	case "/clear":
 		if _, err := m.app.sessions.Clear(m.ctx, m.app.Cfg.RepoRoot); err != nil {
-			m.print(errorLine(err.Error()))
+			m.emit(errorLine(err.Error()))
 			return nil
 		}
 		m.usage = assistant.Usage{}
 		m.lastOutput = ""
 		return tea.Sequence(tea.ClearScreen, func() tea.Msg {
-			m.print(renderWelcome(m.ctx, m.app) + "\n  └─ " + furS.Render("started a new conversation"))
+			m.emit(renderWelcome(m.ctx, m.app) + "\n  └─ " + furS.Render("started a new conversation"))
 			return nil
 		})
 	case "/auth", "/provider", "/model":
@@ -621,7 +705,7 @@ func (m *model) submit(text string) tea.Cmd {
 		if strings.TrimSpace(rest) == "reset" {
 			m.mode, m.allowed = modeAsk, map[string]bool{}
 		}
-		m.print(m.renderPermissions())
+		m.emit(m.renderPermissions())
 	case "/commit", "/push", "/pull":
 		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
 			return m.app.gitTurn(ctx, name, strings.TrimSpace(rest))
@@ -635,7 +719,7 @@ func (m *model) submit(text string) tea.Cmd {
 			})
 		})
 	default:
-		m.print("  └─ " + errorLine(fmt.Sprintf("unknown command %s", name)))
+		m.emit("  └─ " + errorLine(fmt.Sprintf("unknown command %s", name)))
 	}
 	return nil
 }
@@ -645,7 +729,7 @@ func (m *model) submit(text string) tea.Cmd {
 func (m *model) runSettings(name, value string) tea.Cmd {
 	binary, err := os.Executable()
 	if err != nil {
-		m.print("  └─ " + errorLine(err.Error()))
+		m.emit("  └─ " + errorLine(err.Error()))
 		return nil
 	}
 	args := []string{name, "--config", m.app.Cfg.ConfigFile}
@@ -679,8 +763,14 @@ func (m *model) Mentions(text string) []string {
 
 // runTUI runs the interactive session.
 func runTUI(ctx context.Context, application *app, options ...tea.ProgramOption) error {
+	layout, warn := resolveLayout(application.Cfg.UI.Layout, isTerminal(), termWidth())
+	if warn {
+		fmt.Fprintln(os.Stderr, furS.Render("split layout needs a terminal; using inline"))
+	}
 	out := make(chan string, 4096)
 	m := newModel(ctx, application, func(text string) { out <- text })
+	m.split = layout == layoutSplit
+	m.resize()
 	welcome := renderWelcome(ctx, application)
 
 	current, ok, err := application.sessions.Lookup(ctx, application.Cfg.RepoRoot)
@@ -705,17 +795,39 @@ func runTUI(ctx context.Context, application *app, options ...tea.ProgramOption)
 		welcome += "\n  └─ " + furS.Render("context files: "+strings.Join(application.files, ", "))
 	}
 
+	if m.split {
+		options = append(options, tea.WithAltScreen(), tea.WithMouseCellMotion())
+	}
 	program := tea.NewProgram(m, options...)
-	// One goroutine prints, so scrollback lines keep their order.
-	go func() {
-		for text := range out {
-			program.Println(text)
-		}
-	}()
-	m.print(welcome)
+	if !m.split {
+		// One goroutine prints, so scrollback lines keep their order.
+		go func() {
+			for text := range out {
+				program.Println(text)
+			}
+		}()
+	}
+	if m.split {
+		m.emit(welcome)
+	} else {
+		m.print(welcome)
+	}
 	_, err = program.Run()
 	if m.cancel != nil {
 		m.cancel()
 	}
+	if m.split {
+		printSplitExit(m)
+	}
 	return err
+}
+
+// printSplitExit leaves the last answer and a one-line summary in the normal
+// scrollback after the alternate screen is gone.
+func printSplitExit(m *model) {
+	if strings.TrimSpace(m.lastRendered) != "" {
+		fmt.Println(m.lastRendered)
+	}
+	total := m.usage.InputTokens + m.usage.OutputTokens
+	fmt.Println(furS.Render(fmt.Sprintf("koala · %d turns · %s tok · session saved, resume with koala --continue", m.turns, formatTokens(total))))
 }

@@ -50,6 +50,9 @@ type Config struct {
 type UIConfig struct {
 	// StatusLang selects the language of the thinking phrases: en, id, or mix.
 	StatusLang string `mapstructure:"status_lang" json:"status_lang"`
+	// Layout selects auto, split, or inline. Auto uses split on a terminal at
+	// least 100 columns wide.
+	Layout string `mapstructure:"layout" json:"layout"`
 }
 
 // GitConfig controls what the advanced git tool may do. Destructive actions
@@ -173,6 +176,7 @@ func NewViper() *viper.Viper {
 	v.SetDefault("git.allow_destructive", false)
 	v.SetDefault("git.protected_branches", []string{"main", "master"})
 	v.SetDefault("ui.status_lang", "en")
+	v.SetDefault("ui.layout", "auto")
 	v.SetDefault("repo_root", ".")
 
 	v.SetEnvPrefix("KOALA")
@@ -264,6 +268,11 @@ func (c *Config) Validate() error {
 	default:
 		return fmt.Errorf("ui.status_lang %q must be one of en, id, mix", c.UI.StatusLang)
 	}
+	switch c.UI.Layout {
+	case "", "auto", "split", "inline":
+	default:
+		return fmt.Errorf("ui.layout %q must be one of auto, split, inline", c.UI.Layout)
+	}
 	return nil
 }
 
@@ -353,6 +362,7 @@ var knownKeys = map[string]bool{
 	"git.allow_destructive":    true,
 	"git.protected_branches":   true,
 	"ui.status_lang":           true,
+	"ui.layout":                true,
 	"repo_root":                true,
 }
 
@@ -429,6 +439,8 @@ func (c Config) Value(key string) (any, bool) {
 		return c.Git.ProtectedBranches, true
 	case "ui.status_lang":
 		return c.UI.StatusLang, true
+	case "ui.layout":
+		return c.UI.Layout, true
 	case "repo_root":
 		return c.RepoRoot, true
 	default:
@@ -507,6 +519,10 @@ func normalize(c *Config) error {
 	c.UI.StatusLang = strings.ToLower(strings.TrimSpace(c.UI.StatusLang))
 	if c.UI.StatusLang == "" {
 		c.UI.StatusLang = "en"
+	}
+	c.UI.Layout = strings.ToLower(strings.TrimSpace(c.UI.Layout))
+	if c.UI.Layout == "" {
+		c.UI.Layout = "auto"
 	}
 
 	protected := make([]string, 0, len(c.Git.ProtectedBranches))

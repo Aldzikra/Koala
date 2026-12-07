@@ -8,7 +8,9 @@ import (
 	"github.com/charmbracelet/bubbles/textarea"
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/aldzikra/koala/internal/assistant"
 	"github.com/aldzikra/koala/internal/config"
+	"github.com/aldzikra/koala/pkg/git"
 )
 
 // The aliases and accessors below are the public surface of the CLI package.
@@ -154,3 +156,88 @@ func StatusPhrases(lang string, patience bool) []string {
 
 // Mode returns the current permission mode.
 func (m *model) Mode() PermissionMode { return m.mode }
+
+// SidebarState is the mutable sidebar state.
+type SidebarState = sidebarState
+
+// PlanItem is one sidebar plan line.
+type PlanItem = planItem
+
+// PlanState is the state of a plan line.
+type PlanState = planState
+
+// Plan states.
+const (
+	PlanTodo   = planTodo
+	PlanNow    = planNow
+	PlanDone   = planDone
+	PlanFailed = planFailed
+)
+
+// RenderSidebarForTest renders the sidebar from a plain git snapshot.
+func RenderSidebarForTest(state SidebarState, snap git.StatusSnapshot, tokens, width, height int) string {
+	files := make([]fileState, 0, len(snap.Files))
+	for _, file := range snap.Files {
+		files = append(files, fileState{Path: file.Path, Index: file.Index, Work: file.Work})
+	}
+	return renderSidebar(state, gitSnapshot{
+		isRepo:    true,
+		branch:    snap.Branch,
+		upstream:  snap.Upstream,
+		base:      snap.Base,
+		ahead:     snap.Ahead,
+		behind:    snap.Behind,
+		staged:    snap.Staged,
+		modified:  snap.Modified,
+		deleted:   snap.Deleted,
+		noCommits: snap.NoCommits,
+		files:     files,
+	}, assistant.Usage{InputTokens: tokens}, width, height)
+}
+
+// SetSplit selects the split or inline layout.
+func (m *model) SetSplit(split bool) {
+	m.split = split
+	if split {
+		m.syncViewport()
+	}
+}
+
+// Split reports whether the model renders the split layout.
+func (m *model) Split() bool { return m.split }
+
+// Emit adds one block of rendered text to the transcript.
+func (m *model) Emit(text string) { m.emit(text) }
+
+// HandleEvent feeds one assistant event to the model.
+func (m *model) HandleEvent(event assistant.Event) tea.Cmd { return m.handleEvent(event) }
+
+// Plan returns the current sidebar plan.
+func (m *model) Plan() []PlanItem { return m.side.plan }
+
+// SetPlan replaces the sidebar plan.
+func (m *model) SetPlan(items []PlanItem) { m.side.plan = items }
+
+// ScrollPage scrolls the split viewport by one page.
+func (m *model) ScrollPage(direction int) { m.scrollPage(direction) }
+
+// ScrollEnd jumps to the newest line and resumes auto-scroll.
+func (m *model) ScrollEnd() { m.scrollEnd() }
+
+// AutoScroll reports whether new output is followed automatically.
+func (m *model) AutoScroll() bool { return m.autoScroll }
+
+// SidebarShown reports whether the sidebar is visible at the current width.
+func (m *model) SidebarShown() bool { return m.sidebarVisible() }
+
+// ViewportWidth returns the current conversation viewport width.
+func (m *model) ViewportWidth() int { return m.viewport.Width }
+
+// ViewportHeight returns the current conversation viewport height.
+func (m *model) ViewportHeight() int { return m.viewport.Height }
+
+// Transcript returns the rendered transcript at the current width.
+func (m *model) Transcript() []string { return m.transcriptLines(m.viewport.Width) }
+
+// LastRendered returns the last assistant answer as it was rendered.
+func (m *model) LastRendered() string { return m.lastRendered }

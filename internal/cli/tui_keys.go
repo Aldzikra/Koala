@@ -38,6 +38,29 @@ func (m *model) handleKey(msg tea.KeyMsg) tea.Cmd {
 
 	value := m.input.Value()
 	k := msg.String()
+	if m.split {
+		switch k {
+		case "ctrl+b":
+			m.sidebar = !m.sidebar
+			m.syncViewport()
+			return nil
+		case "pgup":
+			m.scrollPage(-1)
+			return nil
+		case "pgdown":
+			m.scrollPage(1)
+			return nil
+		case "ctrl+up":
+			m.scrollLine(-1)
+			return nil
+		case "ctrl+down":
+			m.scrollLine(1)
+			return nil
+		case "end":
+			m.scrollEnd()
+			return nil
+		}
+	}
 	if k != "ctrl+c" && k != "ctrl+d" {
 		m.lastQuit = time.Time{}
 	}
@@ -127,7 +150,7 @@ func (m *model) handleKey(msg tea.KeyMsg) tea.Cmd {
 		return nil
 	case "ctrl+o":
 		if m.lastOutput != "" {
-			m.print(renderFullOutput(m.lastOutput))
+			m.emit(renderFullOutput(m.lastOutput))
 		}
 		return nil
 	case "ctrl+_":

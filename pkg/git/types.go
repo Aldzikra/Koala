@@ -42,12 +42,27 @@ type BranchInfo struct {
 	Behind   int
 }
 
+// FileState is one path in the working tree as reported by
+// `git status --porcelain=v2`. Index and Work are single status letters such
+// as M, A, D, R, or ? (untracked); a dot means unchanged.
+type FileState struct {
+	Path  string
+	Index string
+	Work  string
+}
+
 // StatusSnapshot is a compact, display-ready repository status.
 type StatusSnapshot struct {
-	Branch   string
-	Staged   int
-	Modified int
-	Deleted  int
+	Branch    string
+	Upstream  string
+	Base      string
+	Ahead     int
+	Behind    int
+	Staged    int
+	Modified  int
+	Deleted   int
+	NoCommits bool
+	Files     []FileState
 }
 
 // StashOptions configures git stash actions.

@@ -31,6 +31,7 @@ type globalOptions struct {
 	repoRoot        string
 	continueSession bool
 	files           []string
+	layout          string
 }
 
 var opts globalOptions
@@ -98,6 +99,9 @@ func newRootCmd() *cobra.Command {
 			if len(args) > 0 {
 				return runOnce(cmd.Context(), application, strings.Join(args, " "))
 			}
+			if !isInteractive() && strings.EqualFold(cfg.UI.Layout, "split") {
+				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), furS.Render("split layout needs a terminal; using inline"))
+			}
 			if isInteractive() {
 				clearTerminal()
 				if err := runTUI(cmd.Context(), application); err != nil {
@@ -120,6 +124,7 @@ func newRootCmd() *cobra.Command {
 	flags.StringVar(&opts.repoRoot, "repo-root", "", "repository root used as chat context")
 	flags.BoolVar(&opts.continueSession, "continue", false, "resume the active session for this repository")
 	flags.StringArrayVar(&opts.files, "file", nil, "repository-relative file to include as context (repeatable)")
+	flags.StringVar(&opts.layout, "layout", "", "interface layout: auto, split, or inline")
 
 	cmd.AddCommand(newAuthCmd(), newProviderCmd(), newModelCmd(), newConfigCmd(), newVersionCmd(), newCommitCmd(), newPushCmd(), newPullCmd())
 	return cmd
@@ -133,6 +138,7 @@ func loadConfig(cmd *cobra.Command) (*config.Config, error) {
 		"model":     "model",
 		"log-level": "log.level",
 		"repo-root": "repo_root",
+		"layout":    "ui.layout",
 	} {
 		if f := cmd.Flags().Lookup(flagName); f != nil && f.Changed {
 			overrides[key] = f.Value.String()

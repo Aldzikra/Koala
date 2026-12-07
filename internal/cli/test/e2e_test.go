@@ -94,7 +94,7 @@ func TestEndToEnd(t *testing.T) {
 	defer server.Close()
 
 	configFile := filepath.Join(dir, "config.yaml")
-	require.NoError(t, os.WriteFile(configFile, []byte("log:\n  level: error\n"), 0o600))
+	require.NoError(t, os.WriteFile(configFile, []byte("log:\n  level: error\nui:\n  layout: inline\n"), 0o600))
 	t.Setenv("GEMINI_API_KEY", "fake")
 	t.Setenv("KOALA_GEMINI_BASE_URL", server.URL)
 	t.Setenv("KOALA_GEMINI_MAX_RETRIES", "0")

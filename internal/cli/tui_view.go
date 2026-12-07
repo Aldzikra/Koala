@@ -22,7 +22,7 @@ const diffContext = 3
 
 var (
 	spinnerFrames = []string{"[=    ]", "[ =   ]", "[  =  ]", "[   = ]", "[    =]", "[   = ]", "[  =  ]", "[ =   ]"}
-	userStyle     = lipgloss.NewStyle().Background(lipgloss.Color("#24302B")).Foreground(lipgloss.Color("#E8F1EC"))
+	userStyle     = lipgloss.NewStyle().Background(lipgloss.Color("#2A2D33")).Foreground(text)
 	addLineStyle  = lipgloss.NewStyle().Background(lipgloss.Color("#1F3A2C")).Foreground(sprout)
 	delLineStyle  = lipgloss.NewStyle().Background(lipgloss.Color("#3A1F1F")).Foreground(ember)
 )
@@ -33,16 +33,21 @@ var shortcuts = [][2]string{
 	{"↑ ↓ history", "ctrl+r search history"},
 	{"esc interrupt", "esc esc clear input"},
 	{"shift+tab cycle mode", "ctrl+o full tool output"},
-	{"alt+enter, ctrl+j, \\+enter newline", "ctrl+l redraw"},
+	{"pgup pgdn, ctrl+↑ ctrl+↓ scroll", "end jump to newest"},
+	{"ctrl+b sidebar (split)", "ctrl+l redraw"},
+	{"alt+enter, ctrl+j, \\+enter newline", "ctrl+z suspend"},
 	{"ctrl+a ctrl+e line start, end", "alt+← alt+→ word left, right"},
 	{"ctrl+u ctrl+k ctrl+w delete", "ctrl+y paste deleted"},
-	{"ctrl+_ undo", "ctrl+z suspend"},
+	{"ctrl+_ undo", "ctrl+y paste deleted"},
 	{"ctrl+c ctrl+c exit", "ctrl+d ctrl+d exit"},
 }
 
 func (m *model) View() string {
 	if m.away {
 		return ""
+	}
+	if m.split {
+		return m.viewSplit()
 	}
 	var out []string
 	if m.working() {
@@ -88,7 +93,7 @@ func (m *model) View() string {
 	return strings.Join(out, "\n")
 }
 
-// statusBar renders the one-line canopy strip above the input panel. It only
+// statusBar renders the one-line nose strip above the input panel. It only
 // reads state; git is refreshed asynchronously by loadGit.
 func (m *model) statusBar() string {
 	segments := []string{"koala"}
@@ -118,6 +123,10 @@ func (m *model) statusBar() string {
 }
 
 func formatTokens(n int) string {
+	if n >= 1_000_000 {
+		value := strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/1_000_000), ".0")
+		return value + "M"
+	}
 	if n < 1000 {
 		return fmt.Sprintf("%d", n)
 	}

@@ -184,3 +184,18 @@ func TestCheckBaseURL(t *testing.T) {
 		assert.Error(t, config.CheckBaseURL(bad), bad)
 	}
 }
+
+func TestUILayoutDefaultsAndValidation(t *testing.T) {
+	isolateHome(t)
+	cfg := load(t, config.Options{})
+	assert.Equal(t, "auto", cfg.UI.Layout)
+
+	t.Setenv("KOALA_UI_LAYOUT", "inline")
+	cfg = load(t, config.Options{})
+	assert.Equal(t, "inline", cfg.UI.Layout)
+
+	t.Setenv("KOALA_UI_LAYOUT", "wide")
+	_, err := config.Load(config.Options{EnvFiles: []string{}})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "ui.layout")
+}

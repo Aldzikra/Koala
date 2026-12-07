@@ -127,56 +127,126 @@ func (c *Client) Status(ctx context.Context) (string, error) {
 	return out, nil
 }
 
-// StatusSnapshot returns the current branch and counts derived from
-// `git status --porcelain=v1 -b`. It never mutates the repository.
+// StatusSnapshot returns the current branch, tracking information, and file
+// states from `git status --porcelain=v2 --branch`. It never mutates the
+// repository.
 func (c *Client) StatusSnapshot(ctx context.Context) (StatusSnapshot, error) {
-	out, _, err := c.run(ctx, "status", "--porcelain=v1", "-b")
+	out, _, err := c.run(ctx, "status", "--porcelain=v2", "--branch")
 	if err != nil {
 		return StatusSnapshot{}, err
 	}
-	var snap StatusSnapshot
-	for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
-		if line == "" {
-			continue
-		}
-		if strings.HasPrefix(line, "## ") {
-			snap.Branch = parseStatusBranch(strings.TrimPrefix(line, "## "))
-			continue
-		}
-		if len(line) < 2 {
-			continue
-		}
-		x, y := line[0], line[1]
-		switch {
-		case x == '?' && y == '?':
-			snap.Modified++
-		case x == 'D' || y == 'D':
-			snap.Deleted++
-		default:
-			if x != ' ' && x != '?' {
-				snap.Staged++
-			}
-			if y != ' ' && y != '?' {
-				snap.Modified++
-			}
-		}
+	snap := ParseStatusSnapshot(out)
+	if snap.Base == "" && snap.Branch != "" && snap.Branch != "(detached)" && !snap.NoCommits {
+		snap.Base = c.defaultBase(ctx)
 	}
 	return snap, nil
 }
 
-func parseStatusBranch(header string) string {
-	header = strings.TrimSpace(header)
-	if header == "" || strings.HasPrefix(header, "HEAD (no branch)") {
-		return "detached"
+// defaultBase names the branch a new change would most likely target. It is
+// best-effort: a repository without main or master simply has no base.
+func (c *Client) defaultBase(ctx context.Context) string {
+	for _, name := range []string{"main", "master"} {
+		if _, _, err := c.run(ctx, "rev-parse", "--verify", "--quiet", "refs/heads/"+name); err == nil {
+			return name
+		}
 	}
-	header = strings.TrimPrefix(header, "No commits yet on ")
-	if idx := strings.Index(header, "..."); idx >= 0 {
-		return strings.TrimSuffix(header[:idx], " ")
+	return ""
+}
+
+// ParseStatusSnapshot parses `git status --porcelain=v2 --branch` output.
+func ParseStatusSnapshot(out string) StatusSnapshot {
+	var snap StatusSnapshot
+	for _, raw := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
+		if raw == "" {
+			continue
+		}
+		if strings.HasPrefix(raw, "# ") {
+			parseStatusHeader(&snap, strings.TrimPrefix(raw, "# "))
+			continue
+		}
+		switch raw[0] {
+		case '1':
+			fields := strings.SplitN(raw, " ", 9)
+			if len(fields) < 9 || len(fields[1]) < 2 {
+				continue
+			}
+			snap.addFile(fields[8], fields[1][0], fields[1][1])
+		case '2':
+			fields := strings.SplitN(raw, " ", 10)
+			if len(fields) < 10 || len(fields[1]) < 2 {
+				continue
+			}
+			path := fields[9]
+			if tab := strings.LastIndexByte(path, '\t'); tab >= 0 {
+				path = path[:tab]
+			}
+			snap.addFile(path, fields[1][0], fields[1][1])
+		case 'u':
+			fields := strings.SplitN(raw, " ", 11)
+			if len(fields) < 11 || len(fields[1]) < 2 {
+				continue
+			}
+			snap.addFile(fields[10], fields[1][0], fields[1][1])
+		case '?':
+			path := strings.TrimPrefix(raw[1:], " ")
+			snap.Files = append(snap.Files, FileState{Path: path, Index: "?", Work: "?"})
+			snap.Modified++
+		}
 	}
-	if idx := strings.Index(header, " "); idx >= 0 {
-		return header[:idx]
+	return snap
+}
+
+func parseStatusHeader(snap *StatusSnapshot, header string) {
+	switch {
+	case strings.HasPrefix(header, "branch.oid "):
+		if strings.TrimSpace(strings.TrimPrefix(header, "branch.oid ")) == "(initial)" {
+			snap.NoCommits = true
+		}
+	case strings.HasPrefix(header, "branch.head "):
+		head := strings.TrimSpace(strings.TrimPrefix(header, "branch.head "))
+		if head == "(detached)" {
+			snap.Branch = "(detached)"
+		} else if head != "" {
+			snap.Branch = head
+		}
+	case strings.HasPrefix(header, "branch.upstream "):
+		snap.Upstream = strings.TrimSpace(strings.TrimPrefix(header, "branch.upstream "))
+		if idx := strings.IndexByte(snap.Upstream, '/'); idx >= 0 {
+			snap.Base = snap.Upstream[idx+1:]
+		}
+	case strings.HasPrefix(header, "branch.ab "):
+		fields := strings.Fields(strings.TrimPrefix(header, "branch.ab "))
+		for _, field := range fields {
+			value, err := strconv.Atoi(strings.TrimSpace(field[1:]))
+			if err != nil || field == "" {
+				continue
+			}
+			switch field[0] {
+			case '+':
+				snap.Ahead = value
+			case '-':
+				snap.Behind = value
+			}
+		}
 	}
-	return header
+}
+
+func (s *StatusSnapshot) addFile(path string, index, work byte) {
+	path = strings.TrimSpace(path)
+	if path == "" {
+		return
+	}
+	state := FileState{Path: path, Index: string(index), Work: string(work)}
+	s.Files = append(s.Files, state)
+	if index != '.' && index != '?' {
+		s.Staged++
+	}
+	if work != '.' && work != '?' {
+		s.Modified++
+	}
+	if index == 'D' || work == 'D' {
+		s.Deleted++
+	}
 }
 
 // Diff returns git diff.
