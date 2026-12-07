@@ -26,6 +26,14 @@ var (
 	ansiMod      string
 	ansiHunk     string
 	ansiGit      string
+	ansiTMeta    string
+	ansiTDim     string
+	ansiTBark    string
+	ansiTSky     string
+	ansiTLav     string
+	ansiTOk      string
+	ansiTWarn    string
+	ansiTErr     string
 	ansiEar      string
 	ansiFur      string
 	ansiShade    string
@@ -50,7 +58,15 @@ func forceTrueColor(t *testing.T) {
 	ansiDel = foregroundCode("#FF7B72")
 	ansiMod = foregroundCode("#F2CC60")
 	ansiHunk = foregroundCode("#79C0FF")
-	ansiGit = foregroundCode("#F05032")
+	ansiGit = foregroundCode("#FF8A3D")
+	ansiTMeta = foregroundCode("#C8D1DB")
+	ansiTDim = foregroundCode("#B0BAC5")
+	ansiTBark = foregroundCode("#FFB86B")
+	ansiTSky = foregroundCode("#4FC3FF")
+	ansiTLav = foregroundCode("#C792EA")
+	ansiTOk = foregroundCode("#56D364")
+	ansiTWarn = foregroundCode("#F2CC60")
+	ansiTErr = foregroundCode("#FF7B72")
 	ansiEar = foregroundCode("#E8A0A8")
 	ansiFur = foregroundCode("#9AA5B1")
 	ansiShade = foregroundCode("#7C8794")
@@ -96,8 +112,8 @@ func TestFormatToolOutput(t *testing.T) {
 				{ansiMod},
 				{ansiAdd, ansiMod},
 				{ansiDel},
-				{ansiShade, ansiText, ansiFur},
-				{ansiFur},
+				{ansiTDim, ansiText, ansiTMeta},
+				{ansiTMeta},
 				{ansiAdd},
 			},
 		},
@@ -114,8 +130,8 @@ func TestFormatToolOutput(t *testing.T) {
 				{ansiHunk},
 				{ansiDel},
 				{ansiAdd},
-				{ansiShade},
-				{ansiShade},
+				{ansiTDim},
+				{ansiTDim},
 			},
 		},
 		{
@@ -124,9 +140,9 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"action":"analyze_diff"}`,
 			input: "M  +42 -9  internal/cli/tui.go  [code] [RISK:large, SECRET?]\nA  +3 -0  docs/README.md  [docs]\n3 file(s) · +42 -9 · dominant category: code",
 			checks: [][]string{
-				{ansiMod, ansiAdd, ansiDel, ansiSky, ansiHoney, ansiEmber},
-				{ansiAdd, ansiText, ansiBark},
-				{ansiAdd, ansiDel, ansiFur},
+				{ansiMod, ansiAdd, ansiDel, ansiTSky, ansiTWarn, ansiTErr},
+				{ansiAdd, ansiText, ansiTBark},
+				{ansiAdd, ansiDel, ansiTMeta},
 			},
 		},
 		{
@@ -137,12 +153,12 @@ func TestFormatToolOutput(t *testing.T) {
 			checks: [][]string{
 				{ansiEar},
 				{},
-				{ansiShade},
+				{ansiTDim},
 				{},
-				{ansiText, ansiFur},
+				{ansiText, ansiTMeta},
 				{ansiRim},
-				{ansiText, ansiSky, ansiAdd, ansiDel},
-				{ansiText, ansiBark, ansiAdd, ansiDel},
+				{ansiText, ansiTSky, ansiAdd, ansiDel},
+				{ansiText, ansiTBark, ansiAdd, ansiDel},
 			},
 		},
 		{
@@ -151,12 +167,12 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"action":"split_commits"}`,
 			input: "Staged changes grouped into commits:\n\n1. feat(cli): update tui\n   - internal/cli/tui.go\n2. test(cli): add coverage\n   - internal/cli/test/a_test.go",
 			checks: [][]string{
-				{ansiShade},
+				{ansiTDim},
 				{},
-				{ansiLavender, ansiBark, ansiText},
-				{ansiShade, ansiSky},
-				{ansiLavender, ansiBark},
-				{ansiShade, ansiSky},
+				{ansiTLav, ansiTBark, ansiText},
+				{ansiTDim, ansiTSky},
+				{ansiTLav, ansiTBark},
+				{ansiTDim, ansiTSky},
 			},
 		},
 		{
@@ -164,7 +180,7 @@ func TestFormatToolOutput(t *testing.T) {
 			tool:  "git_commit",
 			input: "Successfully committed with message: feat: x",
 			checks: [][]string{
-				{ansiSprout},
+				{ansiTOk},
 			},
 		},
 		{
@@ -172,7 +188,7 @@ func TestFormatToolOutput(t *testing.T) {
 			tool:  "git_add",
 			input: "Staged: a.go, b.go",
 			checks: [][]string{
-				{ansiFur, ansiAdd},
+				{ansiTMeta, ansiAdd},
 			},
 		},
 		{
@@ -181,8 +197,8 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"action":"stage_hunks"}`,
 			input: "staged hunk(s) #0, #1 from internal/cli/tui.go\nM  +42 -9  internal/cli/tui.go  [code]",
 			checks: [][]string{
-				{ansiAdd, ansiSky},
-				{ansiMod, ansiAdd, ansiDel, ansiSky},
+				{ansiAdd, ansiTSky},
+				{ansiMod, ansiAdd, ansiDel, ansiTSky},
 			},
 		},
 		{
@@ -191,7 +207,7 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"action":"unstage"}`,
 			input: "unstaged: internal/cli/tui.go",
 			checks: [][]string{
-				{ansiFur, ansiMod},
+				{ansiTMeta, ansiMod},
 			},
 		},
 		{
@@ -199,8 +215,8 @@ func TestFormatToolOutput(t *testing.T) {
 			tool:  "git_branches",
 			input: "* main origin/main\n  develop origin/develop",
 			checks: [][]string{
-				{ansiEar, ansiFur},
-				{ansiText, ansiFur},
+				{ansiEar, ansiTMeta},
+				{ansiText, ansiTMeta},
 			},
 		},
 		{
@@ -209,8 +225,8 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"action":"branch","sub":"list"}`,
 			input: "* main  origin/main  ahead 1  behind 2\n  develop  no upstream  ahead 0  behind 0",
 			checks: [][]string{
-				{ansiEar, ansiFur, ansiSprout, ansiHoney},
-				{ansiText, ansiFur, ansiSprout, ansiHoney},
+				{ansiEar, ansiTMeta, ansiTOk, ansiTWarn},
+				{ansiText, ansiTMeta, ansiTOk, ansiTWarn},
 			},
 		},
 		{
@@ -218,7 +234,7 @@ func TestFormatToolOutput(t *testing.T) {
 			tool:  "git_log",
 			input: "abc1234 (2026-01-01) Alice: fix: x",
 			checks: [][]string{
-				{ansiBark, ansiShade, ansiFur, ansiText},
+				{ansiTBark, ansiTDim, ansiTMeta, ansiText},
 			},
 		},
 		{
@@ -227,7 +243,7 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"action":"blame_context"}`,
 			input: "12 | abc1234 | Alice | 2026-01-01 | summary | func main() {}",
 			checks: [][]string{
-				{ansiShade, ansiBark, ansiText},
+				{ansiTDim, ansiTBark, ansiText},
 			},
 		},
 		{
@@ -236,13 +252,13 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"action":"conflicts"}`,
 			input: "internal/cli/tui.go (2 conflict block(s))\n=== OURS ===\nfunc main() {}\n=== BASE ===\n(missing stage)\n=== THEIRS ===\nfunc other() {}",
 			checks: [][]string{
-				{ansiEmber, ansiFur},
-				{ansiSky},
-				{ansiShade},
-				{ansiFur},
-				{ansiShade},
-				{ansiLavender},
-				{ansiShade},
+				{ansiTErr, ansiTMeta},
+				{ansiTSky},
+				{ansiTDim},
+				{ansiTMeta},
+				{ansiTDim},
+				{ansiTLav},
+				{ansiTDim},
 			},
 		},
 		{
@@ -251,9 +267,9 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"action":"backups"}`,
 			input: "refs/koala/backup/branch-main  abcd1234  2026-01-01\n  restore files:  git stash apply abcd1234\n  restore branch: git switch -c restore-abcd1234 abcd1234",
 			checks: [][]string{
-				{ansiBark, ansiShade},
-				{ansiFur, ansiSky},
-				{ansiFur, ansiSky},
+				{ansiTBark, ansiTDim},
+				{ansiTMeta, ansiTSky},
+				{ansiTMeta, ansiTSky},
 			},
 		},
 		{
@@ -262,7 +278,7 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"action":"stash","sub":"list"}`,
 			input: "stash@{0} WIP on main: x",
 			checks: [][]string{
-				{ansiBark, ansiText},
+				{ansiTBark, ansiText},
 			},
 		},
 		{
@@ -270,10 +286,10 @@ func TestFormatToolOutput(t *testing.T) {
 			tool:  "git_push",
 			input: "Successfully pushed to remote (protected branch)\n! protected branch\nnon-fast-forward\nfailed to push",
 			checks: [][]string{
-				{ansiSprout, ansiHoney},
-				{ansiHoney},
-				{ansiHoney},
-				{ansiEmber},
+				{ansiTOk, ansiTWarn},
+				{ansiTWarn},
+				{ansiTWarn},
+				{ansiTErr},
 			},
 		},
 		{
@@ -281,8 +297,8 @@ func TestFormatToolOutput(t *testing.T) {
 			tool:  "git_switch",
 			input: "Switched to feature/x\nswitched to main",
 			checks: [][]string{
-				{ansiSprout, ansiEar},
-				{ansiSprout, ansiEar},
+				{ansiTOk, ansiEar},
+				{ansiTOk, ansiEar},
 			},
 		},
 		{
@@ -290,7 +306,7 @@ func TestFormatToolOutput(t *testing.T) {
 			tool:  "read_file",
 			input: "12 lines internal/cli/tui.go",
 			checks: [][]string{
-				{ansiFur, ansiSky},
+				{ansiTMeta, ansiTSky},
 			},
 		},
 		{
@@ -298,8 +314,8 @@ func TestFormatToolOutput(t *testing.T) {
 			tool:  "list_dir",
 			input: "internal (dir, 4096 bytes)\nmain.go (file, 120 bytes)",
 			checks: [][]string{
-				{ansiSky, ansiShade},
-				{ansiText, ansiShade},
+				{ansiTSky, ansiTDim},
+				{ansiText, ansiTDim},
 			},
 		},
 		{
@@ -308,8 +324,8 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"pattern":"main"}`,
 			input: "internal/cli/tui.go:3:func main() {}\ninternal/cli/tui.go:9:main loop",
 			checks: [][]string{
-				{ansiSky, ansiShade, ansiText, ansiGrepBg, ansiHoney},
-				{ansiSky, ansiShade, ansiGrepBg, ansiHoney},
+				{ansiTSky, ansiTDim, ansiText, ansiGrepBg, ansiTWarn},
+				{ansiTSky, ansiTDim, ansiGrepBg, ansiTWarn},
 			},
 		},
 		{
@@ -318,7 +334,7 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"pattern":"MAIN","case_insensitive":true}`,
 			input: "a.go:1:func main() {}",
 			checks: [][]string{
-				{ansiGrepBg, ansiHoney},
+				{ansiGrepBg, ansiTWarn},
 			},
 		},
 		{
@@ -327,7 +343,7 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"pattern":"["}`,
 			input: "a.go:1:value [ x",
 			checks: [][]string{
-				{ansiGrepBg, ansiHoney},
+				{ansiGrepBg, ansiTWarn},
 			},
 		},
 		{
@@ -335,7 +351,7 @@ func TestFormatToolOutput(t *testing.T) {
 			tool:  "write_file",
 			input: "Successfully wrote 120 bytes to cmd/main.go (created: true)",
 			checks: [][]string{
-				{ansiFur, ansiSprout},
+				{ansiTMeta, ansiTOk},
 			},
 		},
 		{
@@ -344,7 +360,7 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"mode":"write"}`,
 			input: "wrote README.md (42 lines, 1200 bytes, created: false)",
 			checks: [][]string{
-				{ansiFur, ansiSprout},
+				{ansiTMeta, ansiTOk},
 			},
 		},
 		{
@@ -353,10 +369,10 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"mode":"scan"}`,
 			input: "  \"name\": \"koala\",\n  \"routes\": 3,\n  \"migrations\": true,\n  \"frameworks\": null",
 			checks: [][]string{
-				{ansiBark, ansiText},
-				{ansiBark, ansiSky},
-				{ansiBark, ansiLavender},
-				{ansiBark, ansiLavender},
+				{ansiTBark, ansiText},
+				{ansiTBark, ansiTSky},
+				{ansiTBark, ansiTLav},
+				{ansiTBark, ansiTLav},
 			},
 		},
 		{
@@ -364,7 +380,7 @@ func TestFormatToolOutput(t *testing.T) {
 			tool:  "shell",
 			input: "built target with 42 files in internal/cli/tui.go",
 			checks: [][]string{
-				{ansiShade, ansiSky},
+				{ansiTDim, ansiTSky},
 			},
 		},
 	}
