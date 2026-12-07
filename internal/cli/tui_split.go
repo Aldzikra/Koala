@@ -371,10 +371,10 @@ func (m *model) viewSplit() string {
 		label := ansi.Truncate("↓ new output (end)", inner, "…")
 		convLines[len(convLines)-1] = strings.Repeat(" ", max(inner-ansi.StringWidth(label), 0)) + earS.Render(label)
 	}
-	body := box(convLines, convWidth, middle, "koala", line)
+	body := box(convLines, convWidth, middle, "koala", rim)
 	if showSidebar {
 		side := strings.Split(renderSidebar(m.side, m.git, m.usage, sidebarContentW, viewportHeight), "\n")
-		body = lipgloss.JoinHorizontal(lipgloss.Top, body, box(side, sidebarWidth, middle, "repo", line))
+		body = lipgloss.JoinHorizontal(lipgloss.Top, body, box(side, sidebarWidth, middle, "repo", rim))
 	}
 	body = fitHeight(body, middle)
 
@@ -389,7 +389,7 @@ func (m *model) viewSplit() string {
 func (m *model) splitInput() []string {
 	color := ear
 	if m.working() {
-		color = fur
+		color = rim
 	}
 	lines := strings.Split(m.input.View(), "\n")
 	return strings.Split(box(lines, m.width, len(lines)+2, "", color), "\n")
@@ -406,7 +406,7 @@ func box(lines []string, width, height int, title string, color lipgloss.Color) 
 	top := "╭" + strings.Repeat("─", width-2) + "╮"
 	if title != "" && ansi.StringWidth(title)+4 <= width-2 {
 		label := " " + title + " "
-		top = edge.Render("╭─") + furS.Render(label) +
+		top = edge.Render("╭─") + earB.Render(label) +
 			edge.Render(strings.Repeat("─", width-4-ansi.StringWidth(label))+"╮")
 	} else {
 		top = edge.Render(top)

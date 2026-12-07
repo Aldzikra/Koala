@@ -699,6 +699,20 @@ func (m *model) submit(text string) tea.Cmd {
 		}
 		m.usage = assistant.Usage{}
 		m.lastOutput = ""
+		if m.split {
+			// The split view draws from the transcript, so a new conversation
+			// starts from an empty one instead of appending below the old.
+			m.transcript = nil
+			m.side = sidebarState{}
+			m.inText = false
+			m.lastRendered = ""
+			m.turns = 0
+			m.autoScroll = true
+			m.viewport.GotoTop()
+			m.emit(renderWelcome(m.ctx, m.app) + "\n  └─ " + furS.Render("started a new conversation"))
+			m.syncViewport()
+			return tea.Batch(tea.ClearScreen, m.loadGit())
+		}
 		return tea.Sequence(tea.ClearScreen, func() tea.Msg {
 			m.emit(renderWelcome(m.ctx, m.app) + "\n  └─ " + furS.Render("started a new conversation"))
 			return nil
