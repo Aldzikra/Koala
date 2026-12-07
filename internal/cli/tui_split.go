@@ -154,9 +154,7 @@ func renderAssistant(raw string, width int) []string {
 	}
 	md := &markdown{width: width}
 	body := md.Write(raw)
-	if !strings.HasSuffix(raw, "\n") {
-		body += md.Flush()
-	}
+	body += md.Flush()
 	body = strings.TrimSuffix(body, "\n")
 	lines := strings.Split(body, "\n")
 	if len(lines) == 0 {
