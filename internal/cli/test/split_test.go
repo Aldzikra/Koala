@@ -45,11 +45,11 @@ func TestResolveLayout(t *testing.T) {
 func TestSplitViewportSize(t *testing.T) {
 	width, height := cli.SplitViewportSize(120, 40, 1, 1, true)
 	assert.Equal(t, 82, width)
-	assert.Equal(t, 34, height)
+	assert.Equal(t, 33, height)
 
 	width, height = cli.SplitViewportSize(120, 40, 1, 1, false)
 	assert.Equal(t, 116, width)
-	assert.Equal(t, 34, height)
+	assert.Equal(t, 33, height)
 
 	width, _ = cli.SplitViewportSize(90, 40, 1, 1, true)
 	assert.Equal(t, 86, width, "the sidebar is hidden below 100 columns")
@@ -83,7 +83,7 @@ func TestRenderSidebar(t *testing.T) {
 		assert.Contains(t, out, "working tree clean")
 		assert.Contains(t, out, "no active plan")
 		assert.Contains(t, out, "12.4k / 1M")
-		assert.Contains(t, out, "backups 0 · /undo")
+		assert.Contains(t, out, "backups 0")
 	})
 
 	t.Run("more than twelve files", func(t *testing.T) {

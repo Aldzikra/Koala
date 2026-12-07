@@ -18,8 +18,6 @@ import (
 )
 
 var (
-	ink    = lipgloss.Color("#0F1114")
-	den    = lipgloss.Color("#14171B")
 	line   = lipgloss.Color("#2A2F36")
 	nose   = lipgloss.Color("#2B2F36")
 	ear    = lipgloss.Color("#E8A0A8")

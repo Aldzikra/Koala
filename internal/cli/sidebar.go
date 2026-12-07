@@ -64,9 +64,11 @@ func renderSidebar(s sidebarState, git gitSnapshot, usage assistant.Usage, width
 func sidebarSections(s sidebarState, git gitSnapshot, usage assistant.Usage, width int) []string {
 	var lines []string
 	add := func(line string) { lines = append(lines, line) }
+	// Sections are separated by a thin rule inside the sidebar box.
 	blank := func() {
 		if len(lines) > 0 && lines[len(lines)-1] != "" {
 			add("")
+			add(lineS.Render(strings.Repeat("─", max(width, 1))))
 		}
 	}
 
@@ -133,7 +135,7 @@ func sidebarSections(s sidebarState, git gitSnapshot, usage assistant.Usage, wid
 	total := usage.InputTokens + usage.OutputTokens
 	add(earS.Render(tokenBar(total, contextLimit)))
 	add(furS.Render(formatTokens(total) + " / " + formatTokens(contextLimit)))
-	add(furS.Render("backups " + itoa(git.backups) + " · /undo"))
+	add(furS.Render("backups " + itoa(git.backups)))
 
 	return lines
 }
@@ -200,7 +202,7 @@ func truncateLeft(path string, width int) string {
 	if keep <= 0 {
 		return "…"
 	}
-	return "…/" + string(runes[len(runes)-keep:])
+	return "…/" + strings.TrimLeft(string(runes[len(runes)-keep:]), "/")
 }
 
 func padLine(line string, width int) string {

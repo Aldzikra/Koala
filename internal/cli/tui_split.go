@@ -14,7 +14,7 @@ import (
 const (
 	splitMinWidth   = 100
 	maxTranscript   = 5000
-	sidebarContentW = sidebarWidth - 6 // two border cells and 2 columns of padding
+	sidebarContentW = sidebarWidth - 4 // two border cells and one column of padding per side
 )
 
 type layoutMode int
@@ -60,7 +60,8 @@ func ResolveLayout(mode string, tty bool, width int) (string, bool) {
 // SplitViewportSize returns the conversation viewport width and height for a
 // terminal of totalWidth x totalHeight.
 func SplitViewportSize(totalWidth, totalHeight, inputHeight, footerHeight int, sidebar bool) (int, int) {
-	middle := totalHeight - 2 - max(inputHeight, 1) - max(footerHeight, 1)
+	// status bar (1) + input box borders (2) sit outside the middle area.
+	middle := totalHeight - 3 - max(inputHeight, 1) - max(footerHeight, 1)
 	if middle < 3 {
 		middle = 3
 	}
@@ -93,7 +94,7 @@ func (m *model) footerHeight() int {
 }
 
 func (m *model) middleHeight() int {
-	middle := m.height - 2 - max(m.input.Height(), 1) - m.footerHeight()
+	middle := m.height - 3 - max(m.input.Height(), 1) - m.footerHeight()
 	return max(middle, 3)
 }
 
@@ -121,10 +122,9 @@ func (b transcriptBlock) render(width int) []string {
 	width = max(width, 20)
 	switch b.kind {
 	case blockUser:
-		return strings.Split(renderUser(b.raw, width), "\n")
+		return userCard(b.raw, width)
 	case blockAssistant:
-		lines := renderAssistant(b.raw, width)
-		return append([]string{""}, lines...)
+		return assistantCard(b.raw, width)
 	case blockToolCall:
 		return []string{"", renderToolCall(b.tool, b.args, width)}
 	case blockToolResult:
@@ -163,6 +163,59 @@ func renderAssistant(raw string, width int) []string {
 		return nil
 	}
 	lines[0] = earB.Render("koala ›") + " " + strings.TrimPrefix(lines[0], "  ")
+	return lines
+}
+
+// Message cards. Each message gets a coloured bar on the left so turns are
+// easy to tell apart on any terminal theme; the user's card also gets a
+// full-width band. The band only wraps sanitized plain text, so no inner ANSI
+// reset can cut it.
+var (
+	userBand   = lipgloss.NewStyle().Background(lipgloss.Color("#262B33")).Foreground(text)
+	userBar    = lipgloss.NewStyle().Foreground(fur).Background(lipgloss.Color("#262B33"))
+	answerBar  = earS
+	cardMargin = ""
+)
+
+func userCard(raw string, width int) []string {
+	inner := max(width-3, 10)
+	wrapped := strings.Split(ansi.Wrap(sanitize(raw), inner, ""), "\n")
+	pad := func(line string) string {
+		return line + strings.Repeat(" ", max(inner-ansi.StringWidth(line), 0))
+	}
+	out := []string{cardMargin, userBar.Render("▌ ") + userBand.Bold(true).Foreground(fur).Render(pad("you"))}
+	for _, line := range wrapped {
+		out = append(out, userBar.Render("▌ ")+userBand.Render(pad(line)))
+	}
+	return out
+}
+
+func assistantCard(raw string, width int) []string {
+	body := renderAssistant(raw, max(width-2, 10))
+	if len(body) == 0 {
+		return nil
+	}
+	// renderAssistant puts "koala ›" on the first line; give it its own row.
+	first := strings.TrimPrefix(body[0], earB.Render("koala ›")+" ")
+	lines := []string{cardMargin, answerBar.Render("▎ ") + earB.Render("koala")}
+	if strings.TrimSpace(ansi.Strip(first)) != "" {
+		lines = append(lines, answerBar.Render("▎ ")+first)
+	}
+	blank := 0
+	for _, line := range body[1:] {
+		if strings.TrimSpace(ansi.Strip(line)) == "" {
+			blank++
+			if blank > 1 {
+				continue // collapse runs of empty Markdown lines
+			}
+		} else {
+			blank = 0
+		}
+		lines = append(lines, answerBar.Render("▎ ")+strings.TrimPrefix(line, "  "))
+	}
+	for len(lines) > 2 && strings.TrimSpace(ansi.Strip(lines[len(lines)-1])) == "▎" {
+		lines = lines[:len(lines)-1]
+	}
 	return lines
 }
 
@@ -310,63 +363,66 @@ func (m *model) viewSplit() string {
 	middle := m.middleHeight()
 	viewportHeight := middle - 2
 
-	panel := lipgloss.NewStyle().
-		Background(ink).
-		Padding(1, 2).
-		Width(max(convWidth, 1))
-	conversation := panel.Render(m.viewport.View())
-	if !m.autoScroll && m.dialog == nil {
-		conversation = overlayIndicator(conversation, convWidth, viewportHeight, "↓ new output (end)")
+	// Every region is a rounded box. Nothing paints a background: inner
+	// styled spans end with an ANSI reset that would cut a fill into patches.
+	convLines := strings.Split(m.viewport.View(), "\n")
+	if !m.autoScroll && m.dialog == nil && len(convLines) > 0 {
+		inner := max(convWidth-4, 10)
+		label := ansi.Truncate("↓ new output (end)", inner, "…")
+		convLines[len(convLines)-1] = strings.Repeat(" ", max(inner-ansi.StringWidth(label), 0)) + earS.Render(label)
 	}
-
-	body := conversation
+	body := box(convLines, convWidth, middle, "koala", line)
 	if showSidebar {
-		side := lipgloss.NewStyle().
-			Background(den).
-			Border(lipgloss.Border{Left: "│"}).
-			BorderForeground(line).
-			Padding(1, 2).
-			Width(sidebarWidth - 2).
-			Render(renderSidebar(m.side, m.git, m.usage, sidebarContentW, viewportHeight))
-		body = lipgloss.JoinHorizontal(lipgloss.Top, conversation, side)
+		side := strings.Split(renderSidebar(m.side, m.git, m.usage, sidebarContentW, viewportHeight), "\n")
+		body = lipgloss.JoinHorizontal(lipgloss.Top, body, box(side, sidebarWidth, middle, "repo", line))
 	}
-	if len(strings.Split(body, "\n")) != middle {
-		body = fitHeight(body, middle)
-	}
+	body = fitHeight(body, middle)
 
 	input := m.splitInput()
 	footer := m.splitFooter()
-	out := []string{m.splitStatusBar(), body, lineS.Render(strings.Repeat("─", max(m.width, 1)))}
+	out := []string{m.splitStatusBar(), body}
 	out = append(out, input...)
 	out = append(out, footer...)
 	return fitHeight(strings.Join(out, "\n"), m.height)
 }
 
 func (m *model) splitInput() []string {
-	border := earS
+	color := ear
 	if m.working() {
-		border = furS
+		color = fur
 	}
 	lines := strings.Split(m.input.View(), "\n")
-	for i, line := range lines {
-		lines[i] = border.Render("│ ") + ansi.Truncate(line, max(m.width-2, 10), "…")
-	}
-	return lines
+	return strings.Split(box(lines, m.width, len(lines)+2, "", color), "\n")
 }
 
-// overlayIndicator replaces the last visible conversation line with a
-// right-aligned "new output" marker.
-func overlayIndicator(panel string, width, height int, label string) string {
-	lines := strings.Split(panel, "\n")
-	if len(lines) < 2 {
-		return panel
+// box draws lines inside a rounded border of exactly width×height cells,
+// with an optional title in the top edge and one column of inner padding.
+func box(lines []string, width, height int, title string, color lipgloss.Color) string {
+	width = max(width, 6)
+	height = max(height, 2)
+	inner := width - 4
+	edge := lipgloss.NewStyle().Foreground(color)
+
+	top := "╭" + strings.Repeat("─", width-2) + "╮"
+	if title != "" && ansi.StringWidth(title)+4 <= width-2 {
+		label := " " + title + " "
+		top = edge.Render("╭─") + furS.Render(label) +
+			edge.Render(strings.Repeat("─", width-4-ansi.StringWidth(label))+"╮")
+	} else {
+		top = edge.Render(top)
 	}
-	index := min(height, len(lines)-2)
-	contentWidth := max(width-4, 10)
-	text := ansi.Truncate(label, contentWidth, "…")
-	pad := strings.Repeat(" ", max(contentWidth-ansi.StringWidth(text), 0))
-	lines[index] = earS.Render(pad + text)
-	return strings.Join(lines, "\n")
+
+	out := make([]string, 0, height)
+	out = append(out, top)
+	for i := 0; i < height-2; i++ {
+		content := ""
+		if i < len(lines) {
+			content = ansi.Truncate(lines[i], inner, "…")
+		}
+		out = append(out, edge.Render("│")+" "+padLine(content, inner)+" "+edge.Render("│"))
+	}
+	out = append(out, edge.Render("╰"+strings.Repeat("─", width-2)+"╯"))
+	return strings.Join(out, "\n")
 }
 
 func fitHeight(text string, height int) string {
