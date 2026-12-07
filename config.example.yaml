@@ -33,5 +33,8 @@ log:
   level: info
 
 # ui.status_lang picks the language of the thinking phrases: en, id, or mix.
+# ui.layout picks auto, split, or inline. Auto uses split on a terminal that
+# is at least 100 columns wide.
 ui:
   status_lang: en
+  layout: auto

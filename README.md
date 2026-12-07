@@ -223,10 +223,11 @@ Several providers can be connected at once, each with its own key and model. Pic
 | `koala model [name]` | `/model [name]` | Switch model |
 | `koala config [show\|get\|set]` | – | View or change settings |
 | – | `/permissions [reset]` | Show or reset what is allowed |
+| – | `/copy` | Copy the last answer to the clipboard |
 | – | `/clear` | Archive the conversation and start fresh |
 | – | `/help`, `/exit` | Help, leave |
 
-Useful flags: `--file path` adds a file as context, and `--provider` and `--model` apply to a single run.
+Useful flags: `--file path` adds a file as context, `--layout auto|split|inline` chooses the interface, and `--provider` and `--model` apply to a single run.
 
 ## Permissions
 
@@ -257,6 +258,9 @@ Reading never asks. Anything that changes a file or Git shows a preview first:
 | `esc` | Stop the answer; twice clears the input |
 | `shift+tab` | Change permission mode |
 | `ctrl+o` | Show full tool output |
+| `ctrl+b` | Show or hide the sidebar (split layout) |
+| `pgup` `pgdn`, `ctrl+↑` `ctrl+↓` | Scroll the conversation (split layout) |
+| `end` | Jump to the newest output and resume auto-scroll |
 | `ctrl+l`, `ctrl+z` | Redraw, suspend |
 | `ctrl+c` or `ctrl+d` twice | Exit |
 
@@ -274,10 +278,13 @@ Priority, highest first: flags → environment → `~/.koala/config.yaml` → de
 | `KOALA_DB_PATH` | `~/.koala/koala.db` | Conversation history |
 | `KOALA_PROMPTS_DIR` | built in | Folder with a custom `default.md` system prompt |
 | `KOALA_UI_STATUS_LANG` | `en` | Thinking phrase language: `en`, `id`, or `mix` |
+| `KOALA_UI_LAYOUT` | `auto` | Interface layout: `auto`, `split`, or `inline` |
 | `KOALA_ENV_FILE` | – | Env file to load, for development |
 
 For Gemini, `GEMINI_API_KEY` and `GOOGLE_API_KEY` also override the saved key.
-The same setting is available in the config file as `ui.status_lang`.
+The same settings are available in the config file as `ui.status_lang` and `ui.layout`.
+
+`ui.layout: auto` uses the split layout on a terminal at least 100 columns wide and the inline layout otherwise. `split` always uses the alternate screen, and `inline` keeps the conversation in your normal scrollback. One-shot runs (`koala "message"`) are always inline. If `split` is requested without a terminal, Koala falls back to inline with one warning. Narrowing a split terminal below 100 columns hides the sidebar but keeps the alternate screen.
 
 ## Security and privacy
 
@@ -315,11 +322,11 @@ Read more: [architecture](docs/ARCHITECTURE.md), [clean architecture rules](docs
 
 The mascot is pixel art, drawn in the terminal by [`mascot.go`](internal/cli/mascot.go). The logo and icon are in [`docs/assets/logo`](docs/assets/logo), and the original prototype is in [`docs/mockup`](docs/mockup/README.md).
 
-The interface uses the Eucalyptus Canopy palette: leaf for primary accents, canopy for the status bar, bark for tool labels, fur for secondary text, sprout for additions, ember for errors, and honey for warnings.
+The interface uses the Night Fur palette: ink and den for the split panels, ear for primary accents, bark for tool labels, fur for secondary text, text for primary text, sprout for success and additions, ember for errors and deletions, and honey for warnings and modified files. Inline mode leaves the terminal background untouched; ink and den are used only by the split layout.
 
-| Leaf | Canopy | Bark | Fur | Sprout | Ember | Honey |
-|---|---|---|---|---|---|---|
-| `#7FB8A4` | `#3E6B5A` | `#C9A27E` | `#9AA5B1` | `#8FCB7A` | `#E7766B` | `#E3B75A` |
+| Ink | Den | Line | Nose | Ear | Bark | Fur | Text | Sprout | Honey | Ember |
+|---|---|---|---|---|---|---|---|---|---|---|
+| `#0F1114` | `#14171B` | `#2A2F36` | `#2B2F36` | `#E8A0A8` | `#C9A27E` | `#9AA5B1` | `#E6E8EB` | `#8FCB7A` | `#E3B75A` | `#E7766B` |
 
 The thinking line rotates through short phrases every three seconds. Set `ui.status_lang` to `en`, `id`, or `mix` to choose the voice.
 
