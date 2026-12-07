@@ -98,16 +98,16 @@ func (p *picker) View() string {
 	if p.done {
 		return ""
 	}
-	out := []string{brassB.Render(p.title) + "  " + mutedS.Render(p.query+"▏")}
+	out := []string{leafB.Render(p.title) + "  " + furS.Render(p.query+"▏")}
 	start := max(0, min(p.cursor-pickerRows+1, len(p.shown)-pickerRows))
 	for i := start; i < min(start+pickerRows, len(p.shown)); i++ {
 		label := ansi.Truncate(sanitize(p.shown[i].label), max(termWidth()-5, 10), "…")
 		if i == p.cursor {
-			out = append(out, brassB.Render(" ❯ "+label))
+			out = append(out, leafB.Render(" › "+label))
 		} else {
 			out = append(out, "   "+label)
 		}
 	}
-	return strings.Join(append(out, mutedS.Render(fmt.Sprintf(
+	return strings.Join(append(out, furS.Render(fmt.Sprintf(
 		"   %d of %d · type to filter · ↑↓ · enter · esc", len(p.shown), len(p.all)))), "\n") + "\n"
 }

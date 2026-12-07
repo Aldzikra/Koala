@@ -77,7 +77,7 @@ func commit(ctx context.Context, cfg *config.Config, o commitOptions) error {
 
 	for !o.yes {
 		printBox("commit message", strings.Split(sanitize(message), "\n"))
-		fmt.Print("  Commit? " + mutedS.Render("[y]es / [e]dit / [N]o "))
+		fmt.Print("  Commit? " + furS.Render("[y]es / [e]dit / [N]o "))
 		answer, readErr := readLine(ctx)
 		if readErr != nil {
 			fmt.Println()
@@ -91,7 +91,7 @@ func commit(ctx context.Context, cfg *config.Config, o commitOptions) error {
 			return nil
 		}
 		// ponytail: one-line edit; open $EDITOR if multi-line edits are needed.
-		fmt.Print(brassB.Render("  message ❯ "))
+		fmt.Print(leafB.Render("  message › "))
 		if edited, editErr := readLine(ctx); editErr == nil && strings.TrimSpace(edited) != "" {
 			message = strings.TrimSpace(edited)
 		}

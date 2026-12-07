@@ -313,9 +313,11 @@ Read more: [architecture](docs/ARCHITECTURE.md), [clean architecture rules](docs
 
 The mascot is pixel art, drawn in the terminal by [`mascot.go`](internal/cli/mascot.go). The logo and icon are in [`docs/assets/logo`](docs/assets/logo), and the original prototype is in [`docs/mockup`](docs/mockup/README.md).
 
-| Brass | Teal | Green | Red | Muted |
-|---|---|---|---|---|
-| `#F2A33A` | `#5EC4B6` | `#7FD17F` | `#F2766B` | `#8A8A8A` |
+The interface uses the Eucalyptus Canopy palette: leaf for primary accents, canopy for the status bar, bark for tool labels, fur for secondary text, sprout for additions, ember for errors, and honey for warnings.
+
+| Leaf | Canopy | Bark | Fur | Sprout | Ember | Honey |
+|---|---|---|---|---|---|---|
+| `#7FB8A4` | `#3E6B5A` | `#C9A27E` | `#9AA5B1` | `#8FCB7A` | `#E7766B` | `#E3B75A` |
 
 ## License
 

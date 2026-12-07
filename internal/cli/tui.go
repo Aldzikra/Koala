@@ -17,6 +17,7 @@ import (
 	"github.com/aldzikra/koala/internal/assistant"
 	"github.com/aldzikra/koala/internal/session"
 	toolpkg "github.com/aldzikra/koala/internal/tool"
+	"github.com/aldzikra/koala/pkg/git"
 )
 
 // permissionMode decides which tools run without asking. It lasts for this
@@ -41,22 +42,35 @@ const (
 )
 
 type (
-	eventMsg    struct{ event assistant.Event }
-	turnEndMsg  struct{ err error }
-	tickMsg     struct{}
-	filesMsg    []string
-	settingsMsg struct{ err error }
-	turnMsg     struct {
+	eventMsg       struct{ event assistant.Event }
+	turnEndMsg     struct{ err error }
+	tickMsg        struct{}
+	filesMsg       []string
+	settingsMsg    struct{ err error }
+	gitSnapshotMsg struct{ snapshot gitSnapshot }
+	turnMsg        struct {
 		events <-chan assistant.Event
 		err    error
 	}
 )
 
+// gitSnapshot is the display state of the repository, refreshed off the UI
+// goroutine so View never runs git.
+type gitSnapshot struct {
+	isRepo   bool
+	branch   string
+	staged   int
+	modified int
+	deleted  int
+}
+
 // dialog is an open permission question.
 type dialog struct {
-	req    confirmRequest
-	cursor int
-	opened time.Time
+	req          confirmRequest
+	cursor       int
+	opened       time.Time
+	confirmInput string   // branch name typed for a destructive action
+	preview      []string // computed once, so View never touches the filesystem
 }
 
 type model struct {
@@ -98,26 +112,28 @@ type model struct {
 	inText      bool
 	away        bool
 	ranTool     bool
+	toolCount   int
 	queue       []string
 	pendingCmd  string
 	lastOutput  string
 	usage       assistant.Usage
+	git         gitSnapshot
 }
 
 func newModel(ctx context.Context, application *app, print func(string)) *model {
 	input := textarea.New()
-	input.Placeholder = fmt.Sprintf("Try %q (tab)", suggestion)
+	input.Placeholder = `Ask koala something, e.g. "commit my changes" (tab)`
 	input.ShowLineNumbers = false
 	input.CharLimit = 0
 	input.MaxHeight = 0
 	input.SetPromptFunc(2, func(line int) string {
 		if line == 0 {
-			return "❯ "
+			return "> "
 		}
 		return "  "
 	})
 	input.FocusedStyle = textarea.Style{
-		Prompt: brassB, Placeholder: mutedS,
+		Prompt: leafB, Placeholder: furS,
 		Text: lipgloss.NewStyle(), CursorLine: lipgloss.NewStyle(),
 	}
 	input.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("alt+enter", "ctrl+j"))
@@ -135,7 +151,27 @@ func newModel(ctx context.Context, application *app, print func(string)) *model 
 	return m
 }
 
-func (m *model) Init() tea.Cmd { return tea.Batch(textarea.Blink, m.loadFiles) }
+func (m *model) Init() tea.Cmd { return tea.Batch(textarea.Blink, m.loadFiles, m.loadGit()) }
+
+// loadGit refreshes the status bar snapshot without blocking View.
+func (m *model) loadGit() tea.Cmd {
+	root := m.app.repoRoot
+	return func() tea.Msg {
+		ctx, cancel := context.WithTimeout(m.ctx, 2*time.Second)
+		defer cancel()
+		snapshot, err := git.New(root).StatusSnapshot(ctx)
+		if err != nil {
+			return gitSnapshotMsg{}
+		}
+		return gitSnapshotMsg{snapshot: gitSnapshot{
+			isRepo:   true,
+			branch:   snapshot.Branch,
+			staged:   snapshot.Staged,
+			modified: snapshot.Modified,
+			deleted:  snapshot.Deleted,
+		}}
+	}
+}
 
 func (m *model) loadFiles() tea.Msg {
 	tree, err := m.app.repo.Tree(m.ctx, m.app.repoRoot)
@@ -184,6 +220,9 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case filesMsg:
 		m.files = msg
 		return m, nil
+	case gitSnapshotMsg:
+		m.git = msg.snapshot
+		return m, nil
 	case tickMsg:
 		if !m.working() {
 			return m, nil
@@ -208,11 +247,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 			msg.err = err
 		}
 		if msg.err != nil {
-			m.print("  ⎿  " + mutedS.Render("nothing changed"))
+			m.print("  └─ " + furS.Render("nothing changed"))
 			return m, nil
 		}
 		active := m.app.Cfg.Active()
-		m.print("  ⎿  " + greenS.Render("using "+active.Name+" · "+sanitize(active.Model)))
+		m.print("  └─ " + sproutS.Render("using "+active.Name+" · "+sanitize(active.Model)))
 		return m, nil
 	case tea.KeyMsg:
 		return m, m.handleKey(msg)
@@ -233,6 +272,7 @@ func (m *model) begin(start func(context.Context) (<-chan assistant.Event, error
 	ctx, cancel := context.WithCancel(m.ctx)
 	m.cancel = cancel
 	m.interrupted, m.inText, m.ranTool = false, false, false
+	m.toolCount = 0
 	m.started = time.Now()
 	m.md = &markdown{width: m.width}
 	return tea.Batch(tick(), func() tea.Msg {
@@ -264,10 +304,14 @@ func (m *model) handleEvent(event assistant.Event) tea.Cmd {
 		m.printText(m.md.Write(event.Text))
 	case assistant.EventToolCall:
 		m.endText()
+		m.toolCount++
 		m.print("\n" + renderToolCall(event.Tool, event.Args, m.width))
 	case assistant.EventToolResult:
 		m.lastOutput, m.ranTool = event.Text, true
 		m.print(renderToolResult(event.Text, event.Failed, m.width))
+		if isGitTool(event.Tool) {
+			return tea.Batch(m.loadGit(), m.wait())
+		}
 	case assistant.EventDone:
 		if event.Usage != nil {
 			m.usage = *event.Usage
@@ -282,6 +326,11 @@ func (m *model) handleEvent(event assistant.Event) tea.Cmd {
 	return m.wait()
 }
 
+// isGitTool reports whether a finished tool may have changed repository state.
+func isGitTool(name string) bool {
+	return name == "git_ops" || strings.HasPrefix(name, "git_")
+}
+
 // printText moves finished lines into the scrollback, marking the first one.
 func (m *model) printText(text string) {
 	if !m.inText {
@@ -293,7 +342,7 @@ func (m *model) printText(text string) {
 			return
 		}
 		m.inText = true
-		text = "\n● " + strings.TrimPrefix(text, "  ")
+		text = "\n" + leafB.Render("koala ›") + " " + strings.TrimPrefix(text, "  ")
 	}
 	if text != "" {
 		m.print(strings.TrimSuffix(text, "\n"))
@@ -310,22 +359,35 @@ func (m *model) endTurn(err error) tea.Cmd {
 	if !m.working() {
 		return nil
 	}
+	elapsed := max(int(time.Since(m.started).Seconds()), 1)
 	m.endText()
 	m.cancel()
-	m.cancel, m.events, m.dialog = nil, nil, nil
+	if m.dialog != nil {
+		m.dialog.req.reply <- false
+		m.dialog = nil
+	}
+	m.cancel, m.events = nil, nil
 	draft := m.pendingCmd
 	m.pendingCmd = ""
 
+	if err == nil && !m.interrupted && m.ranTool && m.toolCount > 0 {
+		plural := "tools"
+		if m.toolCount == 1 {
+			plural = "tool"
+		}
+		m.print(furS.Render(fmt.Sprintf("└─ done in %ds · %d %s", elapsed, m.toolCount, plural)))
+	}
+
 	switch {
 	case m.interrupted:
-		m.print("  ⎿  " + redS.Render("Interrupted") + mutedS.Render(" · what should Koala do instead?"))
+		m.print("  └─ " + emberS.Render("Interrupted") + furS.Render(" · what should Koala do instead?"))
 		draft = strings.TrimSpace(strings.Join(append(m.queue, draft, m.input.Value()), "\n"))
 		m.queue = nil
 		m.SetInput(draft)
 	case err != nil:
-		m.print("  ⎿  " + errorLine(err.Error()))
+		m.print("  └─ " + errorLine(err.Error()))
 		if m.ranTool {
-			m.print("     " + mutedS.Render(`finished steps are kept; say "continue" to pick up from here`))
+			m.print("     " + furS.Render(`finished steps are kept; say "continue" to pick up from here`))
 		}
 		if len(m.queue) > 0 {
 			m.SetInput(strings.TrimSpace(strings.Join(append(m.queue, m.input.Value()), "\n")))
@@ -340,7 +402,7 @@ func (m *model) endTurn(err error) tea.Cmd {
 		}
 		return tea.Batch(cmds...)
 	}
-	return m.loadFiles
+	return tea.Batch(m.loadFiles, m.loadGit())
 }
 
 func (m *model) interrupt() {
@@ -383,27 +445,36 @@ func (m *model) handleConfirm(req confirmRequest) tea.Cmd {
 		return m.wait()
 	}
 	m.endText()
-	// The preview goes to the scrollback so a long one can be read in full.
-	m.print(renderPreview(m.ctx, m.app, req.tool, req.args, m.width))
 	if req.slash == "/commit" {
 		// Refusing /commit puts the message back in the input for editing.
 		m.pendingCmd = "/commit " + commitMessage(req.args)
 	}
-	m.dialog = &dialog{req: req, opened: time.Now()}
+	inner := max(min(m.width, 96), 40) - 2
+	m.dialog = &dialog{
+		req:     req,
+		opened:  time.Now(),
+		preview: previewLines(m.ctx, m.app, req.tool, req.args, inner-4),
+	}
 	return nil
 }
 
-func dialogOptions(tool string) []string {
+func dialogOptions(string) []string {
 	return []string{
-		"Yes",
-		"Yes, and don't ask again for " + toolTitle(tool),
-		"Yes, allow all and don't ask again",
-		"No, and tell Koala what to do differently",
+		"[y] allow",
+		"[t] always for this tool",
+		"[a] allow all",
+		"[n] no, tell koala",
 	}
 }
 
 func (m *model) answer(choice int) tea.Cmd {
 	d := m.dialog
+	if d == nil {
+		return nil
+	}
+	if choice == 0 && m.destructiveBlocked() {
+		return nil
+	}
 	m.dialog = nil
 	switch choice {
 	case 1:
@@ -424,28 +495,56 @@ func (m *model) dialogKey(msg tea.KeyMsg) tea.Cmd {
 	if time.Since(m.dialog.opened) < dialogGuard {
 		return nil
 	}
-	count := len(dialogOptions(""))
+	name := m.dialog.req.tool
+	if _, destructive := dialogDestructive(m.dialog.req); destructive {
+		// Typing the branch name takes precedence over the y/t/a/n hotkeys.
+		switch msg.String() {
+		case "esc", "ctrl+c":
+			return m.answer(3)
+		case "backspace":
+			if runes := []rune(m.dialog.confirmInput); len(runes) > 0 {
+				m.dialog.confirmInput = string(runes[:len(runes)-1])
+			}
+			return nil
+		case "ctrl+u":
+			m.dialog.confirmInput = ""
+			return nil
+		}
+		switch msg.Type {
+		case tea.KeyRunes:
+			m.dialog.confirmInput += string(msg.Runes)
+			return nil
+		case tea.KeySpace:
+			m.dialog.confirmInput += " "
+			return nil
+		}
+	}
+
+	count := len(dialogOptions(name))
 	switch msg.String() {
 	case "up", "ctrl+p", "k":
 		m.dialog.cursor = (m.dialog.cursor + count - 1) % count
 	case "down", "ctrl+n", "j", "tab":
 		m.dialog.cursor = (m.dialog.cursor + 1) % count
 	case "enter":
+		if m.dialog.cursor == 0 && m.destructiveBlocked() {
+			return nil
+		}
 		return m.answer(m.dialog.cursor)
 	case "1", "y":
 		return m.answer(0)
-	case "2":
+	case "2", "t":
 		return m.answer(1)
-	case "3":
+	case "3", "a":
 		return m.answer(2)
+	case "4", "n", "esc", "ctrl+c":
+		return m.answer(3)
 	case "shift+tab":
 		// Same shortcut as the input: move to the next mode, then re-decide.
 		m.cycleMode()
 		if allow, decided := m.autoAnswer(m.dialog.req); decided && allow {
 			return m.answer(0)
 		}
-	case "4", "n", "esc", "ctrl+c":
-		return m.answer(3)
 	}
 	return nil
 }
@@ -497,7 +596,7 @@ func (m *model) submit(text string) tea.Cmd {
 		m.usage = assistant.Usage{}
 		m.lastOutput = ""
 		return tea.Sequence(tea.ClearScreen, func() tea.Msg {
-			m.print(renderWelcome(m.ctx, m.app) + "\n  ⎿  " + mutedS.Render("started a new conversation"))
+			m.print(renderWelcome(m.ctx, m.app) + "\n  └─ " + furS.Render("started a new conversation"))
 			return nil
 		})
 	case "/auth", "/provider", "/model":
@@ -520,7 +619,7 @@ func (m *model) submit(text string) tea.Cmd {
 			})
 		})
 	default:
-		m.print("  ⎿  " + errorLine(fmt.Sprintf("unknown command %s", name)))
+		m.print("  └─ " + errorLine(fmt.Sprintf("unknown command %s", name)))
 	}
 	return nil
 }
@@ -530,7 +629,7 @@ func (m *model) submit(text string) tea.Cmd {
 func (m *model) runSettings(name, value string) tea.Cmd {
 	binary, err := os.Executable()
 	if err != nil {
-		m.print("  ⎿  " + errorLine(err.Error()))
+		m.print("  └─ " + errorLine(err.Error()))
 		return nil
 	}
 	args := []string{name, "--config", m.app.Cfg.ConfigFile}
@@ -583,11 +682,11 @@ func runTUI(ctx context.Context, application *app, options ...tea.ProgramOption)
 			}
 		}
 		if len(messages) > 0 {
-			welcome += "\n  ⎿  " + mutedS.Render(fmt.Sprintf("resumed %d earlier messages · /clear to start fresh", len(messages)))
+			welcome += "\n  └─ " + furS.Render(fmt.Sprintf("resumed %d earlier messages · /clear to start fresh", len(messages)))
 		}
 	}
 	if len(application.files) > 0 {
-		welcome += "\n  ⎿  " + mutedS.Render("context files: "+strings.Join(application.files, ", "))
+		welcome += "\n  └─ " + furS.Render("context files: "+strings.Join(application.files, ", "))
 	}
 
 	program := tea.NewProgram(m, options...)

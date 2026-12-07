@@ -67,6 +67,7 @@ func runREPL(ctx context.Context, application *app) error {
 // confirmations requested by the assistant are handed over via confirms.
 func consume(ctx context.Context, application *app, events <-chan assistant.Event) error {
 	tty, allowAll := isTerminal(), false
+	allowedTools := map[string]bool{}
 	md := &markdown{width: min(termWidth(), 100)}
 
 	frame, spinning := 0, tty
@@ -98,12 +99,15 @@ func consume(ctx context.Context, application *app, events <-chan assistant.Even
 			}
 		case req := <-application.Confirms:
 			flush()
-			if allowAll {
+			if allowAll || allowedTools[req.tool] {
 				req.reply <- true
 				continue
 			}
-			var allow bool
-			allow, allowAll = confirmTool(ctx, application, req)
+			var allow, tool bool
+			allow, allowAll, tool = confirmTool(ctx, application, req)
+			if tool {
+				allowedTools[req.tool] = true
+			}
 			req.reply <- allow
 		case event, ok := <-events:
 			if !ok {

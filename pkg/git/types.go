@@ -42,6 +42,14 @@ type BranchInfo struct {
 	Behind   int
 }
 
+// StatusSnapshot is a compact, display-ready repository status.
+type StatusSnapshot struct {
+	Branch   string
+	Staged   int
+	Modified int
+	Deleted  int
+}
+
 // StashOptions configures git stash actions.
 type StashOptions struct {
 	Action  string // "push" or "pop"

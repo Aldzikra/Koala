@@ -97,13 +97,13 @@ func printAuthStatus(cfg *config.Config) {
 		}
 		mark := "  "
 		if provider.ID == cfg.Provider {
-			mark = "● "
+			mark = "> "
 		}
 		model := saved.Model
 		if provider.ID == cfg.Provider {
 			model = cfg.Active().Model
 		}
-		fmt.Println(mark + provider.Name + mutedS.Render("  "+model+" · "+source))
+		fmt.Println(mark + provider.Name + furS.Render("  "+model+" · "+source))
 	}
 }
 
@@ -376,7 +376,7 @@ func mentionsKey(message string) bool {
 
 func readSecret(ctx context.Context, provider config.Provider) (string, error) {
 	if provider.KeyURL != "" {
-		fmt.Fprintln(os.Stderr, mutedS.Render("Create a key at "+provider.KeyURL))
+		fmt.Fprintln(os.Stderr, furS.Render("Create a key at "+provider.KeyURL))
 	}
 	if !term.IsTerminal(os.Stdin.Fd()) {
 		line, err := readLine(ctx)
@@ -386,7 +386,7 @@ func readSecret(ctx context.Context, provider config.Provider) (string, error) {
 	if provider.KeyOptional {
 		note = "(hidden, enter for none) "
 	}
-	fmt.Fprint(os.Stderr, brassB.Render(provider.Name+" API key ❯ ")+mutedS.Render(note))
+	fmt.Fprint(os.Stderr, leafB.Render(provider.Name+" API key › ")+furS.Render(note))
 	secret, err := term.ReadPassword(os.Stdin.Fd())
 	fmt.Fprintln(os.Stderr)
 	return strings.TrimSpace(string(secret)), err

@@ -127,6 +127,58 @@ func (c *Client) Status(ctx context.Context) (string, error) {
 	return out, nil
 }
 
+// StatusSnapshot returns the current branch and counts derived from
+// `git status --porcelain=v1 -b`. It never mutates the repository.
+func (c *Client) StatusSnapshot(ctx context.Context) (StatusSnapshot, error) {
+	out, _, err := c.run(ctx, "status", "--porcelain=v1", "-b")
+	if err != nil {
+		return StatusSnapshot{}, err
+	}
+	var snap StatusSnapshot
+	for _, line := range strings.Split(strings.TrimRight(out, "\n"), "\n") {
+		if line == "" {
+			continue
+		}
+		if strings.HasPrefix(line, "## ") {
+			snap.Branch = parseStatusBranch(strings.TrimPrefix(line, "## "))
+			continue
+		}
+		if len(line) < 2 {
+			continue
+		}
+		x, y := line[0], line[1]
+		switch {
+		case x == '?' && y == '?':
+			snap.Modified++
+		case x == 'D' || y == 'D':
+			snap.Deleted++
+		default:
+			if x != ' ' && x != '?' {
+				snap.Staged++
+			}
+			if y != ' ' && y != '?' {
+				snap.Modified++
+			}
+		}
+	}
+	return snap, nil
+}
+
+func parseStatusBranch(header string) string {
+	header = strings.TrimSpace(header)
+	if header == "" || strings.HasPrefix(header, "HEAD (no branch)") {
+		return "detached"
+	}
+	header = strings.TrimPrefix(header, "No commits yet on ")
+	if idx := strings.Index(header, "..."); idx >= 0 {
+		return strings.TrimSuffix(header[:idx], " ")
+	}
+	if idx := strings.Index(header, " "); idx >= 0 {
+		return header[:idx]
+	}
+	return header
+}
+
 // Diff returns git diff.
 func (c *Client) Diff(ctx context.Context, staged bool) (string, error) {
 	args := []string{"diff"}

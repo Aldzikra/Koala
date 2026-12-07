@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 	"time"
@@ -21,8 +21,10 @@ import (
 const diffContext = 3
 
 var (
-	spinnerFrames = []string{"·", "✢", "✳", "✶", "✻", "✽", "✻", "✶", "✳", "✢"}
-	userStyle     = lipgloss.NewStyle().Background(lipgloss.Color("#373737")).Foreground(lipgloss.Color("#FFFFFF"))
+	spinnerFrames = []string{"[=    ]", "[ =   ]", "[  =  ]", "[   = ]", "[    =]", "[   = ]", "[  =  ]", "[ =   ]"}
+	userStyle     = lipgloss.NewStyle().Background(lipgloss.Color("#24302B")).Foreground(lipgloss.Color("#E8F1EC"))
+	addLineStyle  = lipgloss.NewStyle().Background(lipgloss.Color("#1F3A2C")).Foreground(sprout)
+	delLineStyle  = lipgloss.NewStyle().Background(lipgloss.Color("#3A1F1F")).Foreground(ember)
 )
 
 var shortcuts = [][2]string{
@@ -43,58 +45,154 @@ func (m *model) View() string {
 		return ""
 	}
 	var out []string
-	if m.working() && m.dialog == nil {
+	if m.working() {
 		if partial := m.md.Preview(); partial != "" {
 			if m.inText {
 				out = append(out, partial)
 			} else {
-				out = append(out, "", "● "+strings.TrimPrefix(partial, "  "))
+				out = append(out, "", leafB.Render("koala ›")+" "+strings.TrimPrefix(partial, "  "))
 			}
 		}
 		spinner := spinnerFrames[m.frame%len(spinnerFrames)]
-		status := "Munching…"
-		if m.interrupted {
-			status = "Stopping…"
-		}
-		out = append(out, "", brassB.Render(spinner+" "+status)+
-			mutedS.Render(fmt.Sprintf(" (%ds · esc to interrupt)", int(time.Since(m.started).Seconds()))))
+		suffix := fmt.Sprintf("(%ds · esc to interrupt)", int(time.Since(m.started).Seconds()))
+		out = append(out, "", leafB.Render(spinner+" thinking…")+furS.Render(" "+suffix))
 	}
 	for _, queued := range m.queue {
 		first, _, _ := strings.Cut(queued, "\n")
-		out = append(out, mutedS.Render(ansi.Truncate("  ❯ "+sanitize(first)+" (queued)", m.width-1, "…")))
+		out = append(out, furS.Render(ansi.Truncate("  … "+sanitize(first)+" (queued)", m.width-1, "…")))
 	}
 	out = append(out, "")
+	out = append(out, m.statusBar())
 
 	if m.dialog != nil {
 		out = append(out, m.viewDialog()...)
 	} else {
-		rule := mutedS.Render(strings.Repeat("─", max(m.width-1, 1)))
-		out = append(out, rule, m.input.View(), rule)
+		borderColor := leaf
+		if m.working() {
+			borderColor = fur
+		}
+		panel := lipgloss.NewStyle().
+			Border(lipgloss.Border{Left: "│"}).
+			BorderForeground(borderColor).
+			PaddingLeft(1)
+		out = append(out, panel.Render(m.input.View()))
 		out = append(out, m.viewFooter()...)
 	}
 	return strings.Join(out, "\n")
 }
 
-func (m *model) viewDialog() []string {
-	out := []string{
-		brassB.Render(strings.Repeat("─", max(m.width-1, 1))),
-		" " + bold.Render(fmt.Sprintf("Allow Koala to run %s?", toolTitle(m.dialog.req.tool))),
-	}
-	for i, option := range dialogOptions(m.dialog.req.tool) {
-		line := fmt.Sprintf("%d. %s", i+1, option)
-		if i == m.dialog.cursor {
-			out = append(out, brassB.Render(" ❯ "+line))
-		} else {
-			out = append(out, "   "+line)
+// statusBar renders the one-line canopy strip above the input panel. It only
+// reads state; git is refreshed asynchronously by loadGit.
+func (m *model) statusBar() string {
+	segments := []string{"koala"}
+	if m.git.isRepo {
+		branch := sanitize(m.git.branch)
+		if branch == "" {
+			branch = "detached"
 		}
+		segments = append(segments, fmt.Sprintf("%s +%d ~%d -%d", branch, m.git.staged, m.git.modified, m.git.deleted))
 	}
-	return append(out, "", mutedS.Render(" ↑↓ select · enter confirm · esc cancel"))
+	if m.width >= 60 {
+		if model := sanitize(m.app.Cfg.Active().Model); model != "" {
+			segments = append(segments, model)
+		}
+		segments = append(segments, formatTokens(m.usage.InputTokens+m.usage.OutputTokens)+" tok")
+	}
+	segments = append(segments, map[permissionMode]string{
+		modeAsk: "ask", modeEdits: "edits", modePlan: "plan", modeAll: "all",
+	}[m.mode])
+
+	line := " " + strings.Join(segments, " │ ") + " "
+	line = ansi.Truncate(line, max(m.width, 1), "…")
+	if width := lipgloss.Width(line); width < m.width {
+		line += strings.Repeat(" ", m.width-width)
+	}
+	return canopyBar.Render(line)
+}
+
+func formatTokens(n int) string {
+	if n < 1000 {
+		return fmt.Sprintf("%d", n)
+	}
+	value := strings.TrimSuffix(fmt.Sprintf("%.1f", float64(n)/1000), ".0")
+	return value + "k"
+}
+
+func (m *model) viewDialog() []string {
+	width := max(min(m.width, 96), 40)
+	inner := width - 2
+	out := []string{
+		leafS.Render("┌┄ ") + leafB.Render("permission") +
+			leafS.Render(" "+strings.Repeat("┄", max(inner-13, 0))+"┐"),
+	}
+	add := func(text string) {
+		content := " " + text
+		if lipgloss.Width(content) > inner {
+			content = " " + ansi.Truncate(text, inner-1, "…")
+		}
+		pad := inner - lipgloss.Width(content)
+		out = append(out, leafS.Render("┆")+content+strings.Repeat(" ", max(pad, 0))+leafS.Render("┆"))
+	}
+
+	name := m.dialog.req.tool
+	add("koala wants to run " + barkS.Render("["+toolCategory(name, m.dialog.req.args)+"]") + " " + bold.Render(toolLabel(name, m.dialog.req.args)))
+	for _, line := range m.dialog.preview {
+		add(line)
+	}
+	add("")
+
+	if _, destructive := dialogDestructive(m.dialog.req); destructive {
+		add(honeyS.Render("! destructive: type the branch name to continue"))
+		add("branch: " + m.dialog.confirmInput + "▏")
+	}
+
+	for i, option := range dialogOptions(name) {
+		enabled := i != 0 || !m.destructiveBlocked()
+		line := option
+		switch {
+		case i == m.dialog.cursor && enabled:
+			add(canopyBar.Render(" " + line + " "))
+			continue
+		case i == m.dialog.cursor:
+			line = furS.Render(line + " (type the branch name)")
+		case !enabled:
+			line = furS.Render(line)
+		}
+		add("  " + line)
+	}
+	add(furS.Render("↑↓ select · enter confirm · esc cancel"))
+	out = append(out, leafS.Render("└"+strings.Repeat("┄", max(inner, 0))+"┘"))
+	return out
+}
+
+// dialogDestructive reports the branch that must be typed before a destructive
+// git_ops action can run.
+func dialogDestructive(req confirmRequest) (string, bool) {
+	var in struct {
+		Action      string `json:"action"`
+		Sub         string `json:"sub"`
+		Name        string `json:"name"`
+		ConfirmText string `json:"confirm_text"`
+	}
+	if err := json.Unmarshal(req.args, &in); err != nil {
+		return "", false
+	}
+	if strings.TrimSpace(in.Action) != "branch" || strings.TrimSpace(in.Sub) != "delete" ||
+		strings.TrimSpace(in.ConfirmText) == "" {
+		return "", false
+	}
+	return strings.TrimSpace(in.Name), true
+}
+
+func (m *model) destructiveBlocked() bool {
+	branch, destructive := dialogDestructive(m.dialog.req)
+	return destructive && m.dialog.confirmInput != branch
 }
 
 func (m *model) viewFooter() []string {
 	switch {
 	case m.searching:
-		return []string{"  " + tealS.Render("search history: ") + m.query + "▏" + mutedS.Render("  ctrl+r older · enter accept · esc cancel")}
+		return []string{"  " + barkS.Render("search history: ") + m.query + "▏" + furS.Render("  ctrl+r older · enter accept · esc cancel")}
 	case len(m.menu) > 0:
 		// Keep the highlighted row visible in a window of maxMenuRows.
 		start := max(0, min(m.menuCursor-maxMenuRows+1, len(m.menu)-maxMenuRows))
@@ -103,41 +201,30 @@ func (m *model) viewFooter() []string {
 			item := m.menu[i]
 			line := ansi.Truncate(fmt.Sprintf("  %-14s %s", item.value, item.help), m.width-1, "…")
 			if i == m.menuCursor {
-				out = append(out, brassB.Render(line))
+				out = append(out, canopyBar.Render(line))
 			} else {
-				out = append(out, mutedS.Render(line))
+				out = append(out, furS.Render(line))
 			}
 		}
 		return out
 	case m.showHelp:
 		var out []string
 		for _, row := range shortcuts {
-			out = append(out, mutedS.Render(ansi.Truncate(fmt.Sprintf("  %-38s %s", row[0], row[1]), m.width-1, "…")))
+			out = append(out, furS.Render(ansi.Truncate(fmt.Sprintf("  %-38s %s", row[0], row[1]), m.width-1, "…")))
 		}
 		return out
 	}
 
-	left := mutedS.Render("  ? for shortcuts")
-	switch m.mode {
-	case modeEdits:
-		left = tealS.Render("  ▸▸ accept edits on") + mutedS.Render(" (shift+tab to cycle)")
-	case modePlan:
-		left = greenS.Render("  ⏸ plan mode on") + mutedS.Render(" (read-only · shift+tab to cycle)")
-	case modeAll:
-		left = redS.Render("  ▸▸ allow all on") + mutedS.Render(" (shift+tab to ask again)")
+	left := furS.Render("  ? help · / commands · @ files · shift+tab mode")
+	if m.hint == "" {
+		return []string{left}
 	}
-	if m.hint != "" {
-		left = mutedS.Render("  " + m.hint)
-	}
-	right := m.app.Cfg.Active().Model
-	if total := m.usage.InputTokens + m.usage.OutputTokens; total > 0 {
-		right = fmt.Sprintf("%d↑ %d↓ · %s", m.usage.InputTokens, m.usage.OutputTokens, right)
-	}
+	right := furS.Render(m.hint)
 	gap := m.width - 2 - lipgloss.Width(left) - lipgloss.Width(right)
 	if gap < 1 {
 		return []string{left}
 	}
-	return []string{left + strings.Repeat(" ", gap) + mutedS.Render(right)}
+	return []string{left + strings.Repeat(" ", gap) + right}
 }
 
 func (m *model) renderPermissions() string {
@@ -153,39 +240,24 @@ func (m *model) renderPermissions() string {
 	if list == "" {
 		list = "none"
 	}
-	return "  ⎿  mode: " + name + "\n     always allowed: " + list +
-		"\n     " + mutedS.Render("lasts until you exit · /permissions reset to ask again")
+	return "  └─ mode: " + name + "\n     always allowed: " + list +
+		"\n     " + furS.Render("lasts until you exit · /permissions reset to ask again")
 }
 
 // --- scrollback ---------------------------------------------------------
 
 func renderWelcome(ctx context.Context, application *app) string {
-	root := application.repoRoot
-	path := root
-	if home, err := os.UserHomeDir(); err == nil {
-		if rel, ok := strings.CutPrefix(root, home+string(filepath.Separator)); ok {
-			path = "~/" + filepath.ToSlash(rel)
-		}
-	}
-	client := git.New(root)
-	if branch, err := client.CurrentBranch(ctx); err == nil {
-		if branch == "" {
-			branch = "detached"
-		}
-		path += " (" + branch + ")"
-		if status, statusErr := client.Status(ctx); statusErr == nil && strings.TrimSpace(status) != "" {
-			path += fmt.Sprintf(" · %d changed", strings.Count(status, "\n"))
-		}
+	location := "not a git repo"
+	if branch, err := git.New(application.repoRoot).CurrentBranch(ctx); err == nil && branch != "" {
+		location = filepath.Base(application.repoRoot) + " on " + branch
 	}
 	face := mascot()
 	room := max(termWidth()-lipgloss.Width(face[0])-6, 20)
 	text := []string{
-		bold.Render("Koala") + mutedS.Render(" v"+strings.TrimPrefix(version.Version, "v")),
-		mutedS.Render(application.Cfg.Active().Model + " · " + application.Cfg.Active().Name),
-		mutedS.Render(ansi.Truncate(path, room, "…")),
+		leafB.Render("koala") + leafB.Render("  v"+strings.TrimPrefix(version.Version, "v")),
+		furS.Render(application.Cfg.Active().Name + " · " + application.Cfg.Active().Model),
+		furS.Render(ansi.Truncate(location, room, "…")),
 	}
-	// Center the text beside the face.
-	offset := max((len(face)-len(text))/2, 0)
 	lines := make([]string, max(len(face), len(text)))
 	for i := range lines {
 		left := strings.Repeat(" ", lipgloss.Width(face[0]))
@@ -193,8 +265,8 @@ func renderWelcome(ctx context.Context, application *app) string {
 			left = face[i]
 		}
 		right := ""
-		if n := i - offset; n >= 0 && n < len(text) {
-			right = "   " + text[n]
+		if i < len(text) {
+			right = "   " + text[i]
 		}
 		lines[i] = strings.TrimRight(" "+left+right, " ")
 	}
@@ -204,14 +276,12 @@ func renderWelcome(ctx context.Context, application *app) string {
 func renderUser(text string, width int) string {
 	wrapped := ansi.Wrap(sanitize(text), max(width-4, 20), "")
 	lines := strings.Split(wrapped, "\n")
-	for i, line := range lines {
-		prefix := "  "
-		if i == 0 {
-			prefix = "❯ "
-		}
-		lines[i] = userStyle.Render(prefix + line + " ")
+	out := make([]string, 0, len(lines)+1)
+	out = append(out, furS.Render("you ›"))
+	for _, line := range lines {
+		out = append(out, userStyle.Render(" "+line+" "))
 	}
-	return "\n" + strings.Join(lines, "\n")
+	return "\n" + strings.Join(out, "\n")
 }
 
 // toolTitle turns git_commit into "Git Commit".
@@ -225,45 +295,181 @@ func toolTitle(name string) string {
 	return strings.Join(words, " ")
 }
 
+// toolCategory maps a tool to the label shown on its tree branch.
+func toolCategory(name string, args json.RawMessage) string {
+	switch name {
+	case "read_file", "list_dir", "grep":
+		return "read"
+	case "write_file":
+		return "write"
+	case "readme_generate":
+		var in struct {
+			Mode string `json:"mode"`
+		}
+		_ = json.Unmarshal(args, &in)
+		if strings.TrimSpace(in.Mode) == "write" {
+			return "write"
+		}
+		return "read"
+	}
+	if name == "git_ops" || strings.HasPrefix(name, "git_") {
+		return "git"
+	}
+	return "tool"
+}
+
+// toolLabel is the bold name shown after the category label.
+func toolLabel(name string, args json.RawMessage) string {
+	switch name {
+	case "read_file", "write_file":
+		var in struct {
+			Path string `json:"path"`
+		}
+		_ = json.Unmarshal(args, &in)
+		if path := strings.TrimSpace(in.Path); path != "" {
+			return sanitize(path)
+		}
+		return toolTitle(name)
+	case "list_dir":
+		var in struct {
+			Path string `json:"path"`
+		}
+		_ = json.Unmarshal(args, &in)
+		if path := strings.TrimSpace(in.Path); path != "" {
+			return sanitize(path)
+		}
+		return "."
+	case "grep":
+		var in struct {
+			Pattern string `json:"pattern"`
+		}
+		_ = json.Unmarshal(args, &in)
+		if pattern := strings.TrimSpace(in.Pattern); pattern != "" {
+			return sanitize(pattern)
+		}
+		return toolTitle(name)
+	case "readme_generate":
+		var in struct {
+			Mode       string `json:"mode"`
+			OutputPath string `json:"output_path"`
+		}
+		_ = json.Unmarshal(args, &in)
+		mode := strings.TrimSpace(in.Mode)
+		if mode == "" {
+			mode = "scan"
+		}
+		if mode == "write" {
+			if path := strings.TrimSpace(in.OutputPath); path != "" {
+				return sanitize("readme write " + path)
+			}
+			return "readme write"
+		}
+		return "readme scan"
+	case "git_ops":
+		var in struct {
+			Action string `json:"action"`
+			Sub    string `json:"sub"`
+		}
+		_ = json.Unmarshal(args, &in)
+		label := "ops " + strings.TrimSpace(in.Action)
+		if sub := strings.TrimSpace(in.Sub); sub != "" {
+			label += " " + sub
+		}
+		return sanitize(strings.TrimSpace(label))
+	}
+	if strings.HasPrefix(name, "git_") {
+		return sanitize(strings.TrimPrefix(name, "git_"))
+	}
+	return toolTitle(name)
+}
+
+// toolArgsSummary is the compact furS suffix that keeps the call scannable.
+func toolArgsSummary(name string, args json.RawMessage) string {
+	var all map[string]any
+	if err := json.Unmarshal(args, &all); err != nil {
+		return ""
+	}
+	skip := map[string]bool{"content": true}
+	switch name {
+	case "read_file", "write_file":
+		skip["path"] = true
+	case "list_dir":
+		skip["path"] = true
+	case "grep":
+		skip["pattern"] = true
+	case "readme_generate":
+		skip["mode"] = true
+		skip["output_path"] = true
+	case "git_ops":
+		skip["action"] = true
+		skip["sub"] = true
+	}
+	keys := make([]string, 0, len(all))
+	for key := range all {
+		if !skip[key] {
+			keys = append(keys, key)
+		}
+	}
+	sort.Strings(keys)
+	var parts []string
+	for _, key := range keys {
+		value := fmt.Sprint(all[key])
+		if list, ok := all[key].([]any); ok {
+			items := make([]string, len(list))
+			for i, item := range list {
+				items[i] = fmt.Sprint(item)
+			}
+			value = strings.Join(items, ", ")
+		}
+		parts = append(parts, sanitize(key+": "+value))
+	}
+	return ansi.Truncate(strings.Join(parts, "  "), 48, "…")
+}
+
 func renderToolCall(name string, args json.RawMessage, width int) string {
-	summary := strings.Join(strings.Fields(strings.Join(confirmLines(name, args), " ")), " ")
-	summary = ansi.Truncate(summary, max(width-len(name)-6, 10), "…")
-	return tealS.Render("●") + " " + bold.Render(toolTitle(name)) + "(" + summary + ")"
+	line := "├─ " + barkS.Render("["+toolCategory(name, args)+"]") + " " + bold.Render(toolLabel(name, args))
+	if summary := toolArgsSummary(name, args); summary != "" {
+		line += "  " + furS.Render(summary)
+	}
+	return ansi.Truncate(line, max(width-1, 20), "…")
 }
 
 func renderToolResult(text string, failed bool, width int) string {
 	lines := strings.Split(strings.TrimSpace(sanitize(text)), "\n")
+	if len(lines) == 1 && lines[0] == "" {
+		lines = nil
+	}
 	extra := 0
 	if len(lines) > 3 {
 		extra = len(lines) - 3
 		lines = lines[:3]
 	}
-	style := mutedS
+	prefix, style := "│    ", furS
 	if failed {
-		style = redS
+		prefix, style = "│  ✗ ", emberS
 	}
-	for i, line := range lines {
-		prefix := "     "
-		if i == 0 {
-			prefix = "  ⎿  "
-		}
-		lines[i] = mutedS.Render(prefix) + style.Render(ansi.Truncate(line, max(width-7, 10), "…"))
+	out := make([]string, 0, len(lines)+1)
+	for _, line := range lines {
+		out = append(out, furS.Render(prefix)+style.Render(ansi.Truncate(line, max(width-6, 10), "…")))
 	}
 	if extra > 0 {
-		lines = append(lines, mutedS.Render(fmt.Sprintf("     … +%d lines (ctrl+o to expand)", extra)))
+		out = append(out, furS.Render(fmt.Sprintf("│    … +%d lines (ctrl+o)", extra)))
 	}
-	return strings.Join(lines, "\n")
+	if len(out) == 0 && failed {
+		out = append(out, emberS.Render("│  ✗ failed"))
+	}
+	return strings.Join(out, "\n")
 }
 
 func renderFullOutput(text string) string {
 	text = strings.TrimSpace(sanitize(logger.RedactString(text)))
-	return mutedS.Render("  ⎿  full output") + "\n" + text
+	return furS.Render("│    full output") + "\n" + text
 }
 
 func errorLine(message string) string {
-	line := redS.Render("✗ " + sanitize(logger.RedactString(message)))
+	line := emberS.Render("✗ " + sanitize(logger.RedactString(message)))
 	if mentionsKey(message) {
-		line += "\n     " + mutedS.Render("to replace the key: /auth")
+		line += "\n     " + furS.Render("to replace the key: /auth")
 	}
 	return line
 }
@@ -271,18 +477,19 @@ func errorLine(message string) string {
 func renderHelp() string {
 	var sb strings.Builder
 	for _, command := range commands {
-		_, _ = fmt.Fprintf(&sb, "  %s %s\n", brassB.Render(fmt.Sprintf("%-14s", command.value)), mutedS.Render(command.help))
+		_, _ = fmt.Fprintf(&sb, "  %s %s\n", leafB.Render(fmt.Sprintf("%-14s", command.value)), furS.Render(command.help))
 	}
 	sb.WriteString("\n")
 	for _, row := range shortcuts {
-		sb.WriteString(mutedS.Render(fmt.Sprintf("  %-38s %s", row[0], row[1])) + "\n")
+		sb.WriteString(furS.Render(fmt.Sprintf("  %-38s %s", row[0], row[1])) + "\n")
 	}
-	sb.WriteString("\n" + mutedS.Render("  API keys are saved once for every project; change them with /auth") + "\n")
+	sb.WriteString("\n" + furS.Render("  API keys are saved once for every project; change them with /auth") + "\n")
 	return strings.TrimSuffix(sb.String(), "\n")
 }
 
-// renderPreview shows everything a tool is about to do.
-func renderPreview(ctx context.Context, application *app, name string, args json.RawMessage, width int) string {
+// previewLines shows everything a tool is about to do, without the outer
+// vertical gutter so dialogs can place it inside their own card.
+func previewLines(ctx context.Context, application *app, name string, args json.RawMessage, width int) []string {
 	lines := confirmLines(name, args)
 	if len(lines) == 0 && (name == "git_push" || name == "git_pull") {
 		lines = []string{"current branch · default remote"}
@@ -302,24 +509,33 @@ func renderPreview(ctx context.Context, application *app, name string, args json
 			lines = append(lines, "! protected branch")
 		}
 	}
-	for i, line := range lines {
-		lines[i] = ansi.Wrap(line, max(width-6, 20), "")
+
+	var out []string
+	for _, line := range lines {
+		for _, wrapped := range strings.Split(ansi.Wrap(line, max(width, 20), ""), "\n") {
+			if strings.HasPrefix(strings.TrimSpace(wrapped), "! ") {
+				out = append(out, honeyS.Render(wrapped))
+			} else {
+				out = append(out, wrapped)
+			}
+		}
 	}
-	if name == "write_file" {
+
+	switch name {
+	case "write_file":
 		var in struct {
 			Path    string `json:"path"`
 			Content string `json:"content"`
 		}
 		_ = json.Unmarshal(args, &in)
-		lines = append(lines, "")
+		out = append(out, "")
 		old, err := application.repo.ReadFile(ctx, application.repoRoot, in.Path)
 		if err != nil || old.Truncated {
 			old.Content = ""
-			lines = append(lines, mutedS.Render("full new content:"))
+			out = append(out, furS.Render("full new content:"))
 		}
-		lines = append(lines, lineDiff(old.Content, in.Content)...)
-	}
-	if name == "readme_generate" {
+		out = append(out, lineDiff(old.Content, in.Content)...)
+	case "readme_generate":
 		var in struct {
 			Mode       string `json:"mode"`
 			OutputPath string `json:"output_path"`
@@ -331,17 +547,65 @@ func renderPreview(ctx context.Context, application *app, name string, args json
 			if outputPath == "" {
 				outputPath = "README.md"
 			}
-			lines = append(lines, "")
+			out = append(out, "")
 			old, err := application.repo.ReadFile(ctx, application.repoRoot, outputPath)
 			if err != nil || old.Truncated {
 				old.Content = ""
-				lines = append(lines, mutedS.Render("full new content:"))
+				out = append(out, furS.Render("full new content:"))
 			}
-			lines = append(lines, lineDiff(old.Content, in.Content)...)
+			out = append(out, lineDiff(old.Content, in.Content)...)
+		}
+	case "stage_hunks", "unstage":
+		if patch := previewPatch(ctx, application, name, args); patch != "" {
+			out = append(out, "")
+			out = append(out, renderUnifiedDiff(patch, width)...)
 		}
 	}
-	body := strings.Join(lines, "\n")
-	return "  " + mutedS.Render("│ ") + strings.ReplaceAll(body, "\n", "\n  "+mutedS.Render("│ "))
+	return out
+}
+
+// previewPatch fetches the hunks a staging action would move.
+func previewPatch(ctx context.Context, application *app, name string, args json.RawMessage) string {
+	var in struct {
+		Path        string `json:"path"`
+		HunkIndexes []int  `json:"hunk_indexes"`
+	}
+	if err := json.Unmarshal(args, &in); err != nil {
+		return ""
+	}
+	path := strings.TrimSpace(in.Path)
+	if path == "" {
+		return ""
+	}
+	staged := name == "unstage"
+	client := git.New(application.repoRoot)
+	if len(in.HunkIndexes) == 0 {
+		patch, err := client.DiffFile(ctx, path, staged)
+		if err != nil {
+			return ""
+		}
+		return patch
+	}
+	hunks, err := client.Hunks(ctx, path, staged)
+	if err != nil {
+		return ""
+	}
+	selected := make(map[int]bool, len(in.HunkIndexes))
+	for _, index := range in.HunkIndexes {
+		selected[index] = true
+	}
+	var sb strings.Builder
+	for _, hunk := range hunks {
+		if selected[hunk.Index] {
+			sb.WriteString(hunk.Patch)
+		}
+	}
+	return sb.String()
+}
+
+func renderPreview(ctx context.Context, application *app, name string, args json.RawMessage, width int) string {
+	body := strings.Join(previewLines(ctx, application, name, args, max(width-6, 20)), "\n")
+	return "  " + furS.Render("│ ") + strings.ReplaceAll(body, "\n", "\n  "+furS.Render("│ "))
 }
 
 func containsLine(lines []string, want string) bool {
@@ -375,19 +639,83 @@ func lineDiff(before, after string) []string {
 	}
 	var out []string
 	for i := max(0, start-diffContext); i < start; i++ {
-		out = append(out, mutedS.Render(fmt.Sprintf("%4d   %s", i+1, sanitize(a[i]))))
+		out = append(out, diffContextLine(i+1, a[i]))
 	}
 	for i := start; i < endA; i++ {
-		out = append(out, redS.Render(fmt.Sprintf("%4d - %s", i+1, sanitize(a[i]))))
+		out = append(out, diffDeletedLine(i+1, a[i]))
 	}
 	for i := start; i < endB; i++ {
-		out = append(out, greenS.Render(fmt.Sprintf("%4d + %s", i+1, sanitize(b[i]))))
+		out = append(out, diffAddedLine(i+1, b[i]))
 	}
 	for i := endB; i < min(endB+diffContext, len(b)); i++ {
-		out = append(out, mutedS.Render(fmt.Sprintf("%4d   %s", i+1, sanitize(b[i]))))
+		out = append(out, diffContextLine(i+1, b[i]))
 	}
 	if start == endA && start == endB {
-		out = append(out, mutedS.Render("(no line changes)"))
+		out = append(out, furS.Render("(no line changes)"))
 	}
 	return out
+}
+
+func diffGutter(line int) string {
+	return furS.Render(fmt.Sprintf("%4d", line)) + furS.Render("│")
+}
+
+func diffContextLine(line int, text string) string {
+	return diffGutter(line) + furS.Render(" "+sanitize(text))
+}
+
+func diffAddedLine(line int, text string) string {
+	return diffGutter(line) + addLineStyle.Render("+"+sanitize(text))
+}
+
+func diffDeletedLine(line int, text string) string {
+	return diffGutter(line) + delLineStyle.Render("-"+sanitize(text))
+}
+
+var hunkRangePattern = regexp.MustCompile(`^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
+
+// renderUnifiedDiff renders a unified patch with colored gutters. It keeps the
+// hunk headers and content lines and drops file metadata.
+func renderUnifiedDiff(patch string, width int) []string {
+	limit := max(width-10, 10)
+	oldLine, newLine := 0, 0
+	var out []string
+	for _, raw := range strings.Split(sanitize(strings.TrimSuffix(patch, "\n")), "\n") {
+		switch {
+		case strings.HasPrefix(raw, "@@"):
+			if match := hunkRangePattern.FindStringSubmatch(raw); match != nil {
+				oldLine = atoi(match[1])
+				newLine = atoi(match[2])
+			}
+			out = append(out, barkS.Render(ansi.Truncate(raw, limit, "…")))
+		case strings.HasPrefix(raw, "+++"), strings.HasPrefix(raw, "---"),
+			strings.HasPrefix(raw, "diff --git"), strings.HasPrefix(raw, "index "),
+			strings.HasPrefix(raw, "new file mode"), strings.HasPrefix(raw, "deleted file mode"),
+			strings.HasPrefix(raw, "similarity index"), strings.HasPrefix(raw, "rename "),
+			strings.HasPrefix(raw, `\ No newline`):
+			continue
+		case strings.HasPrefix(raw, "+"):
+			out = append(out, diffGutter(newLine)+addLineStyle.Render(ansi.Truncate(raw, limit, "…")))
+			newLine++
+		case strings.HasPrefix(raw, "-"):
+			out = append(out, diffGutter(oldLine)+delLineStyle.Render(ansi.Truncate(raw, limit, "…")))
+			oldLine++
+		case strings.HasPrefix(raw, " "):
+			out = append(out, diffGutter(newLine)+furS.Render(" "+ansi.Truncate(strings.TrimPrefix(raw, " "), limit, "…")))
+			oldLine++
+			newLine++
+		}
+	}
+	return out
+}
+
+func atoi(text string) int {
+	value := 0
+	for _, r := range text {
+		if r < '0' || r > '9' {
+			break
+		}
+		value = value*10 + int(r-'0')
+	}
+	return value
 }

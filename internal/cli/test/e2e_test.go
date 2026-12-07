@@ -137,12 +137,12 @@ func TestEndToEnd(t *testing.T) {
 		write(keys)
 	}
 
-	waitFor("for shortcuts")
+	waitFor("? help")
 	write("write, commit and push")
 	write("\r")
-	waitFor("Allow Koala to run Write File")
+	waitFor("koala wants to run [write]")
 	choose("1")
-	waitFor("Allow Koala to run Git Add")
+	waitFor("koala wants to run [git] add")
 	choose("\x1b[B\x1b[B\r") // arrow down to "allow all"
 	waitFor("high demand")   // git_commit ran without asking, then Gemini failed
 	waitFor("continue")

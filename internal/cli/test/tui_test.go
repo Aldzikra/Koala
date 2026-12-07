@@ -120,9 +120,9 @@ func ask(m *cli.Model, tool string) chan bool {
 
 func TestPermissionChoices(t *testing.T) {
 	t.Run("yes asks again", func(t *testing.T) {
-		m, printed := testModel()
+		m, _ := testModel()
 		reply := ask(m, "git_commit")
-		assert.Contains(t, strings.Join(*printed, "\n"), "message: m")
+		assert.Contains(t, m.View(), "message: m")
 		press(m, pressed(tea.KeyEnter))
 		assert.True(t, <-reply)
 		ask(m, "git_commit")
@@ -174,10 +174,30 @@ func TestPermissionChoices(t *testing.T) {
 	})
 }
 
+func TestDestructiveDialogRequiresBranchName(t *testing.T) {
+	m, _ := testModel()
+	m.SetCancel(func() {})
+	reply := make(chan bool, 1)
+	args := json.RawMessage(`{"action":"branch","sub":"delete","name":"feature","confirm_text":"feature"}`)
+	m.Update(cli.NewConfirmRequest("git_ops", args, reply))
+	m.SetDialogOpened(time.Now().Add(-time.Second))
+
+	press(m, pressed(tea.KeyEnter))
+	assert.True(t, m.DialogOpen(), "allow stays disabled until the name matches")
+	select {
+	case <-reply:
+		t.Fatal("the dialog answered before the branch name was typed")
+	default:
+	}
+
+	press(m, typed("feature"), pressed(tea.KeyEnter))
+	assert.True(t, <-reply)
+}
+
 func TestLineDiff(t *testing.T) {
 	out := strings.Join(cli.LineDiff("a\nb\nc\n", "a\nB\nc\n"), "\n")
-	assert.Equal(t, "   1   a\n   2 - b\n   2 + B\n   3   c", out)
-	assert.Equal(t, "   1 + new", strings.Join(cli.LineDiff("", "new\n"), "\n"))
+	assert.Equal(t, "   1│ a\n   2│-b\n   2│+B\n   3│ c", out)
+	assert.Equal(t, "   1│+new", strings.Join(cli.LineDiff("", "new\n"), "\n"))
 }
 
 func TestTab(t *testing.T) {

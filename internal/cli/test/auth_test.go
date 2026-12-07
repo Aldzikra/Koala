@@ -125,7 +125,7 @@ func TestProviders(t *testing.T) {
 	assert.Equal(t, []string{"Bearer key-groq"}, keys())
 
 	status := run("", "auth", "status")
-	assert.Contains(t, status, "● Groq")
+	assert.Contains(t, status, "> Groq")
 	assert.Contains(t, status, "Other OpenAI-compatible server")
 	assert.NotContains(t, status, "key-groq")
 	run("", "model", "llama-2")

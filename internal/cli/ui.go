@@ -18,17 +18,23 @@ import (
 )
 
 var (
-	brass  = lipgloss.Color("#F2A33A")
-	teal   = lipgloss.Color("#5EC4B6")
-	green  = lipgloss.Color("#7FD17F")
-	red    = lipgloss.Color("#F2766B")
-	muted  = lipgloss.Color("#8A8A8A")
-	bold   = lipgloss.NewStyle().Bold(true)
-	brassB = bold.Foreground(brass)
-	tealS  = lipgloss.NewStyle().Foreground(teal)
-	greenS = lipgloss.NewStyle().Foreground(green)
-	redS   = lipgloss.NewStyle().Foreground(red)
-	mutedS = lipgloss.NewStyle().Foreground(muted)
+	leaf   = lipgloss.Color("#7FB8A4")
+	canopy = lipgloss.Color("#3E6B5A")
+	bark   = lipgloss.Color("#C9A27E")
+	fur    = lipgloss.Color("#9AA5B1")
+	sprout = lipgloss.Color("#8FCB7A")
+	ember  = lipgloss.Color("#E7766B")
+	honey  = lipgloss.Color("#E3B75A")
+
+	bold      = lipgloss.NewStyle().Bold(true)
+	leafS     = lipgloss.NewStyle().Foreground(leaf)
+	leafB     = bold.Foreground(leaf)
+	barkS     = lipgloss.NewStyle().Foreground(bark)
+	furS      = lipgloss.NewStyle().Foreground(fur)
+	sproutS   = lipgloss.NewStyle().Foreground(sprout)
+	emberS    = lipgloss.NewStyle().Foreground(ember)
+	honeyS    = lipgloss.NewStyle().Foreground(honey)
+	canopyBar = lipgloss.NewStyle().Background(canopy).Foreground(lipgloss.Color("#E8F1EC"))
 )
 
 var (
@@ -91,25 +97,27 @@ func confirmLines(name string, raw json.RawMessage) []string {
 }
 
 // confirmTool asks for approval in one-shot mode. all means stop asking for
-// the rest of this run.
-func confirmTool(ctx context.Context, application *app, req confirmRequest) (allow, all bool) {
+// the rest of this run, and tool means stop asking for this tool only.
+func confirmTool(ctx context.Context, application *app, req confirmRequest) (allow, all, tool bool) {
 	if !isInteractive() {
-		return false, false
+		return false, false, false
 	}
 	fmt.Println(renderPreview(ctx, application, req.tool, req.args, termWidth()))
-	fmt.Print("  Allow? " + mutedS.Render("[y]es / [a]llow all / [N]o "))
+	fmt.Print("  Allow? " + furS.Render("[y]es / [t]ool / [a]ll / [N]o "))
 	answer, err := readLine(ctx)
 	if err != nil {
 		fmt.Println()
-		return false, false
+		return false, false, false
 	}
 	switch strings.ToLower(strings.TrimSpace(answer)) {
 	case "y", "yes":
-		return true, false
+		return true, false, false
+	case "t", "tool":
+		return true, false, true
 	case "a", "all":
-		return true, true
+		return true, true, false
 	}
-	return false, false
+	return false, false, false
 }
 
 // clearTerminal starts on an empty screen. The old content is scrolled up
@@ -121,9 +129,9 @@ func clearTerminal() {
 }
 
 func printBox(title string, lines []string) {
-	body := append([]string{brassB.Render(title)}, lines...)
+	body := append([]string{leafB.Render(title)}, lines...)
 	fmt.Println(lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).BorderForeground(brass).
+		Border(lipgloss.RoundedBorder()).BorderForeground(leaf).
 		Padding(0, 1).MarginLeft(2).
 		Width(min(termWidth()-6, 96)).Render(strings.Join(body, "\n")))
 }
@@ -134,7 +142,7 @@ func confirm(ctx context.Context, question string) bool {
 	if !isInteractive() {
 		return false
 	}
-	fmt.Print(question + " " + mutedS.Render("[y/N] "))
+	fmt.Print(question + " " + furS.Render("[y/N] "))
 	answer, err := readLine(ctx)
 	if err != nil {
 		fmt.Println()
@@ -182,22 +190,22 @@ func readLine(ctx context.Context) (string, error) {
 const clearLine = "\r\x1b[K"
 
 func printSpinner(frame int) {
-	fmt.Print(clearLine + "  " + tealS.Render(spinnerFrames[frame%len(spinnerFrames)]) +
-		mutedS.Render(" thinking… ctrl+c to stop"))
+	fmt.Print(clearLine + "  " + leafB.Render(spinnerFrames[frame%len(spinnerFrames)]) +
+		furS.Render(" thinking… ctrl+c to stop"))
 }
 
 func printSystem(message string) {
-	fmt.Println(mutedS.Render(message))
+	fmt.Println(furS.Render(message))
 }
 
 func printSuccess(message string) {
-	fmt.Println(greenS.Render("✓ " + message))
+	fmt.Println(sproutS.Render("✓ " + message))
 }
 
 func printError(message string) {
-	fmt.Fprintln(os.Stderr, redS.Render("✗ ")+logger.RedactString(message))
+	fmt.Fprintln(os.Stderr, emberS.Render("✗ ")+logger.RedactString(message))
 	if mentionsKey(message) {
-		fmt.Fprintln(os.Stderr, mutedS.Render("  to set or replace the key: koala auth"))
+		fmt.Fprintln(os.Stderr, furS.Render("  to set or replace the key: koala auth"))
 	}
 }
 

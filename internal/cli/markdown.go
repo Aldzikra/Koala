@@ -65,14 +65,14 @@ func (m *markdown) line(line string) string {
 		if m.inFence {
 			label = "╭── " + strings.TrimPrefix(trimmed, "```")
 		}
-		return "  " + mutedS.Render(label)
+		return "  " + furS.Render(label)
 	}
 	if m.inFence {
 		// Never wrapped, so code stays copyable.
-		return "  " + mutedS.Render("│ ") + tealS.Render(line)
+		return "  " + furS.Render("│ ") + barkS.Render(line)
 	}
 	if match := headingPattern.FindStringSubmatch(line); match != nil {
-		return m.wrap(brassB.Render(match[1]), "  ", "  ")
+		return m.wrap(leafB.Render(match[1]), "  ", "  ")
 	}
 	if match := bulletPattern.FindStringSubmatch(line); match != nil {
 		mark := match[2]
@@ -81,11 +81,11 @@ func (m *markdown) line(line string) string {
 		}
 		first := "  " + match[1] + mark + " "
 		rest := strings.Repeat(" ", lipgloss.Width(first))
-		return m.wrap(inline(match[3]), "  "+match[1]+tealS.Render(mark)+" ", rest)
+		return m.wrap(inline(match[3]), "  "+match[1]+barkS.Render(mark)+" ", rest)
 	}
 	if quote, ok := strings.CutPrefix(trimmed, "> "); ok {
-		bar := "  " + mutedS.Render("▎ ")
-		return m.wrap(mutedS.Render(quote), bar, bar)
+		bar := "  " + furS.Render("▎ ")
+		return m.wrap(furS.Render(quote), bar, bar)
 	}
 	return m.wrap(inline(line), "  ", "  ")
 }
@@ -98,7 +98,7 @@ func (m *markdown) wrap(text, first, rest string) string {
 func inline(text string) string {
 	return inlinePattern.ReplaceAllStringFunc(text, func(match string) string {
 		if strings.HasPrefix(match, "`") {
-			return tealS.Render(strings.Trim(match, "`"))
+			return barkS.Render(strings.Trim(match, "`"))
 		}
 		return bold.Render(strings.Trim(match, "*"))
 	})
