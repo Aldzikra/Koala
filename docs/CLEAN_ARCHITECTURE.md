@@ -50,7 +50,10 @@ koala/
 │   └── config/              # loading konfigurasi
 │
 ├── pkg/                     # library reusable, tanpa logika bisnis
-│   ├── gemini/              # client Google AI Studio
+│   ├── llm/                 # kontrak LLM netral (stdlib-only)
+│   ├── gemini/              # adapter Google Gen AI SDK
+│   ├── openai/              # adapter API kompatibel OpenAI
+│   ├── anthropic/           # adapter Anthropic SDK
 │   ├── git/                 # wrapper git
 │   ├── logger/
 │   ├── middleware/          # request ID, logging, recovery
@@ -88,12 +91,12 @@ Service        (logika bisnis, orkestrasi)
    ↓
 Repository     (penyimpanan & akses data)
    ↓
-External       (SQLite, file system, Gemini, git)
+External       (SQLite, file system, provider LLM, git)
 ```
 
 | Layer | Boleh | Tidak boleh |
 |---|---|---|
-| Handler | Memanggil service, mapping DTO ↔ model, memakai `*gin.Context` | Query DB, memanggil Gemini langsung |
+| Handler | Memanggil service, mapping DTO ↔ model, memakai `*gin.Context` | Query DB, memanggil provider LLM langsung |
 | Service | Memanggil repository & provider via interface | Mengetahui HTTP (`*gin.Context`, status code) |
 | Repository | Query DB / baca file | Logika bisnis |
 | External (`pkg/`) | Bicara dengan sistem luar | Import `internal/` |
@@ -106,6 +109,10 @@ External       (SQLite, file system, Gemini, git)
 4. `model.go` tidak bergantung pada apa pun selain standard library.
 5. Hanya `cmd/api/main.go` yang mengenal semua implementasi konkret.
 6. `context.Context` selalu menjadi parameter pertama di service dan repository.
+7. `pkg/llm` hanya boleh import standard library. Provider (`pkg/gemini`,
+   `pkg/openai`, `pkg/anthropic`) tidak boleh saling import; masing-masing
+   adalah adapter di atas `pkg/llm`. Pemilihan adapter hanya di
+   `internal/provider`.
 
 Contoh: `assistant` butuh session, tapi tidak import `session.Service` secara langsung:
 
@@ -151,18 +158,20 @@ Prinsip:
 - **Didefinisikan di sisi pemakai**, bukan di sisi implementasi.
 - **Return struct, accept interface.**
 
-Contoh provider LLM:
+Contoh provider LLM (kontrak ada di `pkg/llm`, dipakai lintas fitur):
 
 ```go
-// internal/assistant/service.go
-type LLMProvider interface {
+// pkg/llm/client.go
+type Client interface {
     Chat(ctx context.Context, req ChatRequest) (ChatResponse, error)
     Stream(ctx context.Context, req ChatRequest) (<-chan StreamChunk, error)
+    Models(ctx context.Context) ([]string, error)
 }
 
+// internal/assistant/service.go
 type ToolExecutor interface {
-    Declarations() []ToolDeclaration
-    Execute(ctx context.Context, call ToolCall) (ToolResult, error)
+    Declarations() []llm.ToolDeclaration
+    Execute(ctx context.Context, name string, args json.RawMessage) (tool.Result, error)
 }
 ```
 
@@ -190,7 +199,7 @@ func main() {
 
     db := mustOpenSQLite(cfg.DBPath)
 
-    geminiClient := gemini.NewClient(cfg.Gemini)
+    llmClient := provider.New(ctx, cfg)
     gitClient := git.New(cfg.RepoRoot)
 
     sessionRepo := session.NewRepository(db)
@@ -203,7 +212,7 @@ func main() {
         tool.NewListDir(), tool.NewGrep(),
     )
 
-    assistantSvc := assistant.NewService(geminiClient, sessionSvc, promptSvc, toolSvc, log)
+    assistantSvc := assistant.NewService(llmClient, sessionSvc, promptSvc, toolSvc, log)
 
     gin.SetMode(cfg.GinMode)
     r := gin.New()

@@ -182,3 +182,98 @@ walking, and child sorting helpers.
 Both goldens pass without `-update`, and `make golden` (CLI transcripts) still
 passes unchanged.
 
+## Phase 3 results (provider-neutral LLM)
+
+- Date: 2026-12-07
+- Branch: `refactor`
+- Commits:
+  - `bb6e160` `test(llm): golden provider requests`
+  - `b68862b` `refactor(llm): neutral types in pkg/llm`
+  - `cda2840` `refactor(llm): providers as adapters`
+  - `cab7e9e` `refactor(llm): internal/provider factory`
+  - `fb4b6b3` `refactor(config): llm settings with gemini fallback`
+- Scope: `pkg/llm` (new), `pkg/{gemini,openai,anthropic}`, `internal/provider`
+  (renamed from `internal/llm`), `internal/config`, plus the consumers in
+  `internal/assistant`, `internal/tool`, and `internal/cli`.
+
+### What changed
+
+- `pkg/llm` holds the neutral contract: `Role`, `Message`, `ToolCall`,
+  `ToolResult`, `Schema`, `ToolDeclaration`, `ChatRequest`, `ChatResponse`,
+  `StreamChunk`, `Usage`, `Error`, and `Client`. It imports only the standard
+  library.
+- `llm.RoleAssistant` keeps the wire value `"model"`. Stored session messages
+  keep `session.RoleAssistant == "assistant"` so old SQLite files still load.
+- Each provider package converts `pkg/llm.*` to its own wire format in
+  `convert.go`. No provider imports another provider.
+- `internal/llm` was renamed to `internal/provider`; `provider.New(ctx, cfg)`
+  is the only place an adapter is selected.
+- Shared settings moved from `gemini.*` to `llm.*`. The old keys still work as
+  a fallback and print exactly one
+  `config: gemini.<key> is deprecated, use llm.<key>` warning per process.
+
+### Coverage
+
+| Run | Before phase 3 | After phase 3 |
+| --- | --- | --- |
+| `make coverage-check` (`-coverpkg=./...`) total | 72.4% | **72.5%** |
+
+The phase-3 per-package numbers for the packages that changed:
+
+| Command | Coverage |
+| --- | --- |
+| `go test ./pkg/llm/test -coverpkg=./pkg/llm` | 36.2% |
+| `go test ./pkg/gemini/test -coverpkg=./pkg/gemini` | 74.2% |
+| `go test ./pkg/openai/test -coverpkg=./pkg/openai` | 87.7% |
+| `go test ./pkg/anthropic/test -coverpkg=./pkg/anthropic` | 86.3% |
+
+`internal/provider` is a thin factory; its branches are exercised through the
+CLI and API wiring rather than a dedicated test package. The `internal/llm`
+row in the tables above is this same package under its phase-2 name.
+
+### Safety nets added
+
+- `pkg/{gemini,openai,anthropic}/test/request_golden_test.go` +
+  `testdata/chat_request.golden`: the exact HTTP request body for one request
+  with a system instruction, a tool call, a tool result, and a nested tool
+  schema. Bodies stay byte-identical (Gemini 804 B, OpenAI 744 B, Anthropic
+  783 B).
+- `internal/session/test/legacy_test.go`: writes rows with the old
+  `"user"`/`"assistant"` roles, reopens the database, and reads them back.
+- `pkg/llm/test/types_test.go`: pins `RoleAssistant == "model"` and the JSON
+  Schema conversion.
+- `pkg/llm/test/imports_test.go`: `go list -deps` proves providers do not
+  import each other and `pkg/llm` stays standard-library-only.
+
+### Files and functions
+
+| Package | Files | Lines |
+| --- | --- | --- |
+| `pkg/llm` | `types.go`, `errors.go`, `client.go` | 137 + 93 + 10 = 240 |
+| `pkg/gemini` | `client.go`, `convert.go`, `errors.go` | 309 + 148 + 68 = 525 |
+| `pkg/openai` | `client.go`, `convert.go` | 301 + 149 = 450 |
+| `pkg/anthropic` | `client.go`, `convert.go` | 147 + 116 = 263 |
+| `internal/provider` | `provider.go` | 74 |
+
+Every file stays under the ~400-line soft limit; the largest is
+`pkg/gemini/client.go` at 309 lines. `pkg/openai` still has the pre-existing
+75-line `streamOnce`; no new function in `pkg/llm` or `internal/provider`
+exceeds 60 lines.
+
+### User-visible config change
+
+- Shared settings now live at `llm.timeout`, `llm.max_retries`,
+  `llm.temperature`, and `llm.max_output_tokens`, with `KOALA_LLM_*`
+  environment variables. Defaults are unchanged: 60s, 3, 0.7, 8192.
+- `gemini.timeout`, `gemini.max_retries`, `gemini.temperature`,
+  `gemini.max_output_tokens`, and their `KOALA_GEMINI_*` variables are accepted
+  as fallbacks when the matching `llm.*` key is unset.
+- `koala config set gemini.timeout` is canonicalized and writes `llm.timeout`;
+  `config get`/`config show` report the effective `llm.*` values.
+- `gemini.api_key`, `gemini.model`, and `gemini.base_url` remain Gemini
+  provider settings, not shared LLM settings.
+
+**Changelog note for the next release:** config keys moved from `gemini.*` to
+`llm.*`. Existing files keep working, but Koala prints one deprecation warning
+per process until they are updated.
+
