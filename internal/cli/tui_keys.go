@@ -20,6 +20,7 @@ var commands = []menuItem{
 	{"/provider", "switch AI provider"},
 	{"/auth", "connect a provider or replace an API key"},
 	{"/permissions", "show what is allowed (reset: ask again)"},
+	{"/copy", "copy the last answer to the clipboard"},
 	{"/clear", "archive this conversation and start fresh"},
 	{"/exit", "leave"},
 }

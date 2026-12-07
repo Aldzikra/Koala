@@ -2,7 +2,10 @@ package cli_test
 
 import (
 	"encoding/json"
+	"errors"
 	"fmt"
+	"os"
+	"strings"
 	"testing"
 	"time"
 
@@ -192,4 +195,43 @@ func TestPermissionCardRendersInViewport(t *testing.T) {
 
 	press(m, typed("y"))
 	assert.True(t, <-reply)
+}
+
+type fakeClipboard struct {
+	text string
+	err  error
+}
+
+func (f *fakeClipboard) WriteAll(text string) error {
+	f.text = text
+	return f.err
+}
+
+func TestCopyCommand(t *testing.T) {
+	m, printed := testModel()
+	answer := "## Summary\n\n- fixed the layout\n"
+	clip := &fakeClipboard{}
+	m.SetLastAnswer(answer)
+	m.SetClipboard(clip)
+
+	m.Submit("/copy")
+	assert.Equal(t, answer, clip.text)
+	assert.Contains(t, strings.Join(*printed, "\n"), "copied the last answer")
+}
+
+func TestCopyFallsBackToTempFile(t *testing.T) {
+	m, printed := testModel()
+	m.SetLastAnswer("answer body")
+	m.SetClipboard(&fakeClipboard{err: errors.New("no clipboard")})
+
+	m.Submit("/copy")
+	out := strings.Join(*printed, "\n")
+	assert.Contains(t, out, "saved to ")
+	_, path, ok := strings.Cut(out, "saved to ")
+	require.True(t, ok)
+	path = strings.TrimSpace(strings.SplitN(path, "\n", 2)[0])
+	defer func() { _ = os.Remove(path) }()
+	data, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Equal(t, "answer body", string(data))
 }

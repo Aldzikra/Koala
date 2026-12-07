@@ -146,6 +146,7 @@ type model struct {
 	lastAnswer    string
 	lastRendered  string
 	turns         int
+	clipboard     clipboardWriter
 	pendingAction string
 }
 
@@ -177,6 +178,7 @@ func newModel(ctx context.Context, application *app, print func(string)) *model 
 		input: input, allowed: map[string]bool{}, md: &markdown{},
 		status:     newStatusPicker(application.Cfg.UI.StatusLang, time.Now().UnixNano()),
 		autoScroll: true, sidebar: true,
+		clipboard: systemClipboard,
 	}
 	m.viewport = viewport.New(80, 10)
 	m.viewport.MouseWheelEnabled = true
@@ -684,6 +686,8 @@ func (m *model) submit(text string) tea.Cmd {
 	}
 
 	switch name {
+	case "/copy":
+		m.CopyAnswer()
 	case "/exit", "/quit":
 		return tea.Quit
 	case "/help":
