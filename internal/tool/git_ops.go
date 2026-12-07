@@ -38,6 +38,7 @@ func (p GitOpsPolicy) protected(branch string) bool {
 // GitOpsTool exposes higher-level git workflows: per-hunk staging, conflict
 // inspection, branch and stash management, blame context and backups.
 type GitOpsTool struct {
+	spec
 	gitClient *git.Client
 	policy    GitOpsPolicy
 }
@@ -47,54 +48,52 @@ func NewGitOps(gitClient *git.Client, policy GitOpsPolicy) *GitOpsTool {
 	if policy.ProtectedBranches == nil {
 		policy.ProtectedBranches = DefaultGitOpsPolicy().ProtectedBranches
 	}
-	return &GitOpsTool{gitClient: gitClient, policy: policy}
-}
-
-func (t *GitOpsTool) Name() string { return "git_ops" }
-func (t *GitOpsTool) Description() string {
-	return "Advanced git workflows: inspect diffs and hunks, stage per hunk, manage branches and stashes, resolve conflicts, summarize pull requests, read blame and list backups"
-}
-
-// RequiresConfirmation is true so plan mode and the HTTP API treat this tool as
-// a writer. Actual prompts use NeedsConfirmation, which allows read-only
-// actions without approval.
-func (t *GitOpsTool) RequiresConfirmation() bool { return true }
-
-func (t *GitOpsTool) Schema() *gemini.Schema {
-	return &gemini.Schema{
-		Type: gemini.SchemaObject,
-		Properties: map[string]*gemini.Schema{
-			"action": {
-				Type: gemini.SchemaString,
-				Enum: []string{
-					"analyze_diff", "hunks", "stage_hunks", "unstage", "split_commits",
-					"semantic_commit", "branch", "stash", "conflicts", "pr_summary",
-					"blame_context", "backups",
+	return &GitOpsTool{
+		spec: spec{
+			name:        "git_ops",
+			description: "Advanced git workflows: inspect diffs and hunks, stage per hunk, manage branches and stashes, resolve conflicts, summarize pull requests, read blame and list backups",
+			// RequiresConfirmation is true so plan mode and the HTTP API treat
+			// this tool as a writer. Actual prompts use NeedsConfirmation,
+			// which allows read-only actions without approval.
+			confirm: true,
+			schema: &gemini.Schema{
+				Type: gemini.SchemaObject,
+				Properties: map[string]*gemini.Schema{
+					"action": {
+						Type: gemini.SchemaString,
+						Enum: []string{
+							"analyze_diff", "hunks", "stage_hunks", "unstage", "split_commits",
+							"semantic_commit", "branch", "stash", "conflicts", "pr_summary",
+							"blame_context", "backups",
+						},
+						Description: "The advanced git workflow to run",
+					},
+					"staged":       {Type: gemini.SchemaBoolean, Description: "Use the index instead of the working tree (analyze_diff, hunks)"},
+					"path":         {Type: gemini.SchemaString, Description: "Repository-relative file path (hunks, conflicts, blame_context, stage_hunks, unstage)"},
+					"hunk_indexes": {Type: gemini.SchemaArray, Items: &gemini.Schema{Type: gemini.SchemaInteger}, Description: "Zero-based hunk indexes to stage or unstage; empty means the whole file"},
+					"paths":        {Type: gemini.SchemaArray, Items: &gemini.Schema{Type: gemini.SchemaString}, Description: "Repository-relative paths to stage or unstage entirely"},
+					"message":      {Type: gemini.SchemaString, Description: "Commit message (semantic_commit)"},
+					"sub": {
+						Type:        gemini.SchemaString,
+						Enum:        []string{"list", "create", "switch", "rename", "delete", "show", "push", "apply", "pop", "drop"},
+						Description: "Sub-action for branch and stash",
+					},
+					"name":       {Type: gemini.SchemaString, Description: "Branch name, or stash message when pushing a stash"},
+					"new_name":   {Type: gemini.SchemaString, Description: "New branch name (branch rename)"},
+					"ref":        {Type: gemini.SchemaString, Description: "Stash reference, for example stash@{0}"},
+					"base":       {Type: gemini.SchemaString, Description: "Base branch or ref for pr_summary; defaults to the upstream branch, then main, then master"},
+					"start_line": {Type: gemini.SchemaInteger, Description: "First line for blame_context"},
+					"end_line":   {Type: gemini.SchemaInteger, Description: "Last line for blame_context (at most 200 lines)"},
+					"confirm_text": {
+						Type:        gemini.SchemaString,
+						Description: "Exact branch name required to force-delete an unmerged branch with destructive actions enabled",
+					},
 				},
-				Description: "The advanced git workflow to run",
-			},
-			"staged":       {Type: gemini.SchemaBoolean, Description: "Use the index instead of the working tree (analyze_diff, hunks)"},
-			"path":         {Type: gemini.SchemaString, Description: "Repository-relative file path (hunks, conflicts, blame_context, stage_hunks, unstage)"},
-			"hunk_indexes": {Type: gemini.SchemaArray, Items: &gemini.Schema{Type: gemini.SchemaInteger}, Description: "Zero-based hunk indexes to stage or unstage; empty means the whole file"},
-			"paths":        {Type: gemini.SchemaArray, Items: &gemini.Schema{Type: gemini.SchemaString}, Description: "Repository-relative paths to stage or unstage entirely"},
-			"message":      {Type: gemini.SchemaString, Description: "Commit message (semantic_commit)"},
-			"sub": {
-				Type:        gemini.SchemaString,
-				Enum:        []string{"list", "create", "switch", "rename", "delete", "show", "push", "apply", "pop", "drop"},
-				Description: "Sub-action for branch and stash",
-			},
-			"name":       {Type: gemini.SchemaString, Description: "Branch name, or stash message when pushing a stash"},
-			"new_name":   {Type: gemini.SchemaString, Description: "New branch name (branch rename)"},
-			"ref":        {Type: gemini.SchemaString, Description: "Stash reference, for example stash@{0}"},
-			"base":       {Type: gemini.SchemaString, Description: "Base branch or ref for pr_summary; defaults to the upstream branch, then main, then master"},
-			"start_line": {Type: gemini.SchemaInteger, Description: "First line for blame_context"},
-			"end_line":   {Type: gemini.SchemaInteger, Description: "Last line for blame_context (at most 200 lines)"},
-			"confirm_text": {
-				Type:        gemini.SchemaString,
-				Description: "Exact branch name required to force-delete an unmerged branch with destructive actions enabled",
+				Required: []string{"action"},
 			},
 		},
-		Required: []string{"action"},
+		gitClient: gitClient,
+		policy:    policy,
 	}
 }
 
@@ -118,8 +117,8 @@ type gitOpsArgs struct {
 // NeedsConfirmation keeps read-only actions (diff inspection, conflicts,
 // history, blame, backup listing) approval-free.
 func (t *GitOpsTool) NeedsConfirmation(raw json.RawMessage) bool {
-	var in gitOpsArgs
-	if err := json.Unmarshal(raw, &in); err != nil {
+	in, err := decodeArgs[gitOpsArgs](raw)
+	if err != nil {
 		return true
 	}
 	switch strings.TrimSpace(in.Action) {
@@ -143,9 +142,9 @@ func (t *GitOpsTool) NeedsConfirmation(raw json.RawMessage) bool {
 }
 
 func (t *GitOpsTool) Run(ctx context.Context, raw json.RawMessage) (Result, error) {
-	var in gitOpsArgs
-	if err := json.Unmarshal(raw, &in); err != nil {
-		return Result{}, fmt.Errorf("invalid arguments: %w", err)
+	in, err := decodeArgs[gitOpsArgs](raw)
+	if err != nil {
+		return Result{}, err
 	}
 	in.Action = strings.TrimSpace(in.Action)
 	if in.Action == "" {

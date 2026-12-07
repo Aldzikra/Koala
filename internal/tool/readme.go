@@ -102,6 +102,7 @@ type ExistingReadme struct {
 // ReadmeTool scans a repository deterministically and writes the README the
 // model composed from those facts.
 type ReadmeTool struct {
+	spec
 	repoRoot  string
 	repoSvc   *repository.Service
 	gitClient *git.Client
@@ -110,51 +111,52 @@ type ReadmeTool struct {
 
 // NewReadme creates the README generator.
 func NewReadme(repoRoot string, repoSvc *repository.Service, gitClient *git.Client, templates fs.FS) *ReadmeTool {
-	return &ReadmeTool{repoRoot: repoRoot, repoSvc: repoSvc, gitClient: gitClient, templates: templates}
+	return &ReadmeTool{
+		spec: spec{
+			name:        "readme_generate",
+			description: "Scan the repository for project facts, then write a README.md from a template (write requires confirmation)",
+			confirm:     true,
+			schema: &gemini.Schema{
+				Type: gemini.SchemaObject,
+				Properties: map[string]*gemini.Schema{
+					"mode": {
+						Type:        gemini.SchemaString,
+						Enum:        []string{"scan", "write"},
+						Description: "scan returns ProjectFacts; write saves the README",
+					},
+					"template": {
+						Type:        gemini.SchemaString,
+						Description: "Template name under prompts/readme without .md (default \"default\")",
+					},
+					"content": {
+						Type:        gemini.SchemaString,
+						Description: "Complete README content (mode=write)",
+					},
+					"output_path": {
+						Type:        gemini.SchemaString,
+						Description: "Repository-relative .md path (default README.md)",
+					},
+					"preserve_custom": {
+						Type:        gemini.SchemaBoolean,
+						Description: "Keep koala:keep blocks from the old README (default true)",
+					},
+				},
+				Required: []string{"mode"},
+			},
+		},
+		repoRoot:  repoRoot,
+		repoSvc:   repoSvc,
+		gitClient: gitClient,
+		templates: templates,
+	}
 }
-
-func (t *ReadmeTool) Name() string { return "readme_generate" }
-func (t *ReadmeTool) Description() string {
-	return "Scan the repository for project facts, then write a README.md from a template (write requires confirmation)"
-}
-func (t *ReadmeTool) RequiresConfirmation() bool { return true }
 
 func (t *ReadmeTool) NeedsConfirmation(raw json.RawMessage) bool {
-	var in readmeArgs
-	if err := json.Unmarshal(raw, &in); err != nil {
+	in, err := decodeArgs[readmeArgs](raw)
+	if err != nil {
 		return true
 	}
 	return strings.TrimSpace(in.Mode) != "scan"
-}
-
-func (t *ReadmeTool) Schema() *gemini.Schema {
-	return &gemini.Schema{
-		Type: gemini.SchemaObject,
-		Properties: map[string]*gemini.Schema{
-			"mode": {
-				Type:        gemini.SchemaString,
-				Enum:        []string{"scan", "write"},
-				Description: "scan returns ProjectFacts; write saves the README",
-			},
-			"template": {
-				Type:        gemini.SchemaString,
-				Description: "Template name under prompts/readme without .md (default \"default\")",
-			},
-			"content": {
-				Type:        gemini.SchemaString,
-				Description: "Complete README content (mode=write)",
-			},
-			"output_path": {
-				Type:        gemini.SchemaString,
-				Description: "Repository-relative .md path (default README.md)",
-			},
-			"preserve_custom": {
-				Type:        gemini.SchemaBoolean,
-				Description: "Keep koala:keep blocks from the old README (default true)",
-			},
-		},
-		Required: []string{"mode"},
-	}
 }
 
 type readmeArgs struct {
@@ -166,9 +168,9 @@ type readmeArgs struct {
 }
 
 func (t *ReadmeTool) Run(ctx context.Context, raw json.RawMessage) (Result, error) {
-	var in readmeArgs
-	if err := json.Unmarshal(raw, &in); err != nil {
-		return Result{}, fmt.Errorf("invalid arguments: %w", err)
+	in, err := decodeArgs[readmeArgs](raw)
+	if err != nil {
+		return Result{}, err
 	}
 	switch strings.TrimSpace(in.Mode) {
 	case "scan":
