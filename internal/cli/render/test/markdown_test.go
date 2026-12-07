@@ -1,4 +1,4 @@
-package cli_test
+package render_test
 
 import (
 	"strings"
@@ -10,15 +10,15 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/aldzikra/koala/internal/cli"
+	"github.com/aldzikra/koala/internal/cli/render"
 )
 
-func plainMarkdown(t *testing.T, width int) *cli.Markdown {
+func plainMarkdown(t *testing.T, width int) *render.Markdown {
 	t.Helper()
 	previous := lipgloss.ColorProfile()
 	lipgloss.SetColorProfile(termenv.Ascii)
 	t.Cleanup(func() { lipgloss.SetColorProfile(previous) })
-	return cli.NewMarkdown(width)
+	return render.NewMarkdown(width)
 }
 
 func TestMarkdownTable(t *testing.T) {
@@ -102,7 +102,7 @@ func TestMarkdownTableStreams(t *testing.T) {
 func TestMarkdownInlineAndBlocks(t *testing.T) {
 	forceTrueColor(t)
 
-	m := cli.NewMarkdown(80)
+	m := render.NewMarkdown(80)
 	output := m.Write("# Title\n**bold** *italic* `code` [link](https://x)\n> quote\n- item\n```diff\n+add\n-rem\n```\n")
 	output += m.Flush()
 

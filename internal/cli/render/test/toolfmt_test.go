@@ -1,4 +1,4 @@
-package cli_test
+package render_test
 
 import (
 	"encoding/json"
@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/aldzikra/koala/internal/cli"
+	"github.com/aldzikra/koala/internal/cli/render"
 )
 
 var (
@@ -391,20 +391,20 @@ func TestFormatToolOutput(t *testing.T) {
 			if testCase.args != "" {
 				args = json.RawMessage(testCase.args)
 			}
-			output := cli.FormatToolOutput(testCase.tool, args, testCase.input)
+			output := render.FormatToolOutput(testCase.tool, args, testCase.input)
 			require.Len(t, output, len(testCase.checks), "one styled line per input line")
 			for i, wanted := range testCase.checks {
 				for _, marker := range wanted {
 					assert.Contains(t, output[i], marker, "line %d: %q", i, ansi.Strip(output[i]))
 				}
 			}
-			assert.Equal(t, cli.Sanitize(testCase.input), ansi.Strip(strings.Join(output, "\n")),
+			assert.Equal(t, render.Sanitize(testCase.input), ansi.Strip(strings.Join(output, "\n")),
 				"colouring must not change the text")
 		})
 	}
 }
 
 func TestFormatToolOutputSanitizes(t *testing.T) {
-	output := cli.FormatToolOutput("git_diff", nil, "+ok\x1b[2J\r\n-done")
-	assert.Equal(t, cli.Sanitize("+ok\x1b[2J\r\n-done"), ansi.Strip(strings.Join(output, "\n")))
+	output := render.FormatToolOutput("git_diff", nil, "+ok\x1b[2J\r\n-done")
+	assert.Equal(t, render.Sanitize("+ok\x1b[2J\r\n-done"), ansi.Strip(strings.Join(output, "\n")))
 }
