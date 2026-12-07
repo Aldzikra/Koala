@@ -442,8 +442,22 @@ func toolArgsSummary(name string, args json.RawMessage) string {
 	return ansi.Truncate(strings.Join(parts, "  "), 48, "…")
 }
 
+// activityColor is the accent of a tool's category.
+func activityColor(category string) lipgloss.Color {
+	switch category {
+	case "read":
+		return sky
+	case "write":
+		return honey
+	case "git":
+		return lavender
+	}
+	return fur
+}
+
 func renderToolCall(name string, args json.RawMessage, width int) string {
-	line := "├─ " + barkS.Render("["+toolCategory(name, args)+"]") + " " + bold.Render(toolLabel(name, args))
+	accent := lipgloss.NewStyle().Foreground(activityColor(toolCategory(name, args)))
+	line := accent.Render("├─ ") + accent.Bold(true).Render("["+toolCategory(name, args)+"]") + " " + bold.Render(toolLabel(name, args))
 	if summary := toolArgsSummary(name, args); summary != "" {
 		line += "  " + furS.Render(summary)
 	}
@@ -451,6 +465,40 @@ func renderToolCall(name string, args json.RawMessage, width int) string {
 }
 
 func renderToolResult(text string, failed bool, width int) string {
+	return renderToolResultFor("", nil, text, failed, width)
+}
+
+// resultLineStyle colours one line of tool output by what it looks like:
+// diff additions and removals, hunk headers, and git status codes.
+func resultLineStyle(line string) lipgloss.Style {
+	plain := lipgloss.NewStyle().Foreground(shade)
+	trimmed := strings.TrimLeft(line, " ")
+	switch {
+	case strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---"):
+		return plain.Bold(true)
+	case strings.HasPrefix(line, "+"):
+		return sproutS
+	case strings.HasPrefix(line, "-"):
+		return emberS
+	case strings.HasPrefix(line, "@@"):
+		return barkS
+	case strings.HasPrefix(trimmed, "✓"):
+		return sproutS
+	case strings.HasPrefix(trimmed, "?? ") || strings.HasPrefix(trimmed, "A "):
+		return sproutS
+	case strings.HasPrefix(trimmed, "D "):
+		return emberS
+	case strings.HasPrefix(trimmed, "M ") || strings.HasPrefix(trimmed, "R "):
+		return honeyS
+	}
+	return plain
+}
+
+func renderToolResultFor(tool string, args json.RawMessage, text string, failed bool, width int) string {
+	accent := lipgloss.NewStyle().Foreground(activityColor(toolCategory(tool, args)))
+	if tool == "" {
+		accent = furS
+	}
 	lines := strings.Split(strings.TrimSpace(sanitize(text)), "\n")
 	if len(lines) == 1 && lines[0] == "" {
 		lines = nil
@@ -460,16 +508,17 @@ func renderToolResult(text string, failed bool, width int) string {
 		extra = len(lines) - 3
 		lines = lines[:3]
 	}
-	prefix, style := "│    ", furS
-	if failed {
-		prefix, style = "│  ✗ ", emberS
-	}
 	out := make([]string, 0, len(lines)+1)
 	for _, line := range lines {
-		out = append(out, furS.Render(prefix)+style.Render(ansi.Truncate(line, max(width-6, 10), "…")))
+		cut := ansi.Truncate(line, max(width-6, 10), "…")
+		if failed {
+			out = append(out, accent.Render("│")+emberS.Render("  ✗ "+cut))
+			continue
+		}
+		out = append(out, accent.Render("│")+"    "+resultLineStyle(cut).Render(cut))
 	}
 	if extra > 0 {
-		out = append(out, furS.Render(fmt.Sprintf("│    … +%d lines (ctrl+o)", extra)))
+		out = append(out, accent.Render("│")+furS.Render(fmt.Sprintf("    … +%d lines (ctrl+o)", extra)))
 	}
 	if len(out) == 0 && failed {
 		out = append(out, emberS.Render("│  ✗ failed"))

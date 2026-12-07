@@ -387,7 +387,7 @@ func (m *model) handleEvent(event assistant.Event) tea.Cmd {
 		if !m.interrupted {
 			m.status.Set(phaseThinking, time.Now())
 		}
-		m.emitToolResult(event.Text, event.Failed)
+		m.emitToolResult(event.Tool, event.Args, event.Text, event.Failed)
 		if isGitTool(event.Tool) {
 			return tea.Batch(m.loadGit(), m.wait())
 		}

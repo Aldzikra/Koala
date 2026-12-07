@@ -128,7 +128,7 @@ func (b transcriptBlock) render(width int) []string {
 	case blockToolCall:
 		return []string{"", renderToolCall(b.tool, b.args, width)}
 	case blockToolResult:
-		return strings.Split(renderToolResult(b.raw, b.failed, width), "\n")
+		return strings.Split(renderToolResultFor(b.tool, b.args, b.raw, b.failed, width), "\n")
 	default:
 		return wrapBlock(b.raw, width)
 	}
@@ -248,12 +248,12 @@ func (m *model) emitToolCall(tool string, args json.RawMessage) {
 	m.addBlock(transcriptBlock{kind: blockToolCall, tool: tool, args: args})
 }
 
-func (m *model) emitToolResult(text string, failed bool) {
+func (m *model) emitToolResult(tool string, args json.RawMessage, text string, failed bool) {
 	if !m.split {
-		m.print(renderToolResult(text, failed, m.width))
+		m.print(renderToolResultFor(tool, args, text, failed, m.width))
 		return
 	}
-	m.addBlock(transcriptBlock{kind: blockToolResult, raw: text, failed: failed})
+	m.addBlock(transcriptBlock{kind: blockToolResult, tool: tool, args: args, raw: text, failed: failed})
 }
 
 // appendAnswer updates the streaming assistant block in place so a resize can

@@ -132,7 +132,7 @@ func consume(ctx context.Context, application *app, events <-chan assistant.Even
 			case assistant.EventToolResult:
 				if tty {
 					flush()
-					fmt.Println(renderToolResult(event.Text, event.Failed, termWidth()))
+					fmt.Println(renderToolResultFor(event.Tool, event.Args, event.Text, event.Failed, termWidth()))
 				}
 			case assistant.EventDone:
 				flush()

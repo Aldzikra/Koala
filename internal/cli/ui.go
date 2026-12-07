@@ -27,6 +27,13 @@ var (
 	sprout = lipgloss.Color("#8FCB7A")
 	honey  = lipgloss.Color("#E3B75A")
 	ember  = lipgloss.Color("#E7766B")
+	rim    = lipgloss.Color("#4A515B") // box borders: visible on dark and light themes
+	shade  = lipgloss.Color("#7C8794") // tool output, dimmer than answers
+
+	// Activity colours, one per kind of tool, used for the label and tree.
+	sky      = lipgloss.Color("#7FB3E0") // read: files, search, scans
+	lavender = lipgloss.Color("#B49BE0") // git
+	// write uses honey
 
 	bold    = lipgloss.NewStyle().Bold(true)
 	earS    = lipgloss.NewStyle().Foreground(ear)
