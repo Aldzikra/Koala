@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/demo.svg" alt="Koala reading the changes and asking permission before it commits" width="720">
+  <img src="docs/assets/demo.svg" alt="Koala split layout: Git tool calls in colour, a permission card before committing, and a sidebar with branch, changes, plan and context" width="860">
 </p>
 
 ---
