@@ -1,45 +1,32 @@
 package gemini
 
 import (
-	"context"
 	"errors"
-	"fmt"
 	"net"
 	"strings"
 
 	"google.golang.org/genai"
+
+	"github.com/aldzikra/koala/pkg/llm"
 )
 
-// Error codes returned by the Gemini adapter.
+// Deprecated aliases kept for one refactor commit. Callers should use pkg/llm.
+type Error = llm.Error
+
 const (
-	CodeRateLimited = "RATE_LIMITED"
-	CodeProvider    = "PROVIDER_ERROR"
-	CodeTimeout     = "TIMEOUT"
-	CodeCanceled    = "CANCELED"
+	CodeRateLimited = llm.CodeRateLimited
+	CodeProvider    = llm.CodeProvider
+	CodeTimeout     = llm.CodeTimeout
+	CodeCanceled    = llm.CodeCanceled
 )
 
-// Error is a classified Gemini/network error.
-type Error struct {
-	StatusCode int
-	Code       string
-	Message    string
-	Retryable  bool
-	Err        error
-}
+// Classify is the neutral classifier; Gemini errors are mapped by classify.
+func Classify(err error) *Error { return classify(err) }
 
-// Error implements error.
-func (e *Error) Error() string {
-	if e.Err != nil && e.Message == "" {
-		return fmt.Sprintf("gemini: %v", e.Err)
-	}
-	if e.Err != nil {
-		return fmt.Sprintf("gemini: %s: %v", e.Message, e.Err)
-	}
-	return "gemini: " + e.Message
+// StatusError classifies an HTTP failure.
+func StatusError(status int, message string, err error) *Error {
+	return llm.StatusError(status, message, err)
 }
-
-// Unwrap exposes the original error.
-func (e *Error) Unwrap() error { return e.Err }
 
 func classify(err error) *Error {
 	if err == nil {
@@ -49,13 +36,6 @@ func classify(err error) *Error {
 	var classified *Error
 	if errors.As(err, &classified) {
 		return classified
-	}
-
-	if errors.Is(err, context.Canceled) {
-		return &Error{Code: CodeCanceled, Message: "request canceled", Err: err}
-	}
-	if errors.Is(err, context.DeadlineExceeded) || isTimeout(err) {
-		return &Error{Code: CodeTimeout, Message: "Gemini request timed out", Err: err}
 	}
 
 	if status, message, ok := apiError(err); ok {
@@ -69,8 +49,7 @@ func classify(err error) *Error {
 		}
 	}
 
-	// Unknown transport failures are usually transient.
-	return &Error{Code: CodeProvider, Message: "failed to reach Gemini", Retryable: true, Err: err}
+	return llm.Classify(err)
 }
 
 func apiError(err error) (status int, message string, ok bool) {
@@ -83,14 +62,6 @@ func apiError(err error) (status int, message string, ok bool) {
 		return value.Code, value.Message, true
 	}
 	return 0, "", false
-}
-
-func isTimeout(err error) bool {
-	var netErr net.Error
-	if errors.As(err, &netErr) && netErr.Timeout() {
-		return true
-	}
-	return false
 }
 
 func isRetryable(err error) bool {
@@ -112,18 +83,3 @@ func fallback(value, fallbackValue string) string {
 	}
 	return value
 }
-
-// StatusError classifies an HTTP failure from any provider.
-func StatusError(status int, message string, err error) *Error {
-	out := &Error{StatusCode: status, Code: CodeProvider, Message: fallback(message, fmt.Sprintf("the provider returned HTTP %d", status)), Err: err}
-	switch {
-	case status == 429:
-		out.Code, out.Retryable = CodeRateLimited, true
-	case status >= 500:
-		out.Retryable = true
-	}
-	return out
-}
-
-// Classify turns a transport error from any provider into an Error.
-func Classify(err error) *Error { return classify(err) }
