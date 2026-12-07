@@ -273,9 +273,11 @@ Priority, highest first: flags → environment → `~/.koala/config.yaml` → de
 | `KOALA_API_KEY` | – | API key, overrides the saved one |
 | `KOALA_DB_PATH` | `~/.koala/koala.db` | Conversation history |
 | `KOALA_PROMPTS_DIR` | built in | Folder with a custom `default.md` system prompt |
+| `KOALA_UI_STATUS_LANG` | `en` | Thinking phrase language: `en`, `id`, or `mix` |
 | `KOALA_ENV_FILE` | – | Env file to load, for development |
 
 For Gemini, `GEMINI_API_KEY` and `GOOGLE_API_KEY` also override the saved key.
+The same setting is available in the config file as `ui.status_lang`.
 
 ## Security and privacy
 
@@ -318,6 +320,8 @@ The interface uses the Eucalyptus Canopy palette: leaf for primary accents, cano
 | Leaf | Canopy | Bark | Fur | Sprout | Ember | Honey |
 |---|---|---|---|---|---|---|
 | `#7FB8A4` | `#3E6B5A` | `#C9A27E` | `#9AA5B1` | `#8FCB7A` | `#E7766B` | `#E3B75A` |
+
+The thinking line rotates through short phrases every three seconds. Set `ui.status_lang` to `en`, `id`, or `mix` to choose the voice.
 
 ## License
 

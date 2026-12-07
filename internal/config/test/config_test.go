@@ -50,6 +50,7 @@ func TestLoadDefaults(t *testing.T) {
 	assert.True(t, filepath.IsAbs(cfg.RepoRoot))
 	assert.False(t, cfg.Git.AllowDestructive)
 	assert.Equal(t, []string{"main", "master"}, cfg.Git.ProtectedBranches)
+	assert.Equal(t, "en", cfg.UI.StatusLang)
 }
 
 func TestLoadPrecedence(t *testing.T) {

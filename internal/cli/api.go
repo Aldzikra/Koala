@@ -114,5 +114,43 @@ func (m *model) SetDialogOpened(opened time.Time) {
 // Interrupted reports whether the current turn was stopped.
 func (m *model) Interrupted() bool { return m.interrupted }
 
+// StatusPicker chooses the rotating status phrase.
+type StatusPicker = statusPicker
+
+// StatusPhase is one kind of work shown in the status line.
+type StatusPhase = phase
+
+// Status phases.
+const (
+	PhaseThinking  = phaseThinking
+	PhaseReading   = phaseReading
+	PhaseWriting   = phaseWriting
+	PhaseGitRead   = phaseGitRead
+	PhaseGitWrite  = phaseGitWrite
+	PhaseGitRemote = phaseGitRemote
+	PhaseConflict  = phaseConflict
+	PhaseReadme    = phaseReadme
+	PhaseWaiting   = phaseWaiting
+	PhaseStopping  = phaseStopping
+)
+
+// NewStatusPicker builds a phrase picker for en, id, or mix.
+func NewStatusPicker(lang string, seed int64) *StatusPicker {
+	return newStatusPicker(lang, seed)
+}
+
+// PhaseForTool maps a tool name and its arguments to a status phase.
+func PhaseForTool(name string, args json.RawMessage) StatusPhase {
+	return phaseForTool(name, args)
+}
+
+// Phase returns the phase currently showing.
+func (s *statusPicker) Phase() StatusPhase { return s.phase }
+
+// StatusPhrases returns every phrase for a language, for tests.
+func StatusPhrases(lang string, patience bool) []string {
+	return languagePhrases(lang, patience)
+}
+
 // Mode returns the current permission mode.
 func (m *model) Mode() PermissionMode { return m.mode }

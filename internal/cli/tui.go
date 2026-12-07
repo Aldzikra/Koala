@@ -117,6 +117,7 @@ type model struct {
 	pendingCmd  string
 	lastOutput  string
 	usage       assistant.Usage
+	status      *statusPicker
 	git         gitSnapshot
 }
 
@@ -146,6 +147,7 @@ func newModel(ctx context.Context, application *app, print func(string)) *model 
 		ctx: ctx, app: application, print: print,
 		width: termWidth(), height: 24,
 		input: input, allowed: map[string]bool{}, md: &markdown{},
+		status: newStatusPicker(application.Cfg.UI.StatusLang, time.Now().UnixNano()),
 	}
 	m.resize()
 	return m
@@ -274,6 +276,7 @@ func (m *model) begin(start func(context.Context) (<-chan assistant.Event, error
 	m.interrupted, m.inText, m.ranTool = false, false, false
 	m.toolCount = 0
 	m.started = time.Now()
+	m.status.Set(phaseThinking, m.started)
 	m.md = &markdown{width: m.width}
 	return tea.Batch(tick(), func() tea.Msg {
 		events, err := start(ctx)
@@ -301,13 +304,22 @@ func (m *model) wait() tea.Cmd {
 func (m *model) handleEvent(event assistant.Event) tea.Cmd {
 	switch event.Type {
 	case assistant.EventToken:
+		if !m.interrupted && strings.TrimSpace(event.Text) != "" {
+			m.status.Set(phaseWriting, time.Now())
+		}
 		m.printText(m.md.Write(event.Text))
 	case assistant.EventToolCall:
 		m.endText()
 		m.toolCount++
+		if !m.interrupted {
+			m.status.Set(phaseForTool(event.Tool, event.Args), time.Now())
+		}
 		m.print("\n" + renderToolCall(event.Tool, event.Args, m.width))
 	case assistant.EventToolResult:
 		m.lastOutput, m.ranTool = event.Text, true
+		if !m.interrupted {
+			m.status.Set(phaseThinking, time.Now())
+		}
 		m.print(renderToolResult(event.Text, event.Failed, m.width))
 		if isGitTool(event.Tool) {
 			return tea.Batch(m.loadGit(), m.wait())
@@ -366,6 +378,7 @@ func (m *model) endTurn(err error) tea.Cmd {
 		m.dialog.req.reply <- false
 		m.dialog = nil
 	}
+	m.status.Restore(time.Now())
 	m.cancel, m.events = nil, nil
 	draft := m.pendingCmd
 	m.pendingCmd = ""
@@ -410,6 +423,7 @@ func (m *model) interrupt() {
 		return
 	}
 	m.interrupted = true
+	m.status.Set(phaseStopping, time.Now())
 	if m.dialog != nil {
 		m.dialog.req.reply <- false
 		m.dialog = nil
@@ -455,6 +469,7 @@ func (m *model) handleConfirm(req confirmRequest) tea.Cmd {
 		opened:  time.Now(),
 		preview: previewLines(m.ctx, m.app, req.tool, req.args, inner-4),
 	}
+	m.status.Set(phaseWaiting, time.Now())
 	return nil
 }
 
@@ -486,6 +501,7 @@ func (m *model) answer(choice int) tea.Cmd {
 		m.interrupt()
 		return m.wait()
 	}
+	m.status.Restore(time.Now())
 	m.pendingCmd = ""
 	d.req.reply <- true
 	return m.wait()

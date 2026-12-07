@@ -54,8 +54,15 @@ func (m *model) View() string {
 			}
 		}
 		spinner := spinnerFrames[m.frame%len(spinnerFrames)]
+		status := "thinking…"
 		suffix := fmt.Sprintf("(%ds · esc to interrupt)", int(time.Since(m.started).Seconds()))
-		out = append(out, "", leafB.Render(spinner+" thinking…")+furS.Render(" "+suffix))
+		if m.status != nil {
+			status = m.status.Text(time.Now())
+			if m.status.phase == phaseWaiting {
+				suffix = "(waiting for you)"
+			}
+		}
+		out = append(out, "", leafB.Render(spinner+" "+status)+furS.Render(" "+suffix))
 	}
 	for _, queued := range m.queue {
 		first, _, _ := strings.Cut(queued, "\n")
@@ -255,8 +262,8 @@ func renderWelcome(ctx context.Context, application *app) string {
 	room := max(termWidth()-lipgloss.Width(face[0])-6, 20)
 	text := []string{
 		leafB.Render("koala") + leafB.Render("  v"+strings.TrimPrefix(version.Version, "v")),
-		furS.Render(application.Cfg.Active().Name + " · " + application.Cfg.Active().Model),
-		furS.Render(ansi.Truncate(location, room, "…")),
+		furS.Render(sanitize(application.Cfg.Active().Name) + " · " + sanitize(application.Cfg.Active().Model)),
+		furS.Render(ansi.Truncate(sanitize(location), room, "…")),
 	}
 	lines := make([]string, max(len(face), len(text)))
 	for i := range lines {

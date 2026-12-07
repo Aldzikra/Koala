@@ -52,7 +52,7 @@ Di MVP, CLI dan API bisa berjalan dalam satu proses (CLI memanggil service secar
 | **Prompt** | `internal/prompt` | Memuat dan merender template system prompt dari `prompts/` |
 | **Session** | `internal/session` | Satu sesi aktif per repo: riwayat, lanjut, clear |
 | **Git** | `pkg/git` | Wrapper perintah git (read, write, pull/push) dengan whitelist |
-| **CLI/TUI** | `internal/cli` | Chat interaktif inline, status bar kanopi, dialog izin |
+| **CLI/TUI** | `internal/cli` | Chat interaktif inline, status bar kanopi, dialog izin, frasa status per fase |
 | **Config** | `internal/config` | Memuat konfigurasi dari env, file, flag (viper) |
 | **Logger** | `pkg/logger` | Structured logging (slog), redaksi secret |
 

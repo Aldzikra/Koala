@@ -41,8 +41,15 @@ type Config struct {
 	Log        LogConfig     `mapstructure:"log" json:"log"`
 	Prompts    PromptsConfig `mapstructure:"prompts" json:"prompts"`
 	Git        GitConfig     `mapstructure:"git" json:"git"`
+	UI         UIConfig      `mapstructure:"ui" json:"ui"`
 	RepoRoot   string        `mapstructure:"repo_root" json:"repo_root"`
 	ConfigFile string        `mapstructure:"-" json:"-"`
+}
+
+// UIConfig holds presentation settings for the interactive terminal.
+type UIConfig struct {
+	// StatusLang selects the language of the thinking phrases: en, id, or mix.
+	StatusLang string `mapstructure:"status_lang" json:"status_lang"`
 }
 
 // GitConfig controls what the advanced git tool may do. Destructive actions
@@ -165,6 +172,7 @@ func NewViper() *viper.Viper {
 	v.SetDefault("prompts.dir", "")
 	v.SetDefault("git.allow_destructive", false)
 	v.SetDefault("git.protected_branches", []string{"main", "master"})
+	v.SetDefault("ui.status_lang", "en")
 	v.SetDefault("repo_root", ".")
 
 	v.SetEnvPrefix("KOALA")
@@ -251,6 +259,11 @@ func (c *Config) Validate() error {
 	default:
 		return fmt.Errorf("log.format %q must be one of json, text", c.Log.Format)
 	}
+	switch c.UI.StatusLang {
+	case "en", "id", "mix":
+	default:
+		return fmt.Errorf("ui.status_lang %q must be one of en, id, mix", c.UI.StatusLang)
+	}
 	return nil
 }
 
@@ -293,6 +306,7 @@ func (c Config) JSON() (string, error) {
 		Log      LogConfig     `json:"log"`
 		Prompts  PromptsConfig `json:"prompts"`
 		Git      GitConfig     `json:"git"`
+		UI       UIConfig      `json:"ui"`
 		RepoRoot string        `json:"repo_root"`
 	}{}
 	view.Provider, view.Model = c.Provider, c.Active().Model
@@ -309,6 +323,7 @@ func (c Config) JSON() (string, error) {
 	view.Log = redacted.Log
 	view.Prompts = redacted.Prompts
 	view.Git = redacted.Git
+	view.UI = redacted.UI
 	view.RepoRoot = redacted.RepoRoot
 
 	b, err := json.MarshalIndent(view, "", "  ")
@@ -337,6 +352,7 @@ var knownKeys = map[string]bool{
 	"prompts.dir":              true,
 	"git.allow_destructive":    true,
 	"git.protected_branches":   true,
+	"ui.status_lang":           true,
 	"repo_root":                true,
 }
 
@@ -411,6 +427,8 @@ func (c Config) Value(key string) (any, bool) {
 		return c.Git.AllowDestructive, true
 	case "git.protected_branches":
 		return c.Git.ProtectedBranches, true
+	case "ui.status_lang":
+		return c.UI.StatusLang, true
 	case "repo_root":
 		return c.RepoRoot, true
 	default:
@@ -486,6 +504,10 @@ func normalize(c *Config) error {
 	c.Log.Level = strings.ToLower(strings.TrimSpace(c.Log.Level))
 	c.Log.Format = strings.ToLower(strings.TrimSpace(c.Log.Format))
 	c.HTTP.Mode = strings.ToLower(strings.TrimSpace(c.HTTP.Mode))
+	c.UI.StatusLang = strings.ToLower(strings.TrimSpace(c.UI.StatusLang))
+	if c.UI.StatusLang == "" {
+		c.UI.StatusLang = "en"
+	}
 
 	protected := make([]string, 0, len(c.Git.ProtectedBranches))
 	seen := make(map[string]bool, len(c.Git.ProtectedBranches))

@@ -31,3 +31,7 @@ git:
 
 log:
   level: info
+
+# ui.status_lang picks the language of the thinking phrases: en, id, or mix.
+ui:
+  status_lang: en
