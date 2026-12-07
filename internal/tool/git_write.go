@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/aldzikra/koala/pkg/gemini"
 	"github.com/aldzikra/koala/pkg/git"
+	"github.com/aldzikra/koala/pkg/llm"
 )
 
 type GitCommitTool struct {
@@ -21,11 +21,11 @@ func NewGitCommit(gitClient *git.Client) *GitCommitTool {
 			name:        "git_commit",
 			description: "Commit staged changes. Call git_add first to stage files",
 			confirm:     true,
-			schema: &gemini.Schema{
-				Type: gemini.SchemaObject,
-				Properties: map[string]*gemini.Schema{
-					"message": {Type: gemini.SchemaString, Description: "Commit message"},
-					"all":     {Type: gemini.SchemaBoolean, Description: "Stage all tracked modified/deleted files (-a)"},
+			schema: &llm.Schema{
+				Type: llm.SchemaObject,
+				Properties: map[string]*llm.Schema{
+					"message": {Type: llm.SchemaString, Description: "Commit message"},
+					"all":     {Type: llm.SchemaBoolean, Description: "Stage all tracked modified/deleted files (-a)"},
 				},
 				Required: []string{"message"},
 			},
@@ -59,12 +59,12 @@ func NewGitAdd(gitClient *git.Client) *GitAddTool {
 			name:        "git_add",
 			description: "Stage files, including new ones, for the next commit",
 			confirm:     true,
-			schema: &gemini.Schema{
-				Type: gemini.SchemaObject,
-				Properties: map[string]*gemini.Schema{
+			schema: &llm.Schema{
+				Type: llm.SchemaObject,
+				Properties: map[string]*llm.Schema{
 					"paths": {
-						Type:        gemini.SchemaArray,
-						Items:       &gemini.Schema{Type: gemini.SchemaString},
+						Type:        llm.SchemaArray,
+						Items:       &llm.Schema{Type: llm.SchemaString},
 						Description: "Repository-relative paths to stage; use [\".\"] for everything",
 					},
 				},
@@ -102,11 +102,11 @@ func NewGitSwitch(gitClient *git.Client) *GitSwitchTool {
 			name:        "git_switch",
 			description: "Switch branch, optionally creating it first",
 			confirm:     true,
-			schema: &gemini.Schema{
-				Type: gemini.SchemaObject,
-				Properties: map[string]*gemini.Schema{
-					"branch": {Type: gemini.SchemaString, Description: "Branch name"},
-					"create": {Type: gemini.SchemaBoolean, Description: "Create the branch first"},
+			schema: &llm.Schema{
+				Type: llm.SchemaObject,
+				Properties: map[string]*llm.Schema{
+					"branch": {Type: llm.SchemaString, Description: "Branch name"},
+					"create": {Type: llm.SchemaBoolean, Description: "Create the branch first"},
 				},
 				Required: []string{"branch"},
 			},
@@ -145,11 +145,11 @@ func NewGitStash(gitClient *git.Client) *GitStashTool {
 			name:        "git_stash",
 			description: "Stash changes (push) or restore them (pop)",
 			confirm:     true,
-			schema: &gemini.Schema{
-				Type: gemini.SchemaObject,
-				Properties: map[string]*gemini.Schema{
-					"action":  {Type: gemini.SchemaString, Enum: []string{"push", "pop"}},
-					"message": {Type: gemini.SchemaString, Description: "Stash message (push only)"},
+			schema: &llm.Schema{
+				Type: llm.SchemaObject,
+				Properties: map[string]*llm.Schema{
+					"action":  {Type: llm.SchemaString, Enum: []string{"push", "pop"}},
+					"message": {Type: llm.SchemaString, Description: "Stash message (push only)"},
 				},
 				Required: []string{"action"},
 			},

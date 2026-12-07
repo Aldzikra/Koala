@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/aldzikra/koala/internal/repository"
-	"github.com/aldzikra/koala/pkg/gemini"
+	"github.com/aldzikra/koala/pkg/llm"
 )
 
 type ReadFileTool struct {
@@ -21,11 +21,11 @@ func NewReadFile(repoRoot string, repoSvc *repository.Service) *ReadFileTool {
 		spec: spec{
 			name:        "read_file",
 			description: "Read file content from the repository sandbox",
-			schema: &gemini.Schema{
-				Type:        gemini.SchemaObject,
+			schema: &llm.Schema{
+				Type:        llm.SchemaObject,
 				Description: "Parameters for read_file",
-				Properties: map[string]*gemini.Schema{
-					"path": {Type: gemini.SchemaString, Description: "Relative path of the file to read"},
+				Properties: map[string]*llm.Schema{
+					"path": {Type: llm.SchemaString, Description: "Relative path of the file to read"},
 				},
 				Required: []string{"path"},
 			},
@@ -60,11 +60,11 @@ func NewListDir(repoRoot string, repoSvc *repository.Service) *ListDirTool {
 		spec: spec{
 			name:        "list_dir",
 			description: "List directory entries honoring .gitignore",
-			schema: &gemini.Schema{
-				Type:        gemini.SchemaObject,
+			schema: &llm.Schema{
+				Type:        llm.SchemaObject,
 				Description: "Parameters for list_dir",
-				Properties: map[string]*gemini.Schema{
-					"path": {Type: gemini.SchemaString, Description: "Relative path of the directory (default '.')"},
+				Properties: map[string]*llm.Schema{
+					"path": {Type: llm.SchemaString, Description: "Relative path of the directory (default '.')"},
 				},
 			},
 		},

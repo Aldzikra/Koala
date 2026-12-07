@@ -20,34 +20,34 @@ import (
 	"github.com/aldzikra/koala/internal/prompt"
 	"github.com/aldzikra/koala/internal/repository"
 	"github.com/aldzikra/koala/internal/session"
-	"github.com/aldzikra/koala/pkg/gemini"
+	"github.com/aldzikra/koala/pkg/llm"
 	"github.com/aldzikra/koala/pkg/utils"
 )
 
 type mockProvider struct {
-	chatFn   func(context.Context, gemini.ChatRequest) (gemini.ChatResponse, error)
-	streamFn func(context.Context, gemini.ChatRequest) (<-chan gemini.StreamChunk, error)
+	chatFn   func(context.Context, llm.ChatRequest) (llm.ChatResponse, error)
+	streamFn func(context.Context, llm.ChatRequest) (<-chan llm.StreamChunk, error)
 
 	chatCalls   int
 	streamCalls int
-	lastChat    gemini.ChatRequest
-	lastStream  gemini.ChatRequest
+	lastChat    llm.ChatRequest
+	lastStream  llm.ChatRequest
 }
 
-func (m *mockProvider) Chat(ctx context.Context, req gemini.ChatRequest) (gemini.ChatResponse, error) {
+func (m *mockProvider) Chat(ctx context.Context, req llm.ChatRequest) (llm.ChatResponse, error) {
 	m.chatCalls++
 	m.lastChat = req
 	if m.chatFn == nil {
-		return gemini.ChatResponse{}, nil
+		return llm.ChatResponse{}, nil
 	}
 	return m.chatFn(ctx, req)
 }
 
-func (m *mockProvider) Stream(ctx context.Context, req gemini.ChatRequest) (<-chan gemini.StreamChunk, error) {
+func (m *mockProvider) Stream(ctx context.Context, req llm.ChatRequest) (<-chan llm.StreamChunk, error) {
 	m.streamCalls++
 	m.lastStream = req
 	if m.streamFn == nil {
-		ch := make(chan gemini.StreamChunk)
+		ch := make(chan llm.StreamChunk)
 		close(ch)
 		return ch, nil
 	}
@@ -212,8 +212,8 @@ func newService(
 	}, testLogger())
 }
 
-func streamChunks(chunks ...gemini.StreamChunk) <-chan gemini.StreamChunk {
-	ch := make(chan gemini.StreamChunk, len(chunks))
+func streamChunks(chunks ...llm.StreamChunk) <-chan llm.StreamChunk {
+	ch := make(chan llm.StreamChunk, len(chunks))
 	for _, chunk := range chunks {
 		ch <- chunk
 	}
@@ -232,10 +232,10 @@ func collect(t *testing.T, events <-chan assistant.Event) []assistant.Event {
 
 func TestChatSuccessPersistsAndReplaysHistory(t *testing.T) {
 	provider := &mockProvider{
-		chatFn: func(_ context.Context, _ gemini.ChatRequest) (gemini.ChatResponse, error) {
-			return gemini.ChatResponse{
+		chatFn: func(_ context.Context, _ llm.ChatRequest) (llm.ChatResponse, error) {
+			return llm.ChatResponse{
 				Content: "Halo juga!",
-				Usage:   gemini.Usage{InputTokens: 5, OutputTokens: 3, TotalTokens: 8},
+				Usage:   llm.Usage{InputTokens: 5, OutputTokens: 3, TotalTokens: 8},
 			}, nil
 		},
 	}
@@ -283,16 +283,16 @@ func TestChatSuccessPersistsAndReplaysHistory(t *testing.T) {
 	_, err = svc.Chat(context.Background(), assistant.ChatInput{RepoRoot: repoRoot, Message: "lagi"})
 	require.NoError(t, err)
 	require.Len(t, provider.lastChat.Messages, 3)
-	assert.Equal(t, gemini.RoleUser, provider.lastChat.Messages[0].Role)
+	assert.Equal(t, llm.RoleUser, provider.lastChat.Messages[0].Role)
 	assert.Equal(t, "halo", provider.lastChat.Messages[0].Content)
-	assert.Equal(t, gemini.RoleModel, provider.lastChat.Messages[1].Role)
+	assert.Equal(t, llm.RoleAssistant, provider.lastChat.Messages[1].Role)
 	assert.Equal(t, "lagi", provider.lastChat.Messages[2].Content)
 }
 
 func TestChatIncludesContextFiles(t *testing.T) {
 	provider := &mockProvider{
-		chatFn: func(_ context.Context, _ gemini.ChatRequest) (gemini.ChatResponse, error) {
-			return gemini.ChatResponse{Content: "ok"}, nil
+		chatFn: func(_ context.Context, _ llm.ChatRequest) (llm.ChatResponse, error) {
+			return llm.ChatResponse{Content: "ok"}, nil
 		},
 	}
 	repo := &fakeRepo{
@@ -395,8 +395,8 @@ func TestChatTruncatesLargeTree(t *testing.T) {
 	}}}
 	prompts := &fakePrompts{}
 	svc := assistant.NewService(
-		&mockProvider{chatFn: func(_ context.Context, _ gemini.ChatRequest) (gemini.ChatResponse, error) {
-			return gemini.ChatResponse{Content: "ok"}, nil
+		&mockProvider{chatFn: func(_ context.Context, _ llm.ChatRequest) (llm.ChatResponse, error) {
+			return llm.ChatResponse{Content: "ok"}, nil
 		}},
 		newFakeSessions(), prompts, repo,
 		assistant.Options{MaxTreeBytes: 10},
@@ -442,14 +442,14 @@ func TestChatValidation(t *testing.T) {
 }
 
 func TestChatProviderError(t *testing.T) {
-	providerErr := &gemini.Error{
+	providerErr := &llm.Error{
 		StatusCode: 429,
-		Code:       gemini.CodeRateLimited,
+		Code:       llm.CodeRateLimited,
 		Message:    "quota exceeded",
 	}
 	provider := &mockProvider{
-		chatFn: func(_ context.Context, _ gemini.ChatRequest) (gemini.ChatResponse, error) {
-			return gemini.ChatResponse{}, providerErr
+		chatFn: func(_ context.Context, _ llm.ChatRequest) (llm.ChatResponse, error) {
+			return llm.ChatResponse{}, providerErr
 		},
 	}
 	sessions := newFakeSessions()
@@ -467,8 +467,8 @@ func TestChatProviderError(t *testing.T) {
 
 func TestChatEmptyProviderResponse(t *testing.T) {
 	provider := &mockProvider{
-		chatFn: func(_ context.Context, _ gemini.ChatRequest) (gemini.ChatResponse, error) {
-			return gemini.ChatResponse{Content: "   "}, nil
+		chatFn: func(_ context.Context, _ llm.ChatRequest) (llm.ChatResponse, error) {
+			return llm.ChatResponse{Content: "   "}, nil
 		},
 	}
 	svc := newService(provider, newFakeSessions(), &fakePrompts{}, &fakeRepo{})
@@ -482,8 +482,8 @@ func TestChatEmptyProviderResponse(t *testing.T) {
 
 func TestChatProviderTimeoutMapping(t *testing.T) {
 	provider := &mockProvider{
-		chatFn: func(_ context.Context, _ gemini.ChatRequest) (gemini.ChatResponse, error) {
-			return gemini.ChatResponse{}, context.DeadlineExceeded
+		chatFn: func(_ context.Context, _ llm.ChatRequest) (llm.ChatResponse, error) {
+			return llm.ChatResponse{}, context.DeadlineExceeded
 		},
 	}
 	svc := newService(provider, newFakeSessions(), &fakePrompts{}, &fakeRepo{})
@@ -535,8 +535,8 @@ func TestChatSessionAndPromptFailures(t *testing.T) {
 	t.Run("append", func(t *testing.T) {
 		sessions := newFakeSessions()
 		sessions.appendErr = errors.New("disk full")
-		provider := &mockProvider{chatFn: func(_ context.Context, _ gemini.ChatRequest) (gemini.ChatResponse, error) {
-			return gemini.ChatResponse{Content: "ok"}, nil
+		provider := &mockProvider{chatFn: func(_ context.Context, _ llm.ChatRequest) (llm.ChatResponse, error) {
+			return llm.ChatResponse{Content: "ok"}, nil
 		}}
 		svc := newService(provider, sessions, &fakePrompts{}, &fakeRepo{})
 
@@ -560,8 +560,8 @@ func TestChatSessionAndPromptFailures(t *testing.T) {
 }
 
 func TestChatUsesSystemInstructionWithoutRenderer(t *testing.T) {
-	provider := &mockProvider{chatFn: func(_ context.Context, _ gemini.ChatRequest) (gemini.ChatResponse, error) {
-		return gemini.ChatResponse{Content: "ok"}, nil
+	provider := &mockProvider{chatFn: func(_ context.Context, _ llm.ChatRequest) (llm.ChatResponse, error) {
+		return llm.ChatResponse{Content: "ok"}, nil
 	}}
 	svc := assistant.NewService(provider, newFakeSessions(), nil, nil, assistant.Options{
 		SystemInstruction: "be concise",
@@ -574,8 +574,8 @@ func TestChatUsesSystemInstructionWithoutRenderer(t *testing.T) {
 
 func TestHistoryScopedByRepoRoot(t *testing.T) {
 	provider := &mockProvider{
-		chatFn: func(_ context.Context, _ gemini.ChatRequest) (gemini.ChatResponse, error) {
-			return gemini.ChatResponse{Content: "ok"}, nil
+		chatFn: func(_ context.Context, _ llm.ChatRequest) (llm.ChatResponse, error) {
+			return llm.ChatResponse{Content: "ok"}, nil
 		},
 	}
 	sessions := newFakeSessions()
@@ -604,12 +604,12 @@ func TestHistoryScopedByRepoRoot(t *testing.T) {
 
 func TestStreamTokensAndDone(t *testing.T) {
 	provider := &mockProvider{
-		streamFn: func(_ context.Context, _ gemini.ChatRequest) (<-chan gemini.StreamChunk, error) {
-			usage := gemini.Usage{InputTokens: 2, OutputTokens: 2, TotalTokens: 4}
+		streamFn: func(_ context.Context, _ llm.ChatRequest) (<-chan llm.StreamChunk, error) {
+			usage := llm.Usage{InputTokens: 2, OutputTokens: 2, TotalTokens: 4}
 			return streamChunks(
-				gemini.StreamChunk{Text: "Ha"},
-				gemini.StreamChunk{Text: "lo"},
-				gemini.StreamChunk{Usage: &usage, FinishReason: "STOP"},
+				llm.StreamChunk{Text: "Ha"},
+				llm.StreamChunk{Text: "lo"},
+				llm.StreamChunk{Usage: &usage, FinishReason: "STOP"},
 			), nil
 		},
 	}
@@ -654,8 +654,8 @@ func TestStreamValidation(t *testing.T) {
 
 func TestStreamProviderStartError(t *testing.T) {
 	provider := &mockProvider{
-		streamFn: func(_ context.Context, _ gemini.ChatRequest) (<-chan gemini.StreamChunk, error) {
-			return nil, &gemini.Error{Code: gemini.CodeProvider, Message: "boom"}
+		streamFn: func(_ context.Context, _ llm.ChatRequest) (<-chan llm.StreamChunk, error) {
+			return nil, &llm.Error{Code: llm.CodeProvider, Message: "boom"}
 		},
 	}
 	svc := newService(provider, newFakeSessions(), &fakePrompts{}, &fakeRepo{})
@@ -672,10 +672,10 @@ func TestStreamProviderStartError(t *testing.T) {
 
 func TestStreamErrorAfterTokenDoesNotPersist(t *testing.T) {
 	provider := &mockProvider{
-		streamFn: func(_ context.Context, _ gemini.ChatRequest) (<-chan gemini.StreamChunk, error) {
+		streamFn: func(_ context.Context, _ llm.ChatRequest) (<-chan llm.StreamChunk, error) {
 			return streamChunks(
-				gemini.StreamChunk{Text: "partial"},
-				gemini.StreamChunk{Err: &gemini.Error{Code: gemini.CodeTimeout, Message: "too slow"}},
+				llm.StreamChunk{Text: "partial"},
+				llm.StreamChunk{Err: &llm.Error{Code: llm.CodeTimeout, Message: "too slow"}},
 			), nil
 		},
 	}
@@ -697,8 +697,8 @@ func TestStreamErrorAfterTokenDoesNotPersist(t *testing.T) {
 
 func TestStreamAppendErrorDoesNotSendDone(t *testing.T) {
 	provider := &mockProvider{
-		streamFn: func(_ context.Context, _ gemini.ChatRequest) (<-chan gemini.StreamChunk, error) {
-			return streamChunks(gemini.StreamChunk{Text: "ok"}), nil
+		streamFn: func(_ context.Context, _ llm.ChatRequest) (<-chan llm.StreamChunk, error) {
+			return streamChunks(llm.StreamChunk{Text: "ok"}), nil
 		},
 	}
 	sessions := newFakeSessions()
@@ -718,8 +718,8 @@ func TestStreamAppendErrorDoesNotSendDone(t *testing.T) {
 
 func TestStreamContextFilesReachPrompt(t *testing.T) {
 	provider := &mockProvider{
-		streamFn: func(_ context.Context, _ gemini.ChatRequest) (<-chan gemini.StreamChunk, error) {
-			return streamChunks(gemini.StreamChunk{Text: "ok"}), nil
+		streamFn: func(_ context.Context, _ llm.ChatRequest) (<-chan llm.StreamChunk, error) {
+			return streamChunks(llm.StreamChunk{Text: "ok"}), nil
 		},
 	}
 	repo := &fakeRepo{files: map[string]repository.FileContent{
@@ -741,8 +741,8 @@ func TestStreamContextFilesReachPrompt(t *testing.T) {
 
 func TestServiceDefaults(t *testing.T) {
 	provider := &mockProvider{
-		chatFn: func(_ context.Context, _ gemini.ChatRequest) (gemini.ChatResponse, error) {
-			return gemini.ChatResponse{Content: "ok"}, nil
+		chatFn: func(_ context.Context, _ llm.ChatRequest) (llm.ChatResponse, error) {
+			return llm.ChatResponse{Content: "ok"}, nil
 		},
 	}
 	svc := assistant.NewService(provider, newFakeSessions(), nil, nil, assistant.Options{}, nil)

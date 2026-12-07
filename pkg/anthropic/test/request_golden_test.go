@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/aldzikra/koala/pkg/anthropic"
-	"github.com/aldzikra/koala/pkg/gemini"
+	"github.com/aldzikra/koala/pkg/llm"
 )
 
 var updateRequestGolden = flag.Bool("update-request", false, "update provider request golden files")
@@ -38,22 +38,22 @@ func TestChatRequestGolden(t *testing.T) {
 	require.NoError(t, err)
 
 	temperature := float32(0.2)
-	_, err = client.Chat(t.Context(), gemini.ChatRequest{
+	_, err = client.Chat(t.Context(), llm.ChatRequest{
 		SystemInstruction: "You are Koala.",
-		Messages: []gemini.Message{
-			{Role: gemini.RoleUser, Content: "Read README.md"},
-			{Role: gemini.RoleModel, Content: "Checking.", FunctionCalls: []gemini.FunctionCall{{
+		Messages: []llm.Message{
+			{Role: llm.RoleUser, Content: "Read README.md"},
+			{Role: llm.RoleAssistant, Content: "Checking.", FunctionCalls: []llm.ToolCall{{
 				ID:   "call_1",
 				Name: "read_file",
 				Args: map[string]any{"path": "README.md"},
 			}}},
-			{Role: gemini.RoleUser, FunctionResponses: []gemini.FunctionResponse{{
+			{Role: llm.RoleUser, FunctionResponses: []llm.ToolResult{{
 				ID:       "call_1",
 				Name:     "read_file",
 				Response: map[string]any{"content": "# Koala\n"},
 			}}},
 		},
-		Tools:           []gemini.ToolDeclaration{requestTool()},
+		Tools:           []llm.ToolDeclaration{requestTool()},
 		Temperature:     &temperature,
 		MaxOutputTokens: 256,
 	})
@@ -70,21 +70,21 @@ func TestChatRequestGolden(t *testing.T) {
 	require.Equal(t, string(want), string(body), "Anthropic request body changed")
 }
 
-func requestTool() gemini.ToolDeclaration {
-	return gemini.ToolDeclaration{
+func requestTool() llm.ToolDeclaration {
+	return llm.ToolDeclaration{
 		Name:        "read_file",
 		Description: "Read a file from the repository.",
-		Parameters: &gemini.Schema{
-			Type: gemini.SchemaObject,
-			Properties: map[string]*gemini.Schema{
-				"path": {Type: gemini.SchemaString, Description: "Relative path"},
+		Parameters: &llm.Schema{
+			Type: llm.SchemaObject,
+			Properties: map[string]*llm.Schema{
+				"path": {Type: llm.SchemaString, Description: "Relative path"},
 				"lines": {
-					Type:        gemini.SchemaArray,
+					Type:        llm.SchemaArray,
 					Description: "Line numbers",
-					Items:       &gemini.Schema{Type: gemini.SchemaInteger},
+					Items:       &llm.Schema{Type: llm.SchemaInteger},
 				},
 				"format": {
-					Type: gemini.SchemaString,
+					Type: llm.SchemaString,
 					Enum: []string{"text", "json"},
 				},
 			},

@@ -10,30 +10,13 @@ import (
 	"github.com/aldzikra/koala/pkg/llm"
 )
 
-// Deprecated aliases kept for one refactor commit. Callers should use pkg/llm.
-type Error = llm.Error
-
-const (
-	CodeRateLimited = llm.CodeRateLimited
-	CodeProvider    = llm.CodeProvider
-	CodeTimeout     = llm.CodeTimeout
-	CodeCanceled    = llm.CodeCanceled
-)
-
-// Classify is the neutral classifier; Gemini errors are mapped by classify.
-func Classify(err error) *Error { return classify(err) }
-
-// StatusError classifies an HTTP failure.
-func StatusError(status int, message string, err error) *Error {
-	return llm.StatusError(status, message, err)
-}
-
-func classify(err error) *Error {
+// classify maps Gemini SDK and transport errors onto the neutral error type.
+func classify(err error) *llm.Error {
 	if err == nil {
 		return nil
 	}
 
-	var classified *Error
+	var classified *llm.Error
 	if errors.As(err, &classified) {
 		return classified
 	}
@@ -41,11 +24,11 @@ func classify(err error) *Error {
 	if status, message, ok := apiError(err); ok {
 		switch {
 		case status == 429:
-			return &Error{StatusCode: status, Code: CodeRateLimited, Message: fallback(message, "Gemini rate limit exceeded"), Retryable: true, Err: err}
+			return &llm.Error{StatusCode: status, Code: llm.CodeRateLimited, Message: fallback(message, "Gemini rate limit exceeded"), Retryable: true, Err: err}
 		case status >= 500:
-			return &Error{StatusCode: status, Code: CodeProvider, Message: fallback(message, "Gemini service unavailable"), Retryable: true, Err: err}
+			return &llm.Error{StatusCode: status, Code: llm.CodeProvider, Message: fallback(message, "Gemini service unavailable"), Retryable: true, Err: err}
 		default:
-			return &Error{StatusCode: status, Code: CodeProvider, Message: fallback(message, "Gemini rejected the request"), Err: err}
+			return &llm.Error{StatusCode: status, Code: llm.CodeProvider, Message: fallback(message, "Gemini rejected the request"), Err: err}
 		}
 	}
 
@@ -65,7 +48,7 @@ func apiError(err error) (status int, message string, ok bool) {
 }
 
 func isRetryable(err error) bool {
-	var classified *Error
+	var classified *llm.Error
 	if errors.As(err, &classified) {
 		return classified.Retryable
 	}

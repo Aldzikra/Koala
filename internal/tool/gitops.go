@@ -7,8 +7,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/aldzikra/koala/pkg/gemini"
 	"github.com/aldzikra/koala/pkg/git"
+	"github.com/aldzikra/koala/pkg/llm"
 )
 
 // GitOpsTool exposes higher-level git workflows: per-hunk staging, conflict
@@ -32,11 +32,11 @@ func NewGitOps(gitClient *git.Client, policy GitOpsPolicy) *GitOpsTool {
 			// this tool as a writer. Actual prompts use NeedsConfirmation,
 			// which allows read-only actions without approval.
 			confirm: true,
-			schema: &gemini.Schema{
-				Type: gemini.SchemaObject,
-				Properties: map[string]*gemini.Schema{
+			schema: &llm.Schema{
+				Type: llm.SchemaObject,
+				Properties: map[string]*llm.Schema{
 					"action": {
-						Type: gemini.SchemaString,
+						Type: llm.SchemaString,
 						Enum: []string{
 							"analyze_diff", "hunks", "stage_hunks", "unstage", "split_commits",
 							"semantic_commit", "branch", "stash", "conflicts", "pr_summary",
@@ -44,24 +44,24 @@ func NewGitOps(gitClient *git.Client, policy GitOpsPolicy) *GitOpsTool {
 						},
 						Description: "The advanced git workflow to run",
 					},
-					"staged":       {Type: gemini.SchemaBoolean, Description: "Use the index instead of the working tree (analyze_diff, hunks)"},
-					"path":         {Type: gemini.SchemaString, Description: "Repository-relative file path (hunks, conflicts, blame_context, stage_hunks, unstage)"},
-					"hunk_indexes": {Type: gemini.SchemaArray, Items: &gemini.Schema{Type: gemini.SchemaInteger}, Description: "Zero-based hunk indexes to stage or unstage; empty means the whole file"},
-					"paths":        {Type: gemini.SchemaArray, Items: &gemini.Schema{Type: gemini.SchemaString}, Description: "Repository-relative paths to stage or unstage entirely"},
-					"message":      {Type: gemini.SchemaString, Description: "Commit message (semantic_commit)"},
+					"staged":       {Type: llm.SchemaBoolean, Description: "Use the index instead of the working tree (analyze_diff, hunks)"},
+					"path":         {Type: llm.SchemaString, Description: "Repository-relative file path (hunks, conflicts, blame_context, stage_hunks, unstage)"},
+					"hunk_indexes": {Type: llm.SchemaArray, Items: &llm.Schema{Type: llm.SchemaInteger}, Description: "Zero-based hunk indexes to stage or unstage; empty means the whole file"},
+					"paths":        {Type: llm.SchemaArray, Items: &llm.Schema{Type: llm.SchemaString}, Description: "Repository-relative paths to stage or unstage entirely"},
+					"message":      {Type: llm.SchemaString, Description: "Commit message (semantic_commit)"},
 					"sub": {
-						Type:        gemini.SchemaString,
+						Type:        llm.SchemaString,
 						Enum:        []string{"list", "create", "switch", "rename", "delete", "show", "push", "apply", "pop", "drop"},
 						Description: "Sub-action for branch and stash",
 					},
-					"name":       {Type: gemini.SchemaString, Description: "Branch name, or stash message when pushing a stash"},
-					"new_name":   {Type: gemini.SchemaString, Description: "New branch name (branch rename)"},
-					"ref":        {Type: gemini.SchemaString, Description: "Stash reference, for example stash@{0}"},
-					"base":       {Type: gemini.SchemaString, Description: "Base branch or ref for pr_summary; defaults to the upstream branch, then main, then master"},
-					"start_line": {Type: gemini.SchemaInteger, Description: "First line for blame_context"},
-					"end_line":   {Type: gemini.SchemaInteger, Description: "Last line for blame_context (at most 200 lines)"},
+					"name":       {Type: llm.SchemaString, Description: "Branch name, or stash message when pushing a stash"},
+					"new_name":   {Type: llm.SchemaString, Description: "New branch name (branch rename)"},
+					"ref":        {Type: llm.SchemaString, Description: "Stash reference, for example stash@{0}"},
+					"base":       {Type: llm.SchemaString, Description: "Base branch or ref for pr_summary; defaults to the upstream branch, then main, then master"},
+					"start_line": {Type: llm.SchemaInteger, Description: "First line for blame_context"},
+					"end_line":   {Type: llm.SchemaInteger, Description: "Last line for blame_context (at most 200 lines)"},
 					"confirm_text": {
-						Type:        gemini.SchemaString,
+						Type:        llm.SchemaString,
 						Description: "Exact branch name required to force-delete an unmerged branch with destructive actions enabled",
 					},
 				},

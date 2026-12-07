@@ -5,7 +5,7 @@ import (
 	"encoding/json"
 	"fmt"
 
-	"github.com/aldzikra/koala/pkg/gemini"
+	"github.com/aldzikra/koala/pkg/llm"
 )
 
 // Result represents the outcome of a tool execution.
@@ -19,7 +19,7 @@ type Result struct {
 type Tool interface {
 	Name() string
 	Description() string
-	Schema() *gemini.Schema
+	Schema() *llm.Schema
 	RequiresConfirmation() bool
 	Run(ctx context.Context, args json.RawMessage) (Result, error)
 }
@@ -42,13 +42,13 @@ type spec struct {
 	name        string
 	description string
 	confirm     bool
-	schema      *gemini.Schema
+	schema      *llm.Schema
 }
 
 func (s spec) Name() string               { return s.name }
 func (s spec) Description() string        { return s.description }
 func (s spec) RequiresConfirmation() bool { return s.confirm }
-func (s spec) Schema() *gemini.Schema     { return s.schema }
+func (s spec) Schema() *llm.Schema        { return s.schema }
 
 // decodeArgs decodes tool arguments and wraps parse failures the same way every
 // strict tool does.

@@ -6,8 +6,8 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/aldzikra/koala/pkg/gemini"
 	"github.com/aldzikra/koala/pkg/git"
+	"github.com/aldzikra/koala/pkg/llm"
 )
 
 type GitStatusTool struct {
@@ -20,7 +20,7 @@ func NewGitStatus(gitClient *git.Client) *GitStatusTool {
 		spec: spec{
 			name:        "git_status",
 			description: "Get working tree status",
-			schema:      &gemini.Schema{Type: gemini.SchemaObject, Description: "No parameters required"},
+			schema:      &llm.Schema{Type: llm.SchemaObject, Description: "No parameters required"},
 		},
 		gitClient: gitClient,
 	}
@@ -46,10 +46,10 @@ func NewGitDiff(gitClient *git.Client) *GitDiffTool {
 		spec: spec{
 			name:        "git_diff",
 			description: "Get git diff (staged or unstaged)",
-			schema: &gemini.Schema{
-				Type: gemini.SchemaObject,
-				Properties: map[string]*gemini.Schema{
-					"staged": {Type: gemini.SchemaBoolean, Description: "Show staged diff if true"},
+			schema: &llm.Schema{
+				Type: llm.SchemaObject,
+				Properties: map[string]*llm.Schema{
+					"staged": {Type: llm.SchemaBoolean, Description: "Show staged diff if true"},
 				},
 			},
 		},
@@ -80,10 +80,10 @@ func NewGitLog(gitClient *git.Client) *GitLogTool {
 		spec: spec{
 			name:        "git_log",
 			description: "Get recent git commit log",
-			schema: &gemini.Schema{
-				Type: gemini.SchemaObject,
-				Properties: map[string]*gemini.Schema{
-					"limit": {Type: gemini.SchemaInteger, Description: "Number of commits to show (default 10)"},
+			schema: &llm.Schema{
+				Type: llm.SchemaObject,
+				Properties: map[string]*llm.Schema{
+					"limit": {Type: llm.SchemaInteger, Description: "Number of commits to show (default 10)"},
 				},
 			},
 		},
@@ -115,7 +115,7 @@ func NewGitBranches(gitClient *git.Client) *GitBranchesTool {
 		spec: spec{
 			name:        "git_branches",
 			description: "List local branches; * marks the current one",
-			schema:      &gemini.Schema{Type: gemini.SchemaObject},
+			schema:      &llm.Schema{Type: llm.SchemaObject},
 		},
 		gitClient: gitClient,
 	}

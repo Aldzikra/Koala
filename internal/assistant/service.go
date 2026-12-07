@@ -16,13 +16,13 @@ import (
 	"github.com/aldzikra/koala/internal/repository"
 	"github.com/aldzikra/koala/internal/session"
 	"github.com/aldzikra/koala/internal/tool"
-	"github.com/aldzikra/koala/pkg/gemini"
+	"github.com/aldzikra/koala/pkg/llm"
 	"github.com/aldzikra/koala/pkg/utils"
 )
 
 // ToolExecutor defines the tool port consumed by the assistant service.
 type ToolExecutor interface {
-	Declarations() []gemini.ToolDeclaration
+	Declarations() []llm.ToolDeclaration
 	Execute(ctx context.Context, name string, args json.RawMessage) (tool.Result, error)
 	Get(name string) (tool.Tool, bool)
 }
@@ -37,8 +37,8 @@ const (
 
 // LLMProvider is the model-port consumed by the assistant service.
 type LLMProvider interface {
-	Chat(ctx context.Context, req gemini.ChatRequest) (gemini.ChatResponse, error)
-	Stream(ctx context.Context, req gemini.ChatRequest) (<-chan gemini.StreamChunk, error)
+	Chat(ctx context.Context, req llm.ChatRequest) (llm.ChatResponse, error)
+	Stream(ctx context.Context, req llm.ChatRequest) (<-chan llm.StreamChunk, error)
 }
 
 // SessionStore is the persistence port consumed by the assistant service.
@@ -192,7 +192,7 @@ func (s *Service) runStream(
 	ctx context.Context,
 	sess session.Session,
 	userMessage session.Message,
-	req gemini.ChatRequest,
+	req llm.ChatRequest,
 	events chan<- Event,
 ) {
 	defer close(events)
@@ -226,7 +226,7 @@ func (s *Service) runStream(
 		}
 
 		var turnContent strings.Builder
-		var turnCalls []gemini.FunctionCall
+		var turnCalls []llm.ToolCall
 		var turnUsage Usage
 
 		for chunk := range chunks {
@@ -241,7 +241,7 @@ func (s *Service) runStream(
 			}
 			if chunk.Usage != nil {
 				// Usage is cumulative within one stream.
-				turnUsage = fromGeminiUsage(*chunk.Usage)
+				turnUsage = fromLLMUsage(*chunk.Usage)
 			}
 			turnCalls = append(turnCalls, chunk.FunctionCalls...)
 			if chunk.Text != "" {
@@ -279,8 +279,8 @@ func (s *Service) runStream(
 			ran = append(ran, fmt.Sprintf("%s(%s) %s", response.Name, truncateUTF8(string(args), 200), outcome))
 		}
 		req.Messages = append(req.Messages,
-			gemini.Message{Role: gemini.RoleModel, Content: turnContent.String(), FunctionCalls: turnCalls},
-			gemini.Message{Role: gemini.RoleUser, FunctionResponses: responses},
+			llm.Message{Role: llm.RoleAssistant, Content: turnContent.String(), FunctionCalls: turnCalls},
+			llm.Message{Role: llm.RoleUser, FunctionResponses: responses},
 		)
 	}
 
@@ -311,7 +311,7 @@ func (s *Service) runStream(
 	s.emit(ctx, events, Event{Type: EventDone, MessageID: out.MessageID, Usage: &out.Usage})
 }
 
-func (s *Service) executeTurn(ctx context.Context, req gemini.ChatRequest) (string, Usage, error) {
+func (s *Service) executeTurn(ctx context.Context, req llm.ChatRequest) (string, Usage, error) {
 	var totalUsage Usage
 
 	for range maxToolIterations {
@@ -319,15 +319,15 @@ func (s *Service) executeTurn(ctx context.Context, req gemini.ChatRequest) (stri
 		if err != nil {
 			return "", totalUsage, err
 		}
-		totalUsage.add(fromGeminiUsage(resp.Usage))
+		totalUsage.add(fromLLMUsage(resp.Usage))
 
 		if len(resp.FunctionCalls) == 0 {
 			return resp.Content, totalUsage, nil
 		}
 
 		req.Messages = append(req.Messages,
-			gemini.Message{Role: gemini.RoleModel, Content: resp.Content, FunctionCalls: resp.FunctionCalls},
-			gemini.Message{Role: gemini.RoleUser, FunctionResponses: s.runTools(ctx, resp.FunctionCalls, nil)},
+			llm.Message{Role: llm.RoleAssistant, Content: resp.Content, FunctionCalls: resp.FunctionCalls},
+			llm.Message{Role: llm.RoleUser, FunctionResponses: s.runTools(ctx, resp.FunctionCalls, nil)},
 		)
 	}
 
@@ -335,8 +335,8 @@ func (s *Service) executeTurn(ctx context.Context, req gemini.ChatRequest) (stri
 }
 
 // runTools executes the requested calls in order. events may be nil.
-func (s *Service) runTools(ctx context.Context, calls []gemini.FunctionCall, events chan<- Event) []gemini.FunctionResponse {
-	responses := make([]gemini.FunctionResponse, 0, len(calls))
+func (s *Service) runTools(ctx context.Context, calls []llm.ToolCall, events chan<- Event) []llm.ToolResult {
+	responses := make([]llm.ToolResult, 0, len(calls))
 	for _, call := range calls {
 		args, err := json.Marshal(call.Args)
 		if err != nil || call.Args == nil {
@@ -354,7 +354,7 @@ func (s *Service) runTools(ctx context.Context, calls []gemini.FunctionCall, eve
 		if res.Truncated {
 			response["truncated"] = true
 		}
-		responses = append(responses, gemini.FunctionResponse{ID: call.ID, Name: call.Name, Response: response})
+		responses = append(responses, llm.ToolResult{ID: call.ID, Name: call.Name, Response: response})
 
 		if events != nil {
 			text := res.Content
@@ -389,18 +389,18 @@ func (s *Service) runTool(ctx context.Context, name string, args json.RawMessage
 	return res
 }
 
-func (s *Service) request(history []session.Message, userMessage session.Message, systemInstruction string, disableTools bool) gemini.ChatRequest {
-	messages := make([]gemini.Message, 0, len(history)+1)
+func (s *Service) request(history []session.Message, userMessage session.Message, systemInstruction string, disableTools bool) llm.ChatRequest {
+	messages := make([]llm.Message, 0, len(history)+1)
 	for _, m := range history {
-		role := gemini.RoleUser
+		role := llm.RoleUser
 		if m.Role == session.RoleAssistant {
-			role = gemini.RoleModel
+			role = llm.RoleAssistant
 		}
-		messages = append(messages, gemini.Message{Role: role, Content: m.Content})
+		messages = append(messages, llm.Message{Role: role, Content: m.Content})
 	}
-	messages = append(messages, gemini.Message{Role: gemini.RoleUser, Content: userMessage.Content})
+	messages = append(messages, llm.Message{Role: llm.RoleUser, Content: userMessage.Content})
 
-	req := gemini.ChatRequest{
+	req := llm.ChatRequest{
 		Model:             s.options.Model,
 		SystemInstruction: systemInstruction,
 		Messages:          messages,
@@ -578,7 +578,7 @@ func truncateUTF8(value string, maxBytes int) string {
 	return value[:cut]
 }
 
-func fromGeminiUsage(usage gemini.Usage) Usage {
+func fromLLMUsage(usage llm.Usage) Usage {
 	return Usage{
 		InputTokens:  usage.InputTokens,
 		OutputTokens: usage.OutputTokens,
@@ -607,14 +607,14 @@ func providerError(err error) *Error {
 	if err == nil {
 		return nil
 	}
-	var geminiErr *gemini.Error
+	var geminiErr *llm.Error
 	if errors.As(err, &geminiErr) {
 		switch geminiErr.Code {
-		case gemini.CodeRateLimited:
+		case llm.CodeRateLimited:
 			return &Error{Kind: KindRateLimited, Message: geminiErr.Message, Err: err}
-		case gemini.CodeTimeout:
+		case llm.CodeTimeout:
 			return &Error{Kind: KindTimeout, Message: geminiErr.Message, Err: err}
-		case gemini.CodeCanceled:
+		case llm.CodeCanceled:
 			return &Error{Kind: KindInternal, Message: "request canceled", Err: err}
 		default:
 			return &Error{Kind: KindProvider, Message: geminiErr.Message, Err: err}

@@ -14,7 +14,7 @@ import (
 
 	"github.com/aldzikra/koala/internal/config"
 	"github.com/aldzikra/koala/internal/llm"
-	"github.com/aldzikra/koala/pkg/gemini"
+	llmtypes "github.com/aldzikra/koala/pkg/llm"
 )
 
 const checkTimeout = 20 * time.Second
@@ -235,8 +235,8 @@ func checkAndPickModel(ctx context.Context, cfg *config.Config, model string, in
 	// Some providers list models without checking the key, so ask for a word.
 	pingCtx, cancelPing := context.WithTimeout(ctx, checkTimeout)
 	defer cancelPing()
-	_, err = client.Chat(pingCtx, gemini.ChatRequest{
-		Messages: []gemini.Message{{Role: gemini.RoleUser, Content: "Reply with: ok"}},
+	_, err = client.Chat(pingCtx, llmtypes.ChatRequest{
+		Messages: []llmtypes.Message{{Role: llmtypes.RoleUser, Content: "Reply with: ok"}},
 	})
 	switch {
 	case err == nil:
@@ -364,7 +364,7 @@ func unknownProvider(id string) error {
 }
 
 func rejectsKey(err error) bool {
-	var apiErr *gemini.Error
+	var apiErr *llmtypes.Error
 	return errors.As(err, &apiErr) &&
 		(apiErr.StatusCode == 401 || apiErr.StatusCode == 403 || apiErr.StatusCode == 400 && mentionsKey(apiErr.Message))
 }

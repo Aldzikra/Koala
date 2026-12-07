@@ -12,8 +12,8 @@ import (
 
 	"github.com/aldzikra/koala/internal/projectscan"
 	"github.com/aldzikra/koala/internal/repository"
-	"github.com/aldzikra/koala/pkg/gemini"
 	"github.com/aldzikra/koala/pkg/git"
+	"github.com/aldzikra/koala/pkg/llm"
 )
 
 // ProjectFacts and its supporting types stay aliases so the tool package API
@@ -48,28 +48,28 @@ func NewReadme(repoRoot string, repoSvc *repository.Service, gitClient *git.Clie
 			name:        "readme_generate",
 			description: "Scan the repository for project facts, then write a README.md from a template (write requires confirmation)",
 			confirm:     true,
-			schema: &gemini.Schema{
-				Type: gemini.SchemaObject,
-				Properties: map[string]*gemini.Schema{
+			schema: &llm.Schema{
+				Type: llm.SchemaObject,
+				Properties: map[string]*llm.Schema{
 					"mode": {
-						Type:        gemini.SchemaString,
+						Type:        llm.SchemaString,
 						Enum:        []string{"scan", "write"},
 						Description: "scan returns ProjectFacts; write saves the README",
 					},
 					"template": {
-						Type:        gemini.SchemaString,
+						Type:        llm.SchemaString,
 						Description: "Template name under prompts/readme without .md (default \"default\")",
 					},
 					"content": {
-						Type:        gemini.SchemaString,
+						Type:        llm.SchemaString,
 						Description: "Complete README content (mode=write)",
 					},
 					"output_path": {
-						Type:        gemini.SchemaString,
+						Type:        llm.SchemaString,
 						Description: "Repository-relative .md path (default README.md)",
 					},
 					"preserve_custom": {
-						Type:        gemini.SchemaBoolean,
+						Type:        llm.SchemaBoolean,
 						Description: "Keep koala:keep blocks from the old README (default true)",
 					},
 				},

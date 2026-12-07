@@ -8,15 +8,12 @@ import (
 	"github.com/aldzikra/koala/internal/config"
 	"github.com/aldzikra/koala/pkg/anthropic"
 	"github.com/aldzikra/koala/pkg/gemini"
+	llmtypes "github.com/aldzikra/koala/pkg/llm"
 	"github.com/aldzikra/koala/pkg/openai"
 )
 
 // Client is what Koala needs from a provider.
-type Client interface {
-	Chat(ctx context.Context, req gemini.ChatRequest) (gemini.ChatResponse, error)
-	Stream(ctx context.Context, req gemini.ChatRequest) (<-chan gemini.StreamChunk, error)
-	Models(ctx context.Context) ([]string, error)
-}
+type Client = llmtypes.Client
 
 // New builds the client for the active provider.
 func New(ctx context.Context, cfg *config.Config) (Client, error) {
@@ -65,12 +62,12 @@ func NewSwitch(client Client) *Switch {
 func (s *Switch) Set(client Client) { s.current.Store(&client) }
 
 // Chat implements Client.
-func (s *Switch) Chat(ctx context.Context, req gemini.ChatRequest) (gemini.ChatResponse, error) {
+func (s *Switch) Chat(ctx context.Context, req llmtypes.ChatRequest) (llmtypes.ChatResponse, error) {
 	return (*s.current.Load()).Chat(ctx, req)
 }
 
 // Stream implements Client.
-func (s *Switch) Stream(ctx context.Context, req gemini.ChatRequest) (<-chan gemini.StreamChunk, error) {
+func (s *Switch) Stream(ctx context.Context, req llmtypes.ChatRequest) (<-chan llmtypes.StreamChunk, error) {
 	return (*s.current.Load()).Stream(ctx, req)
 }
 

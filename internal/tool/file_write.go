@@ -6,7 +6,7 @@ import (
 	"fmt"
 
 	"github.com/aldzikra/koala/internal/repository"
-	"github.com/aldzikra/koala/pkg/gemini"
+	"github.com/aldzikra/koala/pkg/llm"
 )
 
 type WriteFileTool struct {
@@ -21,12 +21,12 @@ func NewWriteFile(repoRoot string, repoSvc *repository.Service) *WriteFileTool {
 			name:        "write_file",
 			description: "Write file content to the repository sandbox (requires confirmation)",
 			confirm:     true,
-			schema: &gemini.Schema{
-				Type:        gemini.SchemaObject,
+			schema: &llm.Schema{
+				Type:        llm.SchemaObject,
 				Description: "Parameters for write_file",
-				Properties: map[string]*gemini.Schema{
-					"path":    {Type: gemini.SchemaString, Description: "Relative path of the file to write"},
-					"content": {Type: gemini.SchemaString, Description: "Content to write into the file"},
+				Properties: map[string]*llm.Schema{
+					"path":    {Type: llm.SchemaString, Description: "Relative path of the file to write"},
+					"content": {Type: llm.SchemaString, Description: "Content to write into the file"},
 				},
 				Required: []string{"path", "content"},
 			},

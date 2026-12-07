@@ -4,8 +4,8 @@ import (
 	"context"
 	"encoding/json"
 
-	"github.com/aldzikra/koala/pkg/gemini"
 	"github.com/aldzikra/koala/pkg/git"
+	"github.com/aldzikra/koala/pkg/llm"
 )
 
 type GitPushTool struct {
@@ -27,12 +27,12 @@ func NewGitPush(gitClient *git.Client, policies ...GitOpsPolicy) *GitPushTool {
 			name:        "git_push",
 			description: "Push branch to remote (requires confirmation)",
 			confirm:     true,
-			schema: &gemini.Schema{
-				Type: gemini.SchemaObject,
-				Properties: map[string]*gemini.Schema{
-					"remote":       {Type: gemini.SchemaString, Description: "Remote name (default 'origin')"},
-					"branch":       {Type: gemini.SchemaString, Description: "Branch name (default: current branch)"},
-					"set_upstream": {Type: gemini.SchemaBoolean, Description: "Set upstream (-u)"},
+			schema: &llm.Schema{
+				Type: llm.SchemaObject,
+				Properties: map[string]*llm.Schema{
+					"remote":       {Type: llm.SchemaString, Description: "Remote name (default 'origin')"},
+					"branch":       {Type: llm.SchemaString, Description: "Branch name (default: current branch)"},
+					"set_upstream": {Type: llm.SchemaBoolean, Description: "Set upstream (-u)"},
 				},
 			},
 		},
@@ -70,11 +70,11 @@ func NewGitPull(gitClient *git.Client) *GitPullTool {
 			name:        "git_pull",
 			description: "Pull from remote (requires confirmation)",
 			confirm:     true,
-			schema: &gemini.Schema{
-				Type: gemini.SchemaObject,
-				Properties: map[string]*gemini.Schema{
-					"remote": {Type: gemini.SchemaString, Description: "Remote name (default 'origin')"},
-					"branch": {Type: gemini.SchemaString, Description: "Branch name (default: current branch)"},
+			schema: &llm.Schema{
+				Type: llm.SchemaObject,
+				Properties: map[string]*llm.Schema{
+					"remote": {Type: llm.SchemaString, Description: "Remote name (default 'origin')"},
+					"branch": {Type: llm.SchemaString, Description: "Branch name (default: current branch)"},
 				},
 			},
 		},
@@ -107,10 +107,10 @@ func NewGitFetch(gitClient *git.Client) *GitFetchTool {
 			name:        "git_fetch",
 			description: "Fetch from remote without merging",
 			confirm:     true,
-			schema: &gemini.Schema{
-				Type: gemini.SchemaObject,
-				Properties: map[string]*gemini.Schema{
-					"remote": {Type: gemini.SchemaString, Description: "Remote name (default 'origin')"},
+			schema: &llm.Schema{
+				Type: llm.SchemaObject,
+				Properties: map[string]*llm.Schema{
+					"remote": {Type: llm.SchemaString, Description: "Remote name (default 'origin')"},
 				},
 			},
 		},

@@ -7,7 +7,7 @@ import (
 	"strings"
 
 	"github.com/aldzikra/koala/internal/repository"
-	"github.com/aldzikra/koala/pkg/gemini"
+	"github.com/aldzikra/koala/pkg/llm"
 )
 
 type GrepTool struct {
@@ -21,12 +21,12 @@ func NewGrep(repoRoot string, repoSvc *repository.Service) *GrepTool {
 		spec: spec{
 			name:        "grep",
 			description: "Search text in repository files using regular expressions",
-			schema: &gemini.Schema{
-				Type:        gemini.SchemaObject,
+			schema: &llm.Schema{
+				Type:        llm.SchemaObject,
 				Description: "Parameters for grep",
-				Properties: map[string]*gemini.Schema{
-					"pattern":          {Type: gemini.SchemaString, Description: "Regular expression pattern to search"},
-					"case_insensitive": {Type: gemini.SchemaBoolean, Description: "Case insensitive search"},
+				Properties: map[string]*llm.Schema{
+					"pattern":          {Type: llm.SchemaString, Description: "Regular expression pattern to search"},
+					"case_insensitive": {Type: llm.SchemaBoolean, Description: "Case insensitive search"},
 				},
 				Required: []string{"pattern"},
 			},

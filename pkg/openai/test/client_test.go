@@ -12,7 +12,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/aldzikra/koala/pkg/gemini"
+	"github.com/aldzikra/koala/pkg/llm"
 	"github.com/aldzikra/koala/pkg/openai"
 )
 
@@ -31,12 +31,12 @@ func sse(w io.Writer, events ...string) {
 	}
 }
 
-var hello = gemini.ChatRequest{
+var hello = llm.ChatRequest{
 	SystemInstruction: "sys",
-	Messages:          []gemini.Message{{Role: gemini.RoleUser, Content: "hi"}},
-	Tools: []gemini.ToolDeclaration{{Name: "git_add", Parameters: &gemini.Schema{
-		Type: gemini.SchemaObject, Required: []string{"paths"},
-		Properties: map[string]*gemini.Schema{"paths": {Type: gemini.SchemaArray, Items: &gemini.Schema{Type: gemini.SchemaString}}},
+	Messages:          []llm.Message{{Role: llm.RoleUser, Content: "hi"}},
+	Tools: []llm.ToolDeclaration{{Name: "git_add", Parameters: &llm.Schema{
+		Type: llm.SchemaObject, Required: []string{"paths"},
+		Properties: map[string]*llm.Schema{"paths": {Type: llm.SchemaArray, Items: &llm.Schema{Type: llm.SchemaString}}},
 	}}, {Name: "git_status"}},
 }
 
@@ -68,8 +68,8 @@ func TestToolRoundTrip(t *testing.T) {
 
 	next := hello
 	next.Messages = append(next.Messages,
-		gemini.Message{Role: gemini.RoleModel, Content: resp.Content, FunctionCalls: resp.FunctionCalls},
-		gemini.Message{Role: gemini.RoleUser, FunctionResponses: []gemini.FunctionResponse{
+		llm.Message{Role: llm.RoleAssistant, Content: resp.Content, FunctionCalls: resp.FunctionCalls},
+		llm.Message{Role: llm.RoleUser, FunctionResponses: []llm.ToolResult{
 			{ID: "a", Response: map[string]any{"content": "x"}}, {ID: "b", Response: map[string]any{"error": "y"}}}})
 	_, err = c.Chat(context.Background(), next)
 	require.NoError(t, err)
