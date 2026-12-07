@@ -11,11 +11,11 @@
 
 <p align="center">
   <img alt="Go" src="https://img.shields.io/badge/Go-1.27-00ADD8?logo=go&logoColor=white">
-  <img alt="Bubble Tea" src="https://img.shields.io/badge/Bubble_Tea-1.3-F2A33A">
+  <img alt="Bubble Tea" src="https://img.shields.io/badge/Bubble_Tea-1.3-E8A0A8">
   <img alt="Gin" src="https://img.shields.io/badge/Gin-1.12-008ECF">
   <img alt="SQLite" src="https://img.shields.io/badge/SQLite-003B57?logo=sqlite&logoColor=white">
   <img alt="License: MIT" src="https://img.shields.io/badge/License-MIT-7FD17F">
-  <img alt="AI providers" src="https://img.shields.io/badge/AI_providers-10-5EC4B6">
+  <img alt="AI providers" src="https://img.shields.io/badge/AI_providers-10-C9A27E">
 </p>
 
 <p align="center">
@@ -28,12 +28,15 @@
 
 - **Full Git workflow:** stage, commit, branch, stash, fetch, pull and push, in plain language or with slash commands.
 - **Commit messages from your diff:** conventional commits, ready to approve or edit.
+- **Smarter Git:** reviews a diff for risky files and leaked secrets, splits mixed changes into atomic commits, stages single hunks, inspects merge conflicts, and drafts PR summaries.
+- **README from your code:** `/readme` scans the repository and writes a README from what it actually finds, with a diff preview first.
 - **Any provider:** Gemini, OpenAI, Claude, OpenRouter, Groq, DeepSeek, Mistral, Grok, local Ollama, or any OpenAI-compatible server.
 - **Set up once:** enter an API key one time and use it in every project; switch provider or model mid-chat.
 - **Knows your repo:** lists, reads and searches files for context, respects `.gitignore`, and stays inside the repository.
 - **You stay in control:** approve once, per tool, or everything; plan mode is read-only. Force push, rebase and arbitrary shell commands are not available.
 - **Remembers:** one conversation per repository, stored locally and resumed automatically, even after a provider error.
 - **Small file edits:** can write files too, with a diff preview first.
+- **Split interface:** conversation on the left, a live sidebar with branch, changes, the current plan and context use on the right; falls back to a plain inline view on narrow terminals.
 - **Comfortable terminal:** streaming Markdown, history search, multi-line editing, and Tab completion for commands and files.
 
 ## Tech stack
@@ -178,9 +181,9 @@ The first run asks for a provider, an API key and a model, then saves them for e
 ### 3. Ask
 
 ```text
-❯ what changed since the last commit?
-❯ split my changes into separate commits
-❯ commit everything and push to a new branch
+> what changed since the last commit?
+> split my changes into separate commits
+> commit everything and push to a new branch
 ```
 
 ## Providers
@@ -207,6 +210,35 @@ Several providers can be connected at once, each with its own key and model. Pic
 3. Check the result with `koala auth status`.
 4. **Revoke the old key on the provider's site.** Replacing it in Koala does not disable it.
 
+## Interface
+
+On a terminal at least 100 columns wide, Koala opens a full-screen split layout:
+
+```text
+ koala │ main +2 ~3 -1 │ gemini-2.5-pro │ 12.4k tok │ ask        ctrl+b sidebar · ctrl+o output
+ you › split my changes into clean commits                       │ BRANCH
+                                                                  │ feat/refresh → origin
+ koala › There are 3 groups of changes.                           │ ↑2 ↓0 · base main
+   ├─ [git] ops analyze_diff                                      │
+   │    4 files · +118 -14 · code                                 │ CHANGES  staged 2 · work 2
+   ├─ [git] ops split_commits                                     │ S A internal/auth/refresh.go
+   │    3 commits planned                                         │   M docs/API.md
+   └─ done in 3s · 2 tools                                        │
+                                                                  │ PLAN
+ [  =  ] Pruning branches… (4s · esc to interrupt)                │ [x] analyze diff
+                                                                  │ [>] commit 1/3 feat(auth)
+─────────────────────────────────────────────────────────────────────────────────────────────
+│ > Ask koala something, e.g. "commit my changes" (tab)
+  ? help · / commands · @ files · shift+tab mode · ctrl+b sidebar
+```
+
+- **Status bar:** branch with staged, modified and deleted counts, the model, tokens used and the permission mode.
+- **Conversation:** your messages after `you ›`, answers after `koala ›`, and every tool call as a branch of a tree, with its result underneath. The thinking line names what Koala is doing, such as reading files, committing or pushing.
+- **Sidebar:** `BRANCH` (upstream, ahead and behind), `CHANGES` (staged and working files), `PLAN` (the steps of the current task, ticked off as they finish) and `CONTEXT` (token use and the number of safety backups Koala made before risky Git actions). `ctrl+b` hides it.
+- **Permission card:** anything that changes files or Git state opens a card with a preview or diff. Answer with `y` (allow), `t` (always for this tool), `a` (allow all) or `n` (no, and tell Koala what to do instead).
+
+The split layout uses the terminal's alternate screen, so scroll the conversation with `pgup`/`pgdn` or the mouse wheel; hold `shift` to select text with the mouse, or use `/copy`. When you exit, the last answer is printed back to your normal terminal. Narrow terminals and `ui.layout: inline` keep the conversation in your regular scrollback instead.
+
 ## Commands
 
 | Shell | In chat | Description |
@@ -223,6 +255,7 @@ Several providers can be connected at once, each with its own key and model. Pic
 | `koala model [name]` | `/model [name]` | Switch model |
 | `koala config [show\|get\|set]` | – | View or change settings |
 | – | `/permissions [reset]` | Show or reset what is allowed |
+| – | `/readme [template]` | Generate or refresh `README.md` from the repository |
 | – | `/copy` | Copy the last answer to the clipboard |
 | – | `/clear` | Archive the conversation and start fresh |
 | – | `/help`, `/exit` | Help, leave |
@@ -322,11 +355,11 @@ Read more: [architecture](docs/ARCHITECTURE.md), [clean architecture rules](docs
 
 The mascot is pixel art, drawn in the terminal by [`mascot.go`](internal/cli/mascot.go). The logo and icon are in [`docs/assets/logo`](docs/assets/logo), and the original prototype is in [`docs/mockup`](docs/mockup/README.md).
 
-The interface uses the Night Fur palette: ink and den for the split panels, ear for primary accents, bark for tool labels, fur for secondary text, text for primary text, sprout for success and additions, ember for errors and deletions, and honey for warnings and modified files. Inline mode leaves the terminal background untouched; ink and den are used only by the split layout.
+The interface uses the Night Fur palette, taken from the mascot: ear pink for accents, nose grey for the status bar, fur grey for secondary text and bark brown for tool labels. Green, yellow and red are kept for status only (staged, modified, deleted). Koala never paints the terminal background, so it follows your own terminal theme.
 
-| Ink | Den | Line | Nose | Ear | Bark | Fur | Text | Sprout | Honey | Ember |
-|---|---|---|---|---|---|---|---|---|---|---|
-| `#0F1114` | `#14171B` | `#2A2F36` | `#2B2F36` | `#E8A0A8` | `#C9A27E` | `#9AA5B1` | `#E6E8EB` | `#8FCB7A` | `#E3B75A` | `#E7766B` |
+| Ear | Nose | Line | Bark | Fur | Text | Sprout | Honey | Ember |
+|---|---|---|---|---|---|---|---|---|
+| `#E8A0A8` | `#2B2F36` | `#2A2F36` | `#C9A27E` | `#9AA5B1` | `#E6E8EB` | `#8FCB7A` | `#E3B75A` | `#E7766B` |
 
 The thinking line rotates through short phrases every three seconds. Set `ui.status_lang` to `en`, `id`, or `mix` to choose the voice.
 
