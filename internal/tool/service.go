@@ -9,6 +9,7 @@ import (
 	"github.com/aldzikra/koala/internal/repository"
 	"github.com/aldzikra/koala/pkg/gemini"
 	"github.com/aldzikra/koala/pkg/git"
+	"github.com/aldzikra/koala/prompts"
 )
 
 // Service manages the tool registry and execution.
@@ -55,6 +56,7 @@ func NewDefaultService(repoRoot string, repoSvc *repository.Service, policies ..
 		NewGitPush(gitClient, policy),
 		NewGitPull(gitClient),
 		NewGitOps(gitClient, policy),
+		NewReadme(repoRoot, repoSvc, gitClient, prompts.FS),
 	)
 }
 

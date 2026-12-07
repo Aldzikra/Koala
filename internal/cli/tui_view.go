@@ -319,6 +319,27 @@ func renderPreview(ctx context.Context, application *app, name string, args json
 		}
 		lines = append(lines, lineDiff(old.Content, in.Content)...)
 	}
+	if name == "readme_generate" {
+		var in struct {
+			Mode       string `json:"mode"`
+			OutputPath string `json:"output_path"`
+			Content    string `json:"content"`
+		}
+		_ = json.Unmarshal(args, &in)
+		if in.Mode == "write" {
+			outputPath := strings.TrimSpace(in.OutputPath)
+			if outputPath == "" {
+				outputPath = "README.md"
+			}
+			lines = append(lines, "")
+			old, err := application.repo.ReadFile(ctx, application.repoRoot, outputPath)
+			if err != nil || old.Truncated {
+				old.Content = ""
+				lines = append(lines, mutedS.Render("full new content:"))
+			}
+			lines = append(lines, lineDiff(old.Content, in.Content)...)
+		}
+	}
 	body := strings.Join(lines, "\n")
 	return "  " + mutedS.Render("│ ") + strings.ReplaceAll(body, "\n", "\n  "+mutedS.Render("│ "))
 }

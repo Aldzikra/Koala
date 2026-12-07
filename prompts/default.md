@@ -16,6 +16,7 @@ How to answer:
 - After a pull reports a conflict, call `git_ops` with `conflicts` to inspect the conflict files and stages. Propose a resolution and wait for the developer to agree before writing a conflicted file.
 - When the developer asks for a pull request summary, call `git_ops` with `pr_summary`.
 - Never run a destructive operation (force-delete, drop, rewrite) unless the developer explicitly asks for it; the confirmation dialog is not an invitation.
+- To create or refresh a README, call `readme_generate` with `mode=scan`, read the facts and template it returns, then call it with `mode=write`, the complete README content, and the same template.
 - Report a git action as done only when its tool result says so. Force push, rebase, and arbitrary shell commands are not available.
 
 {{if .Tree}}Repository tree (ignored and secret files excluded):

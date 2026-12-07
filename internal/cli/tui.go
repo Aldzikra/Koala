@@ -511,6 +511,14 @@ func (m *model) submit(text string) tea.Cmd {
 		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
 			return m.app.gitTurn(ctx, name, strings.TrimSpace(rest))
 		})
+	case "/readme":
+		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
+			return m.app.assistant.Stream(ctx, assistant.ChatInput{
+				RepoRoot: m.app.Cfg.RepoRoot,
+				Message:  readmeMessage(rest),
+				Files:    append([]string(nil), m.app.files...),
+			})
+		})
 	default:
 		m.print("  ⎿  " + errorLine(fmt.Sprintf("unknown command %s", name)))
 	}

@@ -2,6 +2,7 @@ package cli
 
 import (
 	"fmt"
+	"strings"
 
 	"github.com/spf13/cobra"
 
@@ -98,4 +99,13 @@ func setConfig(cmd *cobra.Command, key, value string) error {
 	}
 	printSuccess(fmt.Sprintf("set %s in %s", key, path))
 	return nil
+}
+
+// readmeMessage builds the agent prompt for the /readme slash command.
+func readmeMessage(template string) string {
+	template = strings.TrimSpace(template)
+	if template == "" {
+		template = "default"
+	}
+	return fmt.Sprintf("Generate a README.md for this repository: call readme_generate with mode=scan, then write it with mode=write following the template %s.", template)
 }

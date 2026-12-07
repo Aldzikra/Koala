@@ -15,6 +15,7 @@ var commands = []menuItem{
 	{"/commit", "commit staged changes (optional: message)"},
 	{"/push", "push the current branch"},
 	{"/pull", "pull the current branch"},
+	{"/readme", "generate README.md (optional: template)"},
 	{"/model", "choose the model"},
 	{"/provider", "switch AI provider"},
 	{"/auth", "connect a provider or replace an API key"},
