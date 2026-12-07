@@ -29,9 +29,15 @@ func NewService(repoRoot string, tools ...Tool) *Service {
 	}
 }
 
-// NewDefaultService registers every built-in tool.
-func NewDefaultService(repoRoot string, repoSvc *repository.Service) *Service {
+// NewDefaultService registers every built-in tool. An optional GitOpsPolicy
+// controls the advanced git tool; without one, destructive actions stay off and
+// main/master are protected.
+func NewDefaultService(repoRoot string, repoSvc *repository.Service, policies ...GitOpsPolicy) *Service {
 	gitClient := git.New(repoRoot)
+	policy := DefaultGitOpsPolicy()
+	if len(policies) > 0 {
+		policy = policies[0]
+	}
 	return NewService(repoRoot,
 		NewReadFile(repoRoot, repoSvc),
 		NewWriteFile(repoRoot, repoSvc),
@@ -46,8 +52,9 @@ func NewDefaultService(repoRoot string, repoSvc *repository.Service) *Service {
 		NewGitSwitch(gitClient),
 		NewGitStash(gitClient),
 		NewGitFetch(gitClient),
-		NewGitPush(gitClient),
+		NewGitPush(gitClient, policy),
 		NewGitPull(gitClient),
+		NewGitOps(gitClient, policy),
 	)
 }
 

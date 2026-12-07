@@ -40,8 +40,17 @@ type Config struct {
 	DB         DBConfig      `mapstructure:"db" json:"db"`
 	Log        LogConfig     `mapstructure:"log" json:"log"`
 	Prompts    PromptsConfig `mapstructure:"prompts" json:"prompts"`
+	Git        GitConfig     `mapstructure:"git" json:"git"`
 	RepoRoot   string        `mapstructure:"repo_root" json:"repo_root"`
 	ConfigFile string        `mapstructure:"-" json:"-"`
+}
+
+// GitConfig controls what the advanced git tool may do. Destructive actions
+// stay unavailable unless AllowDestructive is explicitly enabled, and branches
+// listed in ProtectedBranches cannot be deleted or rewritten.
+type GitConfig struct {
+	AllowDestructive  bool     `mapstructure:"allow_destructive" json:"allow_destructive"`
+	ProtectedBranches []string `mapstructure:"protected_branches" json:"protected_branches"`
 }
 
 // GeminiConfig holds Google AI Studio settings. Timeout and MaxRetries apply to
@@ -154,6 +163,8 @@ func NewViper() *viper.Viper {
 	v.SetDefault("log.level", "info")
 	v.SetDefault("log.format", "json")
 	v.SetDefault("prompts.dir", "")
+	v.SetDefault("git.allow_destructive", false)
+	v.SetDefault("git.protected_branches", []string{"main", "master"})
 	v.SetDefault("repo_root", ".")
 
 	v.SetEnvPrefix("KOALA")
@@ -281,6 +292,7 @@ func (c Config) JSON() (string, error) {
 		DB       DBConfig      `json:"db"`
 		Log      LogConfig     `json:"log"`
 		Prompts  PromptsConfig `json:"prompts"`
+		Git      GitConfig     `json:"git"`
 		RepoRoot string        `json:"repo_root"`
 	}{}
 	view.Provider, view.Model = c.Provider, c.Active().Model
@@ -296,6 +308,7 @@ func (c Config) JSON() (string, error) {
 	view.DB = redacted.DB
 	view.Log = redacted.Log
 	view.Prompts = redacted.Prompts
+	view.Git = redacted.Git
 	view.RepoRoot = redacted.RepoRoot
 
 	b, err := json.MarshalIndent(view, "", "  ")
@@ -322,6 +335,8 @@ var knownKeys = map[string]bool{
 	"log.level":                true,
 	"log.format":               true,
 	"prompts.dir":              true,
+	"git.allow_destructive":    true,
+	"git.protected_branches":   true,
 	"repo_root":                true,
 }
 
@@ -392,6 +407,10 @@ func (c Config) Value(key string) (any, bool) {
 		return c.Log.Format, true
 	case "prompts.dir":
 		return c.Prompts.Dir, true
+	case "git.allow_destructive":
+		return c.Git.AllowDestructive, true
+	case "git.protected_branches":
+		return c.Git.ProtectedBranches, true
 	case "repo_root":
 		return c.RepoRoot, true
 	default:
@@ -467,6 +486,20 @@ func normalize(c *Config) error {
 	c.Log.Level = strings.ToLower(strings.TrimSpace(c.Log.Level))
 	c.Log.Format = strings.ToLower(strings.TrimSpace(c.Log.Format))
 	c.HTTP.Mode = strings.ToLower(strings.TrimSpace(c.HTTP.Mode))
+
+	protected := make([]string, 0, len(c.Git.ProtectedBranches))
+	seen := make(map[string]bool, len(c.Git.ProtectedBranches))
+	for _, raw := range c.Git.ProtectedBranches {
+		for _, name := range strings.Split(raw, ",") {
+			name = strings.TrimSpace(name)
+			if name == "" || seen[name] {
+				continue
+			}
+			seen[name] = true
+			protected = append(protected, name)
+		}
+	}
+	c.Git.ProtectedBranches = protected
 	return nil
 }
 

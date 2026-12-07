@@ -171,7 +171,11 @@ func buildApp(ctx context.Context, cfg *config.Config) (*app, error) {
 
 	repoRoot := resolveRepoRoot(cfg)
 	repoSvc := repository.NewService(repository.Options{})
-	toolSvc := tool.NewDefaultService(repoRoot, repoSvc)
+	toolSvc := tool.NewDefaultService(repoRoot, repoSvc, tool.GitOpsPolicy{
+		AllowDestructive:  cfg.Git.AllowDestructive,
+		ProtectedBranches: cfg.Git.ProtectedBranches,
+	})
+	setProtectedBranches(cfg.Git.ProtectedBranches)
 
 	provider := llm.NewSwitch(client)
 	confirms := make(chan confirmRequest)

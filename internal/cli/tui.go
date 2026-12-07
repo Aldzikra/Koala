@@ -16,6 +16,7 @@ import (
 
 	"github.com/aldzikra/koala/internal/assistant"
 	"github.com/aldzikra/koala/internal/session"
+	toolpkg "github.com/aldzikra/koala/internal/tool"
 )
 
 // permissionMode decides which tools run without asking. It lasts for this
@@ -357,20 +358,27 @@ func (m *model) interrupt() {
 // --- permissions --------------------------------------------------------
 
 // autoAnswer reports whether a tool can be answered without asking.
-func (m *model) autoAnswer(tool string) (allow, decided bool) {
+func (m *model) autoAnswer(req confirmRequest) (allow, decided bool) {
 	switch {
 	case m.interrupted:
 		return false, true
 	case m.mode == modePlan:
+		// Read-only actions never ask in the first place. If a tool is
+		// argument-dependent, honour its read-only verdict explicitly.
+		if m.app.tools != nil {
+			if t, ok := m.app.tools.Get(req.tool); ok && !toolpkg.NeedsConfirmation(t, req.args) {
+				return true, true
+			}
+		}
 		return false, true
-	case m.mode == modeAll, m.allowed[tool], m.mode == modeEdits && tool == "write_file":
+	case m.mode == modeAll, m.allowed[req.tool], m.mode == modeEdits && req.tool == "write_file":
 		return true, true
 	}
 	return false, false
 }
 
 func (m *model) handleConfirm(req confirmRequest) tea.Cmd {
-	if allow, decided := m.autoAnswer(req.tool); decided {
+	if allow, decided := m.autoAnswer(req); decided {
 		req.reply <- allow
 		return m.wait()
 	}
@@ -433,7 +441,7 @@ func (m *model) dialogKey(msg tea.KeyMsg) tea.Cmd {
 	case "shift+tab":
 		// Same shortcut as the input: move to the next mode, then re-decide.
 		m.cycleMode()
-		if allow, decided := m.autoAnswer(m.dialog.req.tool); decided && allow {
+		if allow, decided := m.autoAnswer(m.dialog.req); decided && allow {
 			return m.answer(0)
 		}
 	case "4", "n", "esc", "ctrl+c":

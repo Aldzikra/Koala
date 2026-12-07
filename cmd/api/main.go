@@ -75,7 +75,10 @@ func run() error {
 		return fmt.Errorf("resolve repo root: %w", err)
 	}
 	repoSvc := repository.NewService(repository.Options{})
-	toolSvc := tool.NewDefaultService(repoRoot, repoSvc)
+	toolSvc := tool.NewDefaultService(repoRoot, repoSvc, tool.GitOpsPolicy{
+		AllowDestructive:  cfg.Git.AllowDestructive,
+		ProtectedBranches: cfg.Git.ProtectedBranches,
+	})
 
 	assistantSvc := assistant.NewService(
 		client,

@@ -21,5 +21,13 @@ http:
   addr: 127.0.0.1:8080
   mode: release
 
+# git controls the advanced git_ops tool. Destructive actions (force branch
+# deletion, dropping stashes) are disabled unless explicitly allowed.
+git:
+  allow_destructive: false
+  protected_branches:
+    - main
+    - master
+
 log:
   level: info

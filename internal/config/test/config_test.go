@@ -48,6 +48,8 @@ func TestLoadDefaults(t *testing.T) {
 	assert.Equal(t, "json", cfg.Log.Format)
 	assert.Empty(t, cfg.Gemini.APIKey)
 	assert.True(t, filepath.IsAbs(cfg.RepoRoot))
+	assert.False(t, cfg.Git.AllowDestructive)
+	assert.Equal(t, []string{"main", "master"}, cfg.Git.ProtectedBranches)
 }
 
 func TestLoadPrecedence(t *testing.T) {

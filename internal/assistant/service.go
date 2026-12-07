@@ -375,7 +375,7 @@ func (s *Service) runTool(ctx context.Context, name string, args json.RawMessage
 	if !ok {
 		return tool.Result{Error: "tool not found: " + name}
 	}
-	if t.RequiresConfirmation() &&
+	if tool.NeedsConfirmation(t, args) &&
 		(s.options.ConfirmationPrompt == nil || !s.options.ConfirmationPrompt(ctx, name, args)) {
 		return tool.Result{Error: "not approved by the user"}
 	}

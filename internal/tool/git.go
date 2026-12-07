@@ -149,10 +149,18 @@ func (t *GitCommitTool) Run(ctx context.Context, args json.RawMessage) (Result, 
 
 type GitPushTool struct {
 	gitClient *git.Client
+	policy    GitOpsPolicy
 }
 
-func NewGitPush(gitClient *git.Client) *GitPushTool {
-	return &GitPushTool{gitClient: gitClient}
+func NewGitPush(gitClient *git.Client, policies ...GitOpsPolicy) *GitPushTool {
+	policy := DefaultGitOpsPolicy()
+	if len(policies) > 0 {
+		policy = policies[0]
+	}
+	if policy.ProtectedBranches == nil {
+		policy.ProtectedBranches = DefaultGitOpsPolicy().ProtectedBranches
+	}
+	return &GitPushTool{gitClient: gitClient, policy: policy}
 }
 func (t *GitPushTool) Name() string               { return "git_push" }
 func (t *GitPushTool) Description() string        { return "Push branch to remote (requires confirmation)" }
@@ -179,6 +187,9 @@ func (t *GitPushTool) Run(ctx context.Context, args json.RawMessage) (Result, er
 	err := t.gitClient.Push(ctx, git.PushOptions{Remote: in.Remote, Branch: in.Branch, SetUpstream: in.SetUpstream})
 	if err != nil {
 		return Result{Error: err.Error()}, nil
+	}
+	if t.policy.protected(in.Branch) {
+		return Result{Content: "Successfully pushed to remote (protected branch)"}, nil
 	}
 	return Result{Content: "Successfully pushed to remote"}, nil
 }

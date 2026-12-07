@@ -31,6 +31,30 @@ var (
 	mutedS = lipgloss.NewStyle().Foreground(muted)
 )
 
+var (
+	protectedBranches = []string{"main", "master"}
+)
+
+// setProtectedBranches mirrors the git policy into the preview so a push to a
+// protected branch is visibly called out before approval.
+func setProtectedBranches(branches []string) {
+	if len(branches) == 0 {
+		protectedBranches = nil
+		return
+	}
+	protectedBranches = append([]string(nil), branches...)
+}
+
+func isProtectedBranch(name string) bool {
+	name = strings.TrimSpace(name)
+	for _, branch := range protectedBranches {
+		if strings.TrimSpace(branch) == name {
+			return true
+		}
+	}
+	return false
+}
+
 // confirmLines lists every tool argument so nothing is approved unseen.
 func confirmLines(name string, raw json.RawMessage) []string {
 	var args map[string]any
@@ -53,10 +77,15 @@ func confirmLines(name string, raw json.RawMessage) []string {
 			}
 			value = strings.Join(parts, ", ")
 		}
-		if name == "write_file" && key == "content" {
+		if (name == "write_file" || name == "readme_generate") && key == "content" {
 			value = fmt.Sprintf("%d lines", strings.Count(strings.TrimSuffix(value, "\n"), "\n")+1)
 		}
 		lines = append(lines, strings.Split(sanitize(key+": "+value), "\n")...)
+	}
+	if name == "git_push" {
+		if branch, ok := args["branch"].(string); ok && isProtectedBranch(branch) {
+			lines = append(lines, "! protected branch")
+		}
 	}
 	return lines
 }

@@ -287,6 +287,21 @@ func renderPreview(ctx context.Context, application *app, name string, args json
 	if len(lines) == 0 && (name == "git_push" || name == "git_pull") {
 		lines = []string{"current branch · default remote"}
 	}
+	if name == "git_push" {
+		var in struct {
+			Branch string `json:"branch"`
+		}
+		_ = json.Unmarshal(args, &in)
+		branch := strings.TrimSpace(in.Branch)
+		if branch == "" {
+			if current, err := git.New(application.repoRoot).CurrentBranch(ctx); err == nil {
+				branch = current
+			}
+		}
+		if branch != "" && isProtectedBranch(branch) && !containsLine(lines, "! protected branch") {
+			lines = append(lines, "! protected branch")
+		}
+	}
 	for i, line := range lines {
 		lines[i] = ansi.Wrap(line, max(width-6, 20), "")
 	}
@@ -306,6 +321,15 @@ func renderPreview(ctx context.Context, application *app, name string, args json
 	}
 	body := strings.Join(lines, "\n")
 	return "  " + mutedS.Render("│ ") + strings.ReplaceAll(body, "\n", "\n  "+mutedS.Render("│ "))
+}
+
+func containsLine(lines []string, want string) bool {
+	for _, line := range lines {
+		if strings.TrimSpace(line) == want {
+			return true
+		}
+	}
+	return false
 }
 
 // lineDiff shows the changed region between two texts.

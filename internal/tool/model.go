@@ -22,3 +22,16 @@ type Tool interface {
 	RequiresConfirmation() bool
 	Run(ctx context.Context, args json.RawMessage) (Result, error)
 }
+
+// ArgsConfirmer is implemented by tools whose confirmation depends on arguments.
+type ArgsConfirmer interface {
+	NeedsConfirmation(args json.RawMessage) bool
+}
+
+// NeedsConfirmation reports whether running t with args needs user approval.
+func NeedsConfirmation(t Tool, args json.RawMessage) bool {
+	if c, ok := t.(ArgsConfirmer); ok {
+		return c.NeedsConfirmation(args)
+	}
+	return t.RequiresConfirmation()
+}

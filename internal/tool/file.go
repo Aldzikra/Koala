@@ -81,12 +81,18 @@ func (t *WriteFileTool) Run(ctx context.Context, args json.RawMessage) (Result, 
 	if err := json.Unmarshal(args, &in); err != nil {
 		return Result{}, fmt.Errorf("invalid arguments: %w", err)
 	}
-	res, err := t.repoSvc.WriteFile(ctx, t.repoRoot, in.Path, in.Content)
+	res, err := writeRepoFile(ctx, t.repoSvc, t.repoRoot, in.Path, in.Content)
 	if err != nil {
 		return Result{Error: err.Error()}, nil
 	}
 	msg := fmt.Sprintf("Successfully wrote %d bytes to %s (created: %v)", res.Bytes, res.Path, res.Created)
 	return Result{Content: msg}, nil
+}
+
+// writeRepoFile is the single sandboxed write path shared by write_file and
+// readme_generate.
+func writeRepoFile(ctx context.Context, repoSvc *repository.Service, root, relPath, content string) (repository.WriteResult, error) {
+	return repoSvc.WriteFile(ctx, root, relPath, content)
 }
 
 type ListDirTool struct {

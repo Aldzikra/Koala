@@ -38,10 +38,55 @@ type BranchInfo struct {
 	Name     string
 	Current  bool
 	Upstream string
+	Ahead    int
+	Behind   int
 }
 
 // StashOptions configures git stash actions.
 type StashOptions struct {
 	Action  string // "push" or "pop"
 	Message string
+}
+
+// FileStat is one entry from a diff summary. Status is the first letter of the
+// git name-status code: A, M, D or R. Renames carry the previous path in
+// OldPath.
+type FileStat struct {
+	Path    string
+	OldPath string
+	Status  string
+	Added   int
+	Deleted int
+	Binary  bool
+}
+
+// Hunk is one unified-diff hunk together with the file header needed by
+// git apply.
+type Hunk struct {
+	Index  int
+	Header string
+	Patch  string
+}
+
+// StashEntry is one entry from git stash list.
+type StashEntry struct {
+	Ref     string
+	Message string
+}
+
+// BlameLine is one annotated line from git blame.
+type BlameLine struct {
+	Commit  string
+	Author  string
+	Date    string
+	Line    int
+	Text    string
+	Summary string
+}
+
+// Backup is a ref under refs/koala/backup.
+type Backup struct {
+	Ref  string
+	Hash string
+	Date string
 }
