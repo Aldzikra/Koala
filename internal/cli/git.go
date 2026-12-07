@@ -91,7 +91,7 @@ func commit(ctx context.Context, cfg *config.Config, o commitOptions) error {
 			return nil
 		}
 		// ponytail: one-line edit; open $EDITOR if multi-line edits are needed.
-		fmt.Print(leafB.Render("  message › "))
+		fmt.Print(earB.Render("  message › "))
 		if edited, editErr := readLine(ctx); editErr == nil && strings.TrimSpace(edited) != "" {
 			message = strings.TrimSpace(edited)
 		}

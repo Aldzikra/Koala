@@ -386,7 +386,7 @@ func readSecret(ctx context.Context, provider config.Provider) (string, error) {
 	if provider.KeyOptional {
 		note = "(hidden, enter for none) "
 	}
-	fmt.Fprint(os.Stderr, leafB.Render(provider.Name+" API key › ")+furS.Render(note))
+	fmt.Fprint(os.Stderr, earB.Render(provider.Name+" API key › ")+furS.Render(note))
 	secret, err := term.ReadPassword(os.Stdin.Fd())
 	fmt.Fprintln(os.Stderr)
 	return strings.TrimSpace(string(secret)), err

@@ -18,23 +18,28 @@ import (
 )
 
 var (
-	leaf   = lipgloss.Color("#7FB8A4")
-	canopy = lipgloss.Color("#3E6B5A")
-	bark   = lipgloss.Color("#C9A27E")
+	ink    = lipgloss.Color("#0F1114")
+	den    = lipgloss.Color("#14171B")
+	line   = lipgloss.Color("#2A2F36")
+	nose   = lipgloss.Color("#2B2F36")
+	ear    = lipgloss.Color("#E8A0A8")
 	fur    = lipgloss.Color("#9AA5B1")
+	bark   = lipgloss.Color("#C9A27E")
+	text   = lipgloss.Color("#E6E8EB")
 	sprout = lipgloss.Color("#8FCB7A")
-	ember  = lipgloss.Color("#E7766B")
 	honey  = lipgloss.Color("#E3B75A")
+	ember  = lipgloss.Color("#E7766B")
 
-	bold      = lipgloss.NewStyle().Bold(true)
-	leafS     = lipgloss.NewStyle().Foreground(leaf)
-	leafB     = bold.Foreground(leaf)
-	barkS     = lipgloss.NewStyle().Foreground(bark)
-	furS      = lipgloss.NewStyle().Foreground(fur)
-	sproutS   = lipgloss.NewStyle().Foreground(sprout)
-	emberS    = lipgloss.NewStyle().Foreground(ember)
-	honeyS    = lipgloss.NewStyle().Foreground(honey)
-	canopyBar = lipgloss.NewStyle().Background(canopy).Foreground(lipgloss.Color("#E8F1EC"))
+	bold    = lipgloss.NewStyle().Bold(true)
+	earS    = lipgloss.NewStyle().Foreground(ear)
+	earB    = bold.Foreground(ear)
+	lineS   = lipgloss.NewStyle().Foreground(line)
+	noseBar = lipgloss.NewStyle().Background(nose).Foreground(text)
+	barkS   = lipgloss.NewStyle().Foreground(bark)
+	furS    = lipgloss.NewStyle().Foreground(fur)
+	sproutS = lipgloss.NewStyle().Foreground(sprout)
+	emberS  = lipgloss.NewStyle().Foreground(ember)
+	honeyS  = lipgloss.NewStyle().Foreground(honey)
 )
 
 var (
@@ -129,9 +134,9 @@ func clearTerminal() {
 }
 
 func printBox(title string, lines []string) {
-	body := append([]string{leafB.Render(title)}, lines...)
+	body := append([]string{earB.Render(title)}, lines...)
 	fmt.Println(lipgloss.NewStyle().
-		Border(lipgloss.RoundedBorder()).BorderForeground(leaf).
+		Border(lipgloss.RoundedBorder()).BorderForeground(ear).
 		Padding(0, 1).MarginLeft(2).
 		Width(min(termWidth()-6, 96)).Render(strings.Join(body, "\n")))
 }
@@ -190,7 +195,7 @@ func readLine(ctx context.Context) (string, error) {
 const clearLine = "\r\x1b[K"
 
 func printSpinner(frame int) {
-	fmt.Print(clearLine + "  " + leafB.Render(spinnerFrames[frame%len(spinnerFrames)]) +
+	fmt.Print(clearLine + "  " + earB.Render(spinnerFrames[frame%len(spinnerFrames)]) +
 		furS.Render(" thinking… ctrl+c to stop"))
 }
 

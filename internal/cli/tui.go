@@ -134,7 +134,7 @@ func newModel(ctx context.Context, application *app, print func(string)) *model 
 		return "  "
 	})
 	input.FocusedStyle = textarea.Style{
-		Prompt: leafB, Placeholder: furS,
+		Prompt: earB, Placeholder: furS,
 		Text: lipgloss.NewStyle(), CursorLine: lipgloss.NewStyle(),
 	}
 	input.KeyMap.InsertNewline = key.NewBinding(key.WithKeys("alt+enter", "ctrl+j"))
@@ -354,7 +354,7 @@ func (m *model) printText(text string) {
 			return
 		}
 		m.inText = true
-		text = "\n" + leafB.Render("koala ›") + " " + strings.TrimPrefix(text, "  ")
+		text = "\n" + earB.Render("koala ›") + " " + strings.TrimPrefix(text, "  ")
 	}
 	if text != "" {
 		m.print(strings.TrimSuffix(text, "\n"))

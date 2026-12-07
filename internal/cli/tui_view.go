@@ -50,7 +50,7 @@ func (m *model) View() string {
 			if m.inText {
 				out = append(out, partial)
 			} else {
-				out = append(out, "", leafB.Render("koala ›")+" "+strings.TrimPrefix(partial, "  "))
+				out = append(out, "", earB.Render("koala ›")+" "+strings.TrimPrefix(partial, "  "))
 			}
 		}
 		spinner := spinnerFrames[m.frame%len(spinnerFrames)]
@@ -62,7 +62,7 @@ func (m *model) View() string {
 				suffix = "(waiting for you)"
 			}
 		}
-		out = append(out, "", leafB.Render(spinner+" "+status)+furS.Render(" "+suffix))
+		out = append(out, "", earB.Render(spinner+" "+status)+furS.Render(" "+suffix))
 	}
 	for _, queued := range m.queue {
 		first, _, _ := strings.Cut(queued, "\n")
@@ -74,7 +74,7 @@ func (m *model) View() string {
 	if m.dialog != nil {
 		out = append(out, m.viewDialog()...)
 	} else {
-		borderColor := leaf
+		borderColor := ear
 		if m.working() {
 			borderColor = fur
 		}
@@ -114,7 +114,7 @@ func (m *model) statusBar() string {
 	if width := lipgloss.Width(line); width < m.width {
 		line += strings.Repeat(" ", m.width-width)
 	}
-	return canopyBar.Render(line)
+	return noseBar.Render(line)
 }
 
 func formatTokens(n int) string {
@@ -129,8 +129,8 @@ func (m *model) viewDialog() []string {
 	width := max(min(m.width, 96), 40)
 	inner := width - 2
 	out := []string{
-		leafS.Render("┌┄ ") + leafB.Render("permission") +
-			leafS.Render(" "+strings.Repeat("┄", max(inner-13, 0))+"┐"),
+		earS.Render("┌┄ ") + earB.Render("permission") +
+			earS.Render(" "+strings.Repeat("┄", max(inner-13, 0))+"┐"),
 	}
 	add := func(text string) {
 		content := " " + text
@@ -138,7 +138,7 @@ func (m *model) viewDialog() []string {
 			content = " " + ansi.Truncate(text, inner-1, "…")
 		}
 		pad := inner - lipgloss.Width(content)
-		out = append(out, leafS.Render("┆")+content+strings.Repeat(" ", max(pad, 0))+leafS.Render("┆"))
+		out = append(out, earS.Render("┆")+content+strings.Repeat(" ", max(pad, 0))+earS.Render("┆"))
 	}
 
 	name := m.dialog.req.tool
@@ -158,7 +158,7 @@ func (m *model) viewDialog() []string {
 		line := option
 		switch {
 		case i == m.dialog.cursor && enabled:
-			add(canopyBar.Render(" " + line + " "))
+			add(noseBar.Render(" " + line + " "))
 			continue
 		case i == m.dialog.cursor:
 			line = furS.Render(line + " (type the branch name)")
@@ -168,7 +168,7 @@ func (m *model) viewDialog() []string {
 		add("  " + line)
 	}
 	add(furS.Render("↑↓ select · enter confirm · esc cancel"))
-	out = append(out, leafS.Render("└"+strings.Repeat("┄", max(inner, 0))+"┘"))
+	out = append(out, earS.Render("└"+strings.Repeat("┄", max(inner, 0))+"┘"))
 	return out
 }
 
@@ -208,7 +208,7 @@ func (m *model) viewFooter() []string {
 			item := m.menu[i]
 			line := ansi.Truncate(fmt.Sprintf("  %-14s %s", item.value, item.help), m.width-1, "…")
 			if i == m.menuCursor {
-				out = append(out, canopyBar.Render(line))
+				out = append(out, noseBar.Render(line))
 			} else {
 				out = append(out, furS.Render(line))
 			}
@@ -261,7 +261,7 @@ func renderWelcome(ctx context.Context, application *app) string {
 	face := mascot()
 	room := max(termWidth()-lipgloss.Width(face[0])-6, 20)
 	text := []string{
-		leafB.Render("koala") + leafB.Render("  v"+strings.TrimPrefix(version.Version, "v")),
+		earB.Render("koala") + earB.Render("  v"+strings.TrimPrefix(version.Version, "v")),
 		furS.Render(sanitize(application.Cfg.Active().Name) + " · " + sanitize(application.Cfg.Active().Model)),
 		furS.Render(ansi.Truncate(sanitize(location), room, "…")),
 	}
@@ -484,7 +484,7 @@ func errorLine(message string) string {
 func renderHelp() string {
 	var sb strings.Builder
 	for _, command := range commands {
-		_, _ = fmt.Fprintf(&sb, "  %s %s\n", leafB.Render(fmt.Sprintf("%-14s", command.value)), furS.Render(command.help))
+		_, _ = fmt.Fprintf(&sb, "  %s %s\n", earB.Render(fmt.Sprintf("%-14s", command.value)), furS.Render(command.help))
 	}
 	sb.WriteString("\n")
 	for _, row := range shortcuts {

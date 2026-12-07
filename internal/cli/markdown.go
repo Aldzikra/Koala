@@ -72,7 +72,7 @@ func (m *markdown) line(line string) string {
 		return "  " + furS.Render("│ ") + barkS.Render(line)
 	}
 	if match := headingPattern.FindStringSubmatch(line); match != nil {
-		return m.wrap(leafB.Render(match[1]), "  ", "  ")
+		return m.wrap(earB.Render(match[1]), "  ", "  ")
 	}
 	if match := bulletPattern.FindStringSubmatch(line); match != nil {
 		mark := match[2]
