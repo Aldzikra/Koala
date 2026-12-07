@@ -11,9 +11,9 @@ import (
 
 	"github.com/aldzikra/koala/internal/assistant"
 	"github.com/aldzikra/koala/internal/config"
-	"github.com/aldzikra/koala/internal/llm"
+	"github.com/aldzikra/koala/internal/provider"
 	"github.com/aldzikra/koala/pkg/git"
-	llmtypes "github.com/aldzikra/koala/pkg/llm"
+	"github.com/aldzikra/koala/pkg/llm"
 )
 
 const maxCommitDiffBytes = 100 << 10
@@ -109,16 +109,16 @@ func generateCommitMessage(ctx context.Context, cfg *config.Config, diff string)
 	if err := cfg.ValidateForChat(); err != nil {
 		return "", err
 	}
-	client, err := llm.New(ctx, cfg)
+	client, err := provider.New(ctx, cfg)
 	if err != nil {
 		return "", err
 	}
 	if len(diff) > maxCommitDiffBytes {
 		diff = strings.ToValidUTF8(diff[:maxCommitDiffBytes], "") + "\n(diff truncated)"
 	}
-	resp, err := client.Chat(ctx, llmtypes.ChatRequest{
+	resp, err := client.Chat(ctx, llm.ChatRequest{
 		SystemInstruction: "Write a concise conventional commit message (feat:, fix:, chore:, ...) for the git diff. Output only the message, without markdown.",
-		Messages:          []llmtypes.Message{{Role: llmtypes.RoleUser, Content: diff}},
+		Messages:          []llm.Message{{Role: llm.RoleUser, Content: diff}},
 	})
 	if err != nil {
 		return "", err

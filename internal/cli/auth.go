@@ -13,8 +13,8 @@ import (
 	"github.com/spf13/cobra"
 
 	"github.com/aldzikra/koala/internal/config"
-	"github.com/aldzikra/koala/internal/llm"
-	llmtypes "github.com/aldzikra/koala/pkg/llm"
+	"github.com/aldzikra/koala/internal/provider"
+	"github.com/aldzikra/koala/pkg/llm"
 )
 
 const checkTimeout = 20 * time.Second
@@ -203,7 +203,7 @@ func connect(ctx context.Context, cfg *config.Config, o authOptions) error {
 // checkAndPickModel lists the models, lets the user choose, and tries the choice.
 func checkAndPickModel(ctx context.Context, cfg *config.Config, model string, interactive bool) (string, error) {
 	current := cfg.Active().Model
-	client, err := llm.New(ctx, cfg)
+	client, err := provider.New(ctx, cfg)
 	if err != nil {
 		return "", err
 	}
@@ -229,14 +229,14 @@ func checkAndPickModel(ctx context.Context, cfg *config.Config, model string, in
 	}
 
 	cfg.ModelOverride = model
-	if client, err = llm.New(ctx, cfg); err != nil {
+	if client, err = provider.New(ctx, cfg); err != nil {
 		return "", err
 	}
 	// Some providers list models without checking the key, so ask for a word.
 	pingCtx, cancelPing := context.WithTimeout(ctx, checkTimeout)
 	defer cancelPing()
-	_, err = client.Chat(pingCtx, llmtypes.ChatRequest{
-		Messages: []llmtypes.Message{{Role: llmtypes.RoleUser, Content: "Reply with: ok"}},
+	_, err = client.Chat(pingCtx, llm.ChatRequest{
+		Messages: []llm.Message{{Role: llm.RoleUser, Content: "Reply with: ok"}},
 	})
 	switch {
 	case err == nil:
@@ -302,7 +302,7 @@ func newModelCmd() *cobra.Command {
 				fmt.Println(active.Model)
 				return nil
 			} else {
-				client, err := llm.New(cmd.Context(), cfg)
+				client, err := provider.New(cmd.Context(), cfg)
 				if err != nil {
 					return err
 				}
@@ -364,7 +364,7 @@ func unknownProvider(id string) error {
 }
 
 func rejectsKey(err error) bool {
-	var apiErr *llmtypes.Error
+	var apiErr *llm.Error
 	return errors.As(err, &apiErr) &&
 		(apiErr.StatusCode == 401 || apiErr.StatusCode == 403 || apiErr.StatusCode == 400 && mentionsKey(apiErr.Message))
 }

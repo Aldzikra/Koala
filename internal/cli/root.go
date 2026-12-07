@@ -13,8 +13,8 @@ import (
 
 	"github.com/aldzikra/koala/internal/assistant"
 	"github.com/aldzikra/koala/internal/config"
-	"github.com/aldzikra/koala/internal/llm"
 	"github.com/aldzikra/koala/internal/prompt"
+	"github.com/aldzikra/koala/internal/provider"
 	"github.com/aldzikra/koala/internal/repository"
 	"github.com/aldzikra/koala/internal/session"
 	"github.com/aldzikra/koala/internal/tool"
@@ -46,7 +46,7 @@ type app struct {
 	files     []string
 	repoRoot  string
 	Confirms  chan confirmRequest
-	provider  *llm.Switch
+	provider  *provider.Switch
 	repo      *repository.Service
 	tools     *tool.Service
 }
@@ -169,7 +169,7 @@ func buildApp(ctx context.Context, cfg *config.Config) (*app, error) {
 		return nil, err
 	}
 
-	client, err := llm.New(ctx, cfg)
+	client, err := provider.New(ctx, cfg)
 	if err != nil {
 		_ = db.Close()
 		return nil, err
@@ -183,11 +183,11 @@ func buildApp(ctx context.Context, cfg *config.Config) (*app, error) {
 	})
 	setProtectedBranches(cfg.Git.ProtectedBranches)
 
-	provider := llm.NewSwitch(client)
+	clientSwitch := provider.NewSwitch(client)
 	confirms := make(chan confirmRequest)
 	sessionSvc := session.NewService(session.NewRepository(db))
 	assistantSvc := assistant.NewService(
-		provider,
+		clientSwitch,
 		sessionSvc,
 		promptSvc,
 		repoSvc,
@@ -210,7 +210,7 @@ func buildApp(ctx context.Context, cfg *config.Config) (*app, error) {
 		Confirms:  confirms,
 		repo:      repoSvc,
 		tools:     toolSvc,
-		provider:  provider,
+		provider:  clientSwitch,
 		files:     append([]string(nil), opts.files...),
 	}, nil
 }
@@ -255,7 +255,7 @@ func (a *app) reload(ctx context.Context) error {
 	if err := cfg.ValidateForChat(); err != nil {
 		return err
 	}
-	client, err := llm.New(ctx, cfg)
+	client, err := provider.New(ctx, cfg)
 	if err != nil {
 		return err
 	}

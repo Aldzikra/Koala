@@ -16,8 +16,8 @@ import (
 
 	"github.com/aldzikra/koala/internal/assistant"
 	"github.com/aldzikra/koala/internal/config"
-	"github.com/aldzikra/koala/internal/llm"
 	"github.com/aldzikra/koala/internal/prompt"
+	"github.com/aldzikra/koala/internal/provider"
 	"github.com/aldzikra/koala/internal/repository"
 	"github.com/aldzikra/koala/internal/session"
 	"github.com/aldzikra/koala/internal/tool"
@@ -62,7 +62,7 @@ func run() error {
 		return err
 	}
 
-	client, err := llm.New(context.Background(), cfg)
+	client, err := provider.New(context.Background(), cfg)
 	if err != nil {
 		return err
 	}
