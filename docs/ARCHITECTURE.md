@@ -48,6 +48,7 @@ Di MVP, CLI dan API bisa berjalan dalam satu proses (CLI memanggil service secar
 | **Assistant** | `internal/assistant` | Menerima pesan user, membangun konteks, menjalankan loop LLM ↔ tool, menyimpan hasil ke session |
 | **Gemini** | `pkg/gemini` | Wrapper client Google AI Studio: chat, stream, function calling, retry, mapping error |
 | **Tool** | `internal/tool` | Registry tools, validasi argumen, sandbox path, eksekusi, kebijakan konfirmasi |
+| **Project scanner** | `internal/projectscan` | Deteksi deterministik fakta proyek (manifest, task, env, route, lisensi, aset, tree, README) untuk `readme_generate`; hanya stdlib dan `pkg/` netral |
 | **Repository** | `internal/repository` | Konteks repository: tree, file, git status/diff (fitur domain, bukan data-access layer) |
 | **Prompt** | `internal/prompt` | Memuat dan merender template system prompt dari `prompts/` |
 | **Session** | `internal/session` | Satu sesi aktif per repo: riwayat, lanjut, clear |
@@ -57,6 +58,23 @@ Di MVP, CLI dan API bisa berjalan dalam satu proses (CLI memanggil service secar
 | **Sidebar** | `internal/cli/sidebar.go` | Panel BRANCH, CHANGES, PLAN, CONTEXT; transisi rencana dari event tool |
 | **Config** | `internal/config` | Memuat konfigurasi dari env, file, flag (viper) |
 | **Logger** | `pkg/logger` | Structured logging (slog), redaksi secret |
+
+## Tool Layer Patterns
+
+- Setiap tool meng-embed `spec` (nama, deskripsi, konfirmasi, schema) dari
+  `internal/tool/model.go`. Struct tool hanya mengimplementasikan `Run`, dan
+  `NeedsConfirmation` bila konfirmasi bergantung pada argumen.
+- Argumen didekode lewat `decodeArgs[T]` untuk tool strict, atau
+  `decodeArgsLenient[T]` untuk tool yang sejak awal toleran terhadap argumen
+  kosong/tidak valid. Perilaku per tool tidak berubah.
+- `git_ops` memakai tabel `handlers()` yang memetakan action ke handler.
+  Action tak dikenal mengembalikan error yang sama seperti switch sebelumnya.
+  Implementasinya dipecah per area: diff, commit, branch, stash, inspect,
+  format, dan policy.
+- `readme_generate` adalah pembungkus tipis. Adapter `Source` di
+  `internal/tool/readme_source.go` membaca repository sekali, lalu
+  `projectscan.Scan` mengembalikan `Facts`. Tipe fakta tetap diekspor dari
+  package `tool` sebagai alias agar API publik tidak berubah.
 
 ## Request Flow
 

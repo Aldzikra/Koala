@@ -125,3 +125,60 @@ Two pre-existing CLI tests asserted a stale palette. Their expectations were
 aligned to the current bright theme before the goldens were captured, so the
 baseline reflects the code as it actually renders today. No production colour
 values changed.
+
+## Phase 2 results (internal/tool)
+
+- Date: 2026-12-07
+- Extraction commit: `5026485`
+- Scope: `internal/tool` plus the new `internal/projectscan`
+
+### Coverage
+
+`make coverage-check` now uses the meaningful total:
+
+```sh
+go test ./... -coverpkg=./... -coverprofile=coverage.out
+```
+
+| Run | Before phase 2 | After phase 2 |
+| --- | --- | --- |
+| `-coverpkg=./...` total | 70.6% | **72.4%** |
+
+Package-level numbers from the dedicated suites:
+
+| Command | Coverage |
+| --- | --- |
+| `go test ./internal/tool/test -coverpkg=./internal/tool` | 84.9% |
+| `go test ./internal/projectscan/test -coverpkg=./internal/projectscan` | 91.7% |
+| `go test ./internal/tool/test -coverpkg=./internal/projectscan` | 67.5% |
+
+The new detector tests both raise the total and give `internal/projectscan`
+its own fast feedback loop; the tool suite still exercises the scanner through
+`readme_generate`.
+
+### Files and functions
+
+| Item | Before phase 2 | After phase 2 |
+| --- | --- | --- |
+| Largest file | `internal/tool/readme.go` 1,295 lines | `internal/projectscan/scan.go` 319 lines |
+| Largest tool file | `internal/tool/git_ops.go` 1,030 lines | `internal/tool/gitops_inspect.go` 269 lines |
+| Longest function | `collectFacts` 154 lines | `ReadmeTool.write` 58 lines |
+| Tool README wrapper | `readme.go` 1,295 lines | `readme.go` 210 lines + `readme_source.go` 88 + `readme_facts.go` 55 |
+
+No function in `internal/tool` or `internal/projectscan` exceeds 60 lines after
+the split. `renderProjectTree` (68 lines) was split into path insertion, tree
+walking, and child sorting helpers.
+
+### Safety nets added
+
+- `internal/tool/test/declarations_test.go` +
+  `internal/tool/test/testdata/declarations.golden` (610 lines): every tool
+  name, description, and schema must stay byte-identical.
+- `internal/tool/test/readme_scan_golden_test.go` +
+  `internal/tool/test/testdata/readme_scan.golden` (127 lines): the full
+  `readme_generate` scan payload must stay byte-identical before and after the
+  `projectscan` extraction.
+
+Both goldens pass without `-update`, and `make golden` (CLI transcripts) still
+passes unchanged.
+
