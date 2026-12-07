@@ -11,7 +11,7 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-var updateDeclarations = flag.Bool("update", false, "update golden files")
+var updateToolGolden = flag.Bool("update", false, "update golden files")
 
 // TestDeclarationsGolden pins every tool name, description, and schema. Phase 2
 // refactors the registry internals, so this snapshot must stay byte-identical.
@@ -22,7 +22,7 @@ func TestDeclarationsGolden(t *testing.T) {
 	require.NoError(t, err)
 
 	path := filepath.Join("testdata", "declarations.golden")
-	if *updateDeclarations {
+	if *updateToolGolden {
 		require.NoError(t, os.MkdirAll("testdata", 0o755))
 		require.NoError(t, os.WriteFile(path, data, 0o644))
 		return

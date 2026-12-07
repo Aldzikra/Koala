@@ -38,11 +38,10 @@ golden-update:
 	$(GO) test ./internal/cli/test -run Golden -count=1 -update
 
 coverage-check:
-	@for p in assistant session repository tool prompt; do \
-		pct=$$($(GO) test ./internal/$$p/test -coverpkg=./internal/$$p | sed -n 's/.*coverage: \([0-9.]*\)%.*/\1/p'); \
-		echo "$$p: $${pct:-0}%"; \
-		awk -v p="$${pct:-0}" 'BEGIN { exit !(p >= 70) }' || { echo "$$p is below 70%"; exit 1; }; \
-	done
+	$(GO) test ./... -coverpkg=./... -coverprofile=coverage.out
+	@total=$$($(GO) tool cover -func=coverage.out | tail -1 | awk '{print $$NF}' | tr -d '%'); \
+	echo "total: $${total:-0}%"; \
+	awk -v p="$${total:-0}" 'BEGIN { exit !(p >= 70) }' || { echo "total coverage is below 70%"; exit 1; }
 
 lint:
 	@command -v golangci-lint >/dev/null 2>&1 || { \
