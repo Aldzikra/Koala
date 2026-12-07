@@ -121,9 +121,10 @@ func TestStatusMixDrawsFromBothLanguages(t *testing.T) {
 func TestStatusLanguageValidation(t *testing.T) {
 	base := config.Config{
 		Provider: config.Gemini,
-		Gemini: config.GeminiConfig{
-			Model:           config.DefaultModel,
+		Gemini:   config.GeminiConfig{Model: config.DefaultModel},
+		LLM: config.LLMConfig{
 			Timeout:         time.Second,
+			MaxRetries:      3,
 			Temperature:     0.7,
 			MaxOutputTokens: 128,
 		},

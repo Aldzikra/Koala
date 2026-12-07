@@ -171,8 +171,8 @@ func connect(ctx context.Context, cfg *config.Config, o authOptions) error {
 
 	candidate := *cfg
 	candidate.Provider, candidate.APIKeyOverride, candidate.ModelOverride = provider.ID, "", o.model
-	candidate.Gemini.MaxRetries = 0
-	candidate.Gemini.Timeout = checkTimeout
+	candidate.LLM.MaxRetries = 0
+	candidate.LLM.Timeout = checkTimeout
 	settings := config.ProviderConfig{APIKey: key, Model: saved.Model, BaseURL: o.baseURL}
 	if provider.ID == config.Gemini {
 		candidate.Gemini.APIKey, candidate.Gemini.BaseURL = key, o.baseURL

@@ -308,6 +308,10 @@ Priority, highest first: flags → environment → `~/.koala/config.yaml` → de
 | `KOALA_PROVIDER` | `gemini` | Active provider |
 | `KOALA_MODEL` | – | Model, overrides the saved one |
 | `KOALA_API_KEY` | – | API key, overrides the saved one |
+| `KOALA_LLM_TIMEOUT` | `60s` | Timeout for every provider |
+| `KOALA_LLM_MAX_RETRIES` | `3` | Retries for every provider |
+| `KOALA_LLM_TEMPERATURE` | `0.7` | Sampling temperature for every provider |
+| `KOALA_LLM_MAX_OUTPUT_TOKENS` | `8192` | Output limit for every provider |
 | `KOALA_DB_PATH` | `~/.koala/koala.db` | Conversation history |
 | `KOALA_PROMPTS_DIR` | built in | Folder with a custom `default.md` system prompt |
 | `KOALA_UI_STATUS_LANG` | `en` | Thinking phrase language: `en`, `id`, or `mix` |
@@ -316,6 +320,8 @@ Priority, highest first: flags → environment → `~/.koala/config.yaml` → de
 
 For Gemini, `GEMINI_API_KEY` and `GOOGLE_API_KEY` also override the saved key.
 The same settings are available in the config file as `ui.status_lang` and `ui.layout`.
+
+Shared model settings live under `llm.*` (or the `KOALA_LLM_*` variables above). Configs written before `llm.*` existed keep working: `gemini.timeout`, `gemini.max_retries`, `gemini.temperature` and `gemini.max_output_tokens` (and their `KOALA_GEMINI_*` variables) are used when the matching `llm.*` value is unset. Koala prints one `config: gemini.<key> is deprecated, use llm.<key>` warning per process. `koala config set` writes the new `llm.*` keys.
 
 `ui.layout: auto` uses the split layout on a terminal at least 100 columns wide and the inline layout otherwise. `split` always uses the alternate screen, and `inline` keeps the conversation in your normal scrollback. One-shot runs (`koala "message"`) are always inline. If `split` is requested without a terminal, Koala falls back to inline with one warning. Narrowing a split terminal below 100 columns hides the sidebar but keeps the alternate screen.
 

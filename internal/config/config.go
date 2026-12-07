@@ -36,6 +36,7 @@ type Config struct {
 	APIKeyOverride string `mapstructure:"api_key" json:"-"`
 
 	Gemini     GeminiConfig  `mapstructure:"gemini" json:"gemini"`
+	LLM        LLMConfig     `mapstructure:"llm" json:"llm"`
 	HTTP       HTTPConfig    `mapstructure:"http" json:"http"`
 	DB         DBConfig      `mapstructure:"db" json:"db"`
 	Log        LogConfig     `mapstructure:"log" json:"log"`
@@ -63,16 +64,19 @@ type GitConfig struct {
 	ProtectedBranches []string `mapstructure:"protected_branches" json:"protected_branches"`
 }
 
-// GeminiConfig holds Google AI Studio settings. Timeout and MaxRetries apply to
-// every provider.
+// GeminiConfig holds Google AI Studio settings. The timeout and generation
+// fields are kept only to read configs written before llm.* existed; new code
+// uses LLMConfig.
 type GeminiConfig struct {
-	APIKey          string        `mapstructure:"api_key" json:"-"`
-	Model           string        `mapstructure:"model" json:"model"`
-	BaseURL         string        `mapstructure:"base_url" json:"base_url"`
-	Timeout         time.Duration `mapstructure:"timeout" json:"timeout"`
-	MaxRetries      int           `mapstructure:"max_retries" json:"max_retries"`
-	Temperature     float32       `mapstructure:"temperature" json:"temperature"`
-	MaxOutputTokens int           `mapstructure:"max_output_tokens" json:"max_output_tokens"`
+	APIKey  string `mapstructure:"api_key" json:"-"`
+	Model   string `mapstructure:"model" json:"model"`
+	BaseURL string `mapstructure:"base_url" json:"base_url"`
+
+	// Deprecated: use llm.timeout and friends. Read as a fallback only.
+	Timeout         time.Duration `mapstructure:"timeout" json:"-"`
+	MaxRetries      int           `mapstructure:"max_retries" json:"-"`
+	Temperature     float32       `mapstructure:"temperature" json:"-"`
+	MaxOutputTokens int           `mapstructure:"max_output_tokens" json:"-"`
 }
 
 // HTTPConfig holds the core HTTP API settings.
@@ -139,7 +143,7 @@ func Load(opts Options) (*Config, error) {
 		if !IsKnownKey(key) {
 			return nil, fmt.Errorf("unknown config key %q", key)
 		}
-		v.Set(key, value)
+		v.Set(canonicalLLMKey(key), value)
 	}
 
 	var cfg Config
@@ -151,6 +155,7 @@ func Load(opts Options) (*Config, error) {
 	if err := normalize(&cfg); err != nil {
 		return nil, err
 	}
+	cfg.applyLLMSettings(v.IsSet)
 	if err := cfg.Validate(); err != nil {
 		return nil, err
 	}
@@ -163,10 +168,6 @@ func NewViper() *viper.Viper {
 	v.SetDefault("provider", Gemini)
 	v.SetDefault("gemini.base_url", "")
 	v.SetDefault("gemini.model", DefaultModel)
-	v.SetDefault("gemini.timeout", "60s")
-	v.SetDefault("gemini.max_retries", 3)
-	v.SetDefault("gemini.temperature", 0.7)
-	v.SetDefault("gemini.max_output_tokens", 8192)
 	v.SetDefault("http.addr", "127.0.0.1:8080")
 	v.SetDefault("http.mode", "release")
 	v.SetDefault("db.path", filepath.Join("~", defaultConfigDir, "koala.db"))
@@ -186,17 +187,25 @@ func NewViper() *viper.Viper {
 	// Accept the conventional Gemini env vars too, with KOALA_* taking
 	// precedence because it is listed first.
 	for key, names := range map[string][]string{
-		"provider":        {"KOALA_PROVIDER"},
-		"model":           {"KOALA_MODEL"},
-		"api_key":         {"KOALA_API_KEY"},
-		"gemini.api_key":  APIKeyEnv,
-		"gemini.base_url": {"KOALA_GEMINI_BASE_URL"},
-		"gemini.model":    {"KOALA_GEMINI_MODEL", "GEMINI_MODEL"},
-		"http.addr":       {"KOALA_HTTP_ADDR"},
-		"db.path":         {"KOALA_DB_PATH"},
-		"log.level":       {"KOALA_LOG_LEVEL"},
-		"prompts.dir":     {"KOALA_PROMPTS_DIR"},
-		"repo_root":       {"KOALA_REPO_ROOT"},
+		"provider":                 {"KOALA_PROVIDER"},
+		"model":                    {"KOALA_MODEL"},
+		"api_key":                  {"KOALA_API_KEY"},
+		"gemini.api_key":           APIKeyEnv,
+		"gemini.base_url":          {"KOALA_GEMINI_BASE_URL"},
+		"gemini.model":             {"KOALA_GEMINI_MODEL", "GEMINI_MODEL"},
+		"llm.timeout":              {"KOALA_LLM_TIMEOUT"},
+		"llm.max_retries":          {"KOALA_LLM_MAX_RETRIES"},
+		"llm.temperature":          {"KOALA_LLM_TEMPERATURE"},
+		"llm.max_output_tokens":    {"KOALA_LLM_MAX_OUTPUT_TOKENS"},
+		"gemini.timeout":           {"KOALA_GEMINI_TIMEOUT"},
+		"gemini.max_retries":       {"KOALA_GEMINI_MAX_RETRIES"},
+		"gemini.temperature":       {"KOALA_GEMINI_TEMPERATURE"},
+		"gemini.max_output_tokens": {"KOALA_GEMINI_MAX_OUTPUT_TOKENS"},
+		"http.addr":                {"KOALA_HTTP_ADDR"},
+		"db.path":                  {"KOALA_DB_PATH"},
+		"log.level":                {"KOALA_LOG_LEVEL"},
+		"prompts.dir":              {"KOALA_PROMPTS_DIR"},
+		"repo_root":                {"KOALA_REPO_ROOT"},
 	} {
 		// BindEnv only fails for an empty key, which cannot happen here.
 		_ = v.BindEnv(append([]string{key}, names...)...)
@@ -223,6 +232,9 @@ func (c *Config) Validate() error {
 			return fmt.Errorf("gemini.%w", err)
 		}
 	}
+	if err := c.validateLLM(); err != nil {
+		return err
+	}
 	if _, ok := ProviderByID(c.Provider); !ok {
 		return fmt.Errorf("unknown provider %q", c.Provider)
 	}
@@ -232,18 +244,6 @@ func (c *Config) Validate() error {
 				return fmt.Errorf("providers.%s.%w", id, err)
 			}
 		}
-	}
-	if c.Gemini.Timeout <= 0 {
-		return errors.New("gemini.timeout must be greater than zero")
-	}
-	if c.Gemini.MaxRetries < 0 {
-		return errors.New("gemini.max_retries must not be negative")
-	}
-	if c.Gemini.Temperature < 0 || c.Gemini.Temperature > 2 {
-		return errors.New("gemini.temperature must be between 0 and 2")
-	}
-	if c.Gemini.MaxOutputTokens <= 0 {
-		return errors.New("gemini.max_output_tokens must be greater than zero")
 	}
 	if strings.TrimSpace(c.HTTP.Addr) == "" {
 		return errors.New("http.addr must not be empty")
@@ -298,18 +298,21 @@ func (c Config) Redacted() Config {
 // JSON renders the redacted configuration as indented JSON with a
 // human-readable timeout.
 func (c Config) JSON() (string, error) {
+	redacted := c.Redacted()
 	view := struct {
 		Provider string `json:"provider"`
 		Model    string `json:"model"`
 		Gemini   struct {
-			APIKey          string  `json:"api_key"`
-			Model           string  `json:"model"`
-			BaseURL         string  `json:"base_url"`
+			APIKey  string `json:"api_key"`
+			Model   string `json:"model"`
+			BaseURL string `json:"base_url"`
+		} `json:"gemini"`
+		LLM struct {
 			Timeout         string  `json:"timeout"`
 			MaxRetries      int     `json:"max_retries"`
 			Temperature     float32 `json:"temperature"`
 			MaxOutputTokens int     `json:"max_output_tokens"`
-		} `json:"gemini"`
+		} `json:"llm"`
 		HTTP     HTTPConfig    `json:"http"`
 		DB       DBConfig      `json:"db"`
 		Log      LogConfig     `json:"log"`
@@ -318,15 +321,14 @@ func (c Config) JSON() (string, error) {
 		UI       UIConfig      `json:"ui"`
 		RepoRoot string        `json:"repo_root"`
 	}{}
-	view.Provider, view.Model = c.Provider, c.Active().Model
-	redacted := c.Redacted()
+	view.Provider, view.Model = redacted.Provider, redacted.Active().Model
 	view.Gemini.APIKey = redacted.Gemini.APIKey
 	view.Gemini.Model = redacted.Gemini.Model
 	view.Gemini.BaseURL = redacted.Gemini.BaseURL
-	view.Gemini.Timeout = redacted.Gemini.Timeout.String()
-	view.Gemini.MaxRetries = redacted.Gemini.MaxRetries
-	view.Gemini.Temperature = redacted.Gemini.Temperature
-	view.Gemini.MaxOutputTokens = redacted.Gemini.MaxOutputTokens
+	view.LLM.Timeout = redacted.LLM.Timeout.String()
+	view.LLM.MaxRetries = redacted.LLM.MaxRetries
+	view.LLM.Temperature = redacted.LLM.Temperature
+	view.LLM.MaxOutputTokens = redacted.LLM.MaxOutputTokens
 	view.HTTP = redacted.HTTP
 	view.DB = redacted.DB
 	view.Log = redacted.Log
@@ -353,6 +355,10 @@ var knownKeys = map[string]bool{
 	"gemini.max_retries":       true,
 	"gemini.temperature":       true,
 	"gemini.max_output_tokens": true,
+	"llm.timeout":              true,
+	"llm.max_retries":          true,
+	"llm.temperature":          true,
+	"llm.max_output_tokens":    true,
 	"http.addr":                true,
 	"http.mode":                true,
 	"db.path":                  true,
@@ -381,6 +387,7 @@ func IsKnownKey(key string) bool {
 
 // Value returns the value for a supported config key.
 func (c Config) Value(key string) (any, bool) {
+	key = canonicalLLMKey(key)
 	if parts := strings.Split(key, "."); len(parts) == 3 && IsKnownKey(key) {
 		saved := c.Providers[parts[1]]
 		switch parts[2] {
@@ -413,14 +420,14 @@ func (c Config) Value(key string) (any, bool) {
 		return c.Gemini.BaseURL, true
 	case "gemini.model":
 		return c.Gemini.Model, true
-	case "gemini.timeout":
-		return c.Gemini.Timeout.String(), true
-	case "gemini.max_retries":
-		return c.Gemini.MaxRetries, true
-	case "gemini.temperature":
-		return c.Gemini.Temperature, true
-	case "gemini.max_output_tokens":
-		return c.Gemini.MaxOutputTokens, true
+	case "llm.timeout":
+		return c.LLM.Timeout.String(), true
+	case "llm.max_retries":
+		return c.LLM.MaxRetries, true
+	case "llm.temperature":
+		return c.LLM.Temperature, true
+	case "llm.max_output_tokens":
+		return c.LLM.MaxOutputTokens, true
 	case "http.addr":
 		return c.HTTP.Addr, true
 	case "http.mode":
@@ -456,6 +463,7 @@ func SetInFile(path, key, value string) error {
 	if path == "" {
 		path = DefaultPath()
 	}
+	key = canonicalLLMKey(key)
 
 	v := viper.New()
 	v.SetConfigFile(path)

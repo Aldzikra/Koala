@@ -21,25 +21,25 @@ func New(ctx context.Context, cfg *config.Config) (llm.Client, error) {
 			APIKey:          active.APIKey,
 			Model:           active.Model,
 			BaseURL:         active.BaseURL,
-			Timeout:         cfg.Gemini.Timeout,
-			MaxRetries:      cfg.Gemini.MaxRetries,
-			Temperature:     cfg.Gemini.Temperature,
-			MaxOutputTokens: cfg.Gemini.MaxOutputTokens,
+			Timeout:         cfg.LLM.Timeout,
+			MaxRetries:      cfg.LLM.MaxRetries,
+			Temperature:     cfg.LLM.Temperature,
+			MaxOutputTokens: cfg.LLM.MaxOutputTokens,
 		})
 	case config.Anthropic:
 		return anthropic.New(anthropic.Config{
 			APIKey:     active.APIKey,
 			Model:      active.Model,
 			BaseURL:    active.BaseURL,
-			MaxRetries: cfg.Gemini.MaxRetries,
+			MaxRetries: cfg.LLM.MaxRetries,
 		})
 	default:
 		return openai.New(openai.Config{
 			APIKey:      active.APIKey,
 			Model:       active.Model,
 			BaseURL:     active.BaseURL,
-			Timeout:     cfg.Gemini.Timeout,
-			MaxRetries:  cfg.Gemini.MaxRetries,
+			Timeout:     cfg.LLM.Timeout,
+			MaxRetries:  cfg.LLM.MaxRetries,
 			StreamUsage: active.StreamUsage,
 		})
 	}
