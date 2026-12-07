@@ -32,8 +32,7 @@ var (
 
 	// Activity colours, one per kind of tool, used for the label and tree.
 	sky       = lipgloss.Color("#7FB3E0") // read: files, search, scans
-	lavender  = lipgloss.Color("#B49BE0") // commit types
-	gitOrange = lipgloss.Color("#F05032") // git: the Git logo colour
+	gitOrange = lipgloss.Color("#FF8A3D") // git: bright Git orange
 	// write uses honey
 
 	// Vivid diff and status colours, so changes stand out from prose.
@@ -42,29 +41,50 @@ var (
 	diffMod   = lipgloss.Color("#F2CC60")
 	diffHunk  = lipgloss.Color("#79C0FF")
 	diffAddBg = lipgloss.Color("#12261E")
+
+	// Bright tool palette.
+	toolMeta  = lipgloss.Color("#C8D1DB")
+	toolDim   = lipgloss.Color("#B0BAC5")
+	toolBark  = lipgloss.Color("#FFB86B")
+	toolSky   = lipgloss.Color("#4FC3FF")
+	toolLav   = lipgloss.Color("#C792EA")
+	toolWrite = lipgloss.Color("#FFD54A")
 	diffDelBg = lipgloss.Color("#2D1518")
 
 	// Span backgrounds. They never fill a panel.
 	grepHitBg = lipgloss.Color("#3A3320")
 	codeBg    = lipgloss.Color("#24272D")
 
-	bold      = lipgloss.NewStyle().Bold(true)
-	italic    = lipgloss.NewStyle().Italic(true)
-	earS      = lipgloss.NewStyle().Foreground(ear)
-	earB      = bold.Foreground(ear)
-	lineS     = lipgloss.NewStyle().Foreground(line)
-	noseBar   = lipgloss.NewStyle().Background(nose).Foreground(text)
-	barkS     = lipgloss.NewStyle().Foreground(bark)
-	furS      = lipgloss.NewStyle().Foreground(fur)
-	textS     = lipgloss.NewStyle().Foreground(text)
-	shadeS    = lipgloss.NewStyle().Foreground(shade)
-	shadeI    = shadeS.Italic(true)
-	rimS      = lipgloss.NewStyle().Foreground(rim)
-	skyS      = lipgloss.NewStyle().Foreground(sky)
-	skyB      = bold.Foreground(sky)
-	skyLink   = lipgloss.NewStyle().Foreground(sky).Underline(true)
-	lavenderS = lipgloss.NewStyle().Foreground(lavender)
-	gitS      = lipgloss.NewStyle().Foreground(gitOrange)
+	bold    = lipgloss.NewStyle().Bold(true)
+	italic  = lipgloss.NewStyle().Italic(true)
+	earS    = lipgloss.NewStyle().Foreground(ear)
+	earB    = bold.Foreground(ear)
+	lineS   = lipgloss.NewStyle().Foreground(line)
+	noseBar = lipgloss.NewStyle().Background(nose).Foreground(text)
+	barkS   = lipgloss.NewStyle().Foreground(bark)
+	furS    = lipgloss.NewStyle().Foreground(fur)
+	textS   = lipgloss.NewStyle().Foreground(text)
+	shadeS  = lipgloss.NewStyle().Foreground(shade)
+	shadeI  = shadeS.Italic(true)
+	rimS    = lipgloss.NewStyle().Foreground(rim)
+	skyLink = lipgloss.NewStyle().Foreground(sky).Underline(true)
+
+	// Tool styles: everything a tool prints uses brighter colours than the
+	// conversation, so activity stands out from Koala's prose.
+	tMetaS    = lipgloss.NewStyle().Foreground(toolMeta)
+	tDimS     = lipgloss.NewStyle().Foreground(toolDim)
+	tDimI     = tDimS.Italic(true)
+	tBarkS    = lipgloss.NewStyle().Foreground(toolBark)
+	tSkyS     = lipgloss.NewStyle().Foreground(toolSky)
+	tSkyB     = bold.Foreground(toolSky)
+	tLavS     = lipgloss.NewStyle().Foreground(toolLav)
+	tLavB     = bold.Foreground(toolLav)
+	tOkS      = lipgloss.NewStyle().Foreground(diffAdd)
+	tOkB      = bold.Foreground(diffAdd)
+	tWarnS    = lipgloss.NewStyle().Foreground(diffMod)
+	tWarnB    = bold.Foreground(diffMod)
+	tErrS     = lipgloss.NewStyle().Foreground(diffDel)
+	tErrB     = bold.Foreground(diffDel)
 	gitB      = bold.Foreground(gitOrange)
 	addS      = bold.Foreground(diffAdd)
 	delS      = bold.Foreground(diffDel)
@@ -72,13 +92,9 @@ var (
 	hunkS     = bold.Foreground(diffHunk)
 	addLineS  = lipgloss.NewStyle().Foreground(diffAdd).Background(diffAddBg)
 	delLineS  = lipgloss.NewStyle().Foreground(diffDel).Background(diffDelBg)
-	lavenderB = bold.Foreground(lavender)
 	sproutS   = lipgloss.NewStyle().Foreground(sprout)
-	sproutB   = bold.Foreground(sprout)
 	emberS    = lipgloss.NewStyle().Foreground(ember)
-	emberB    = bold.Foreground(ember)
 	honeyS    = lipgloss.NewStyle().Foreground(honey)
-	honeyB    = bold.Foreground(honey)
 	codeStyle = lipgloss.NewStyle().Background(codeBg).Foreground(bark)
 	grepHit   = lipgloss.NewStyle().Background(grepHitBg).Foreground(honey).Bold(true)
 )

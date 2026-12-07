@@ -446,13 +446,13 @@ func toolArgsSummary(name string, args json.RawMessage) string {
 func activityColor(category string) lipgloss.Color {
 	switch category {
 	case "read":
-		return sky
+		return toolSky
 	case "write":
-		return honey
+		return toolWrite
 	case "git":
 		return gitOrange
 	}
-	return fur
+	return toolMeta
 }
 
 func renderToolCall(name string, args json.RawMessage, width int) string {
@@ -486,7 +486,7 @@ func renderGitOpsLabel(args json.RawMessage) string {
 func renderToolResultFor(tool string, args json.RawMessage, text string, failed bool, width int) string {
 	accent := lipgloss.NewStyle().Foreground(activityColor(toolCategory(tool, args)))
 	if tool == "" {
-		accent = furS
+		accent = tMetaS
 	}
 	lines := formatToolOutput(tool, args, text)
 	for len(lines) > 0 && strings.TrimSpace(ansi.Strip(lines[0])) == "" {
@@ -504,16 +504,16 @@ func renderToolResultFor(tool string, args json.RawMessage, text string, failed 
 	for _, line := range lines {
 		cut := ansi.Truncate(line, max(width-6, 10), "…")
 		if failed {
-			out = append(out, accent.Render("│")+emberS.Render("  ✗ "+ansi.Strip(cut)))
+			out = append(out, accent.Render("│")+tErrS.Render("  ✗ "+ansi.Strip(cut)))
 			continue
 		}
 		out = append(out, accent.Render("│")+"    "+cut)
 	}
 	if extra > 0 {
-		out = append(out, accent.Render("│")+furS.Render(fmt.Sprintf("    … +%d lines (ctrl+o)", extra)))
+		out = append(out, accent.Render("│")+tMetaS.Render(fmt.Sprintf("    … +%d lines (ctrl+o)", extra)))
 	}
 	if len(out) == 0 && failed {
-		out = append(out, emberS.Render("│  ✗ failed"))
+		out = append(out, tErrS.Render("│  ✗ failed"))
 	}
 	return strings.Join(out, "\n")
 }
