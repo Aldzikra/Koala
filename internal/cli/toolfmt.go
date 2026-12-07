@@ -119,27 +119,27 @@ func formatDiffLine(line string) string {
 			if strings.HasPrefix(rest, " ") {
 				space, rest = " ", rest[1:]
 			}
-			return lavenderB.Render(prefix) + space + formatDiffLine(rest)
+			return gitB.Render(prefix) + space + formatDiffLine(rest)
 		}
 	}
 	for _, prefix := range diffMetadata {
 		if strings.HasPrefix(line, prefix) {
-			return furS.Bold(true).Render(line)
+			return textS.Bold(true).Render(line)
 		}
 	}
 	switch {
 	case strings.HasPrefix(line, "@@"):
 		if end := strings.Index(line[2:], "@@"); end >= 0 {
 			end += 4
-			return barkS.Render(line[:end]) + furS.Render(line[end:])
+			return hunkS.Render(line[:end]) + furS.Render(line[end:])
 		}
-		return barkS.Render(line)
+		return hunkS.Render(line)
 	case strings.HasPrefix(line, `\ No newline`):
 		return shadeI.Render(line)
 	case strings.HasPrefix(line, "+"):
-		return sproutS.Render(line)
+		return addLineS.Render(line)
 	case strings.HasPrefix(line, "-"):
-		return emberS.Render(line)
+		return delLineS.Render(line)
 	case strings.HasPrefix(line, " "):
 		return shadeS.Render(line)
 	}
@@ -150,7 +150,7 @@ func formatDiffLine(line string) string {
 
 func formatStatusLine(line string) string {
 	if strings.TrimSpace(line) == "working tree clean" {
-		return sproutS.Render(line)
+		return addS.Render(line)
 	}
 	if len(line) < 3 || line[2] != ' ' {
 		return formatFallbackLine(line)
@@ -191,7 +191,7 @@ func styleStatusIndex(c byte) string {
 	case '?':
 		return furS.Render("?")
 	}
-	return sproutS.Render(string(c))
+	return addS.Render(string(c))
 }
 
 func styleStatusWork(c byte) string {
@@ -201,11 +201,11 @@ func styleStatusWork(c byte) string {
 	case '?':
 		return furS.Render("?")
 	case 'M':
-		return honeyS.Render("M")
+		return modS.Render("M")
 	case 'D':
-		return emberS.Render("D")
+		return delS.Render("D")
 	}
-	return honeyS.Render(string(c))
+	return modS.Render(string(c))
 }
 
 func styleStatusPath(path string) string {
@@ -244,7 +244,7 @@ func formatAnalyzeLine(line string) string {
 	}
 	if match := analyzeSummary.FindStringSubmatch(line); match != nil {
 		return furS.Render(match[1]) + furS.Render(match[2]) +
-			sproutS.Render(match[3]) + match[4] + emberS.Render(match[5]) +
+			addS.Render(match[3]) + match[4] + delS.Render(match[5]) +
 			furS.Render(match[6]) + furS.Render(match[7])
 	}
 	if match := analyzeLinePattern.FindStringSubmatch(line); match != nil {
@@ -267,9 +267,9 @@ func formatAnalyzeLine(line string) string {
 func styleCounts(text string) string {
 	match := countPairPattern.FindStringSubmatch(text)
 	if match == nil {
-		return sproutS.Render(text)
+		return addS.Render(text)
 	}
-	return sproutS.Render(match[1]) + match[2] + emberS.Render(match[3])
+	return addS.Render(match[1]) + match[2] + delS.Render(match[3])
 }
 
 func styleCategory(name string) string {
@@ -392,7 +392,7 @@ func formatStagingLine(line string) string {
 	}
 	if match := stagedHunkLine.FindStringSubmatch(line); match != nil {
 		rest := formatFallbackLine(match[4])
-		return match[1] + sproutB.Render(match[2]) + match[3] + rest
+		return match[1] + addS.Render(match[2]) + match[3] + rest
 	}
 	return formatFallbackLine(line)
 }
@@ -402,9 +402,9 @@ func stylePathList(list string, staged bool) string {
 		return ""
 	}
 	parts := strings.Split(list, ", ")
-	style := honeyS
+	style := modS
 	if staged {
-		style = sproutS
+		style = addS
 	}
 	for i, part := range parts {
 		parts[i] = style.Render(part)

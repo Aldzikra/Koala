@@ -148,16 +148,16 @@ func renderSidebarFile(file fileState, width int) string {
 		code = "??"
 	case file.Index != "." && file.Index != "" && file.Index != "?":
 		code = file.Index + " "
-		style = sproutS
+		style = addS
 	case file.Work == "D":
 		code = " D"
-		style = emberS
+		style = delS
 	case file.Work != "." && file.Work != "":
 		code = " " + file.Work
-		style = honeyS
+		style = modS
 	}
 	if file.Index == "D" || file.Work == "D" {
-		style = emberS
+		style = delS
 	}
 	prefix := style.Render(code) + " "
 	path = truncateLeft(path, max(width-lipglossWidth(code)-1, 1))

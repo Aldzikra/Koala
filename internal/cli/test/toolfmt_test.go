@@ -21,6 +21,11 @@ var (
 	ansiBark     string
 	ansiSky      string
 	ansiLavender string
+	ansiAdd      string
+	ansiDel      string
+	ansiMod      string
+	ansiHunk     string
+	ansiGit      string
 	ansiEar      string
 	ansiFur      string
 	ansiShade    string
@@ -41,6 +46,11 @@ func forceTrueColor(t *testing.T) {
 	ansiBark = foregroundCode("#C9A27E")
 	ansiSky = foregroundCode("#7FB3E0")
 	ansiLavender = foregroundCode("#B49BE0")
+	ansiAdd = foregroundCode("#56D364")
+	ansiDel = foregroundCode("#FF7B72")
+	ansiMod = foregroundCode("#F2CC60")
+	ansiHunk = foregroundCode("#79C0FF")
+	ansiGit = foregroundCode("#F05032")
 	ansiEar = foregroundCode("#E8A0A8")
 	ansiFur = foregroundCode("#9AA5B1")
 	ansiShade = foregroundCode("#7C8794")
@@ -83,12 +93,12 @@ func TestFormatToolOutput(t *testing.T) {
 			tool:  "git_status",
 			input: " M internal/cli/tui.go\nMM cmd/main.go\nUU merge.go\nR  old.go -> new.go\n?? new.txt\nworking tree clean",
 			checks: [][]string{
-				{ansiHoney},
-				{ansiSprout, ansiHoney},
-				{ansiEmber},
+				{ansiMod},
+				{ansiAdd, ansiMod},
+				{ansiDel},
 				{ansiShade, ansiText, ansiFur},
 				{ansiFur},
-				{ansiSprout},
+				{ansiAdd},
 			},
 		},
 		{
@@ -96,14 +106,14 @@ func TestFormatToolOutput(t *testing.T) {
 			tool:  "git_diff",
 			input: "diff --git a/x b/x\nindex 33cfac2..67abf84 100644\n--- a/x\n+++ b/x\n#0 @@ -387,7 +387,7 @@ func main() {\n@@ -1,2 +1,2 @@\n-old\n+new\n context\n\\ No newline at end of file",
 			checks: [][]string{
-				{ansiFur},
-				{ansiFur},
-				{ansiFur},
-				{ansiFur},
-				{ansiLavender, ansiBark},
-				{ansiBark},
-				{ansiEmber},
-				{ansiSprout},
+				{ansiText},
+				{ansiText},
+				{ansiText},
+				{ansiText},
+				{ansiGit, ansiHunk},
+				{ansiHunk},
+				{ansiDel},
+				{ansiAdd},
 				{ansiShade},
 				{ansiShade},
 			},
@@ -114,9 +124,9 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"action":"analyze_diff"}`,
 			input: "M  +42 -9  internal/cli/tui.go  [code] [RISK:large, SECRET?]\nA  +3 -0  docs/README.md  [docs]\n3 file(s) · +42 -9 · dominant category: code",
 			checks: [][]string{
-				{ansiHoney, ansiSprout, ansiEmber, ansiSky, ansiHoney, ansiEmber},
-				{ansiSprout, ansiText, ansiBark},
-				{ansiSprout, ansiEmber, ansiFur},
+				{ansiMod, ansiAdd, ansiDel, ansiSky, ansiHoney, ansiEmber},
+				{ansiAdd, ansiText, ansiBark},
+				{ansiAdd, ansiDel, ansiFur},
 			},
 		},
 		{
@@ -131,8 +141,8 @@ func TestFormatToolOutput(t *testing.T) {
 				{},
 				{ansiText, ansiFur},
 				{ansiRim},
-				{ansiText, ansiSky, ansiSprout, ansiEmber},
-				{ansiText, ansiBark, ansiSprout, ansiEmber},
+				{ansiText, ansiSky, ansiAdd, ansiDel},
+				{ansiText, ansiBark, ansiAdd, ansiDel},
 			},
 		},
 		{
@@ -162,7 +172,7 @@ func TestFormatToolOutput(t *testing.T) {
 			tool:  "git_add",
 			input: "Staged: a.go, b.go",
 			checks: [][]string{
-				{ansiFur, ansiSprout},
+				{ansiFur, ansiAdd},
 			},
 		},
 		{
@@ -171,8 +181,8 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"action":"stage_hunks"}`,
 			input: "staged hunk(s) #0, #1 from internal/cli/tui.go\nM  +42 -9  internal/cli/tui.go  [code]",
 			checks: [][]string{
-				{ansiSprout, ansiSky},
-				{ansiHoney, ansiSprout, ansiEmber, ansiSky},
+				{ansiAdd, ansiSky},
+				{ansiMod, ansiAdd, ansiDel, ansiSky},
 			},
 		},
 		{
@@ -181,7 +191,7 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"action":"unstage"}`,
 			input: "unstaged: internal/cli/tui.go",
 			checks: [][]string{
-				{ansiFur, ansiHoney},
+				{ansiFur, ansiMod},
 			},
 		},
 		{

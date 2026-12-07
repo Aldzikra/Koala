@@ -450,7 +450,7 @@ func activityColor(category string) lipgloss.Color {
 	case "write":
 		return honey
 	case "git":
-		return lavender
+		return gitOrange
 	}
 	return fur
 }
@@ -475,7 +475,7 @@ func renderGitOpsLabel(args json.RawMessage) string {
 	action := gitOpsAction(args)
 	label := bold.Foreground(text).Render("ops")
 	if action != "" {
-		label += " " + lavenderB.Render(sanitize(action))
+		label += " " + gitB.Render(sanitize(action))
 	}
 	if sub := gitOpsSub(args); sub != "" {
 		label += " " + bold.Foreground(text).Render(sanitize(sub))
