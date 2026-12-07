@@ -85,6 +85,21 @@ func ConfirmLines(name string, raw json.RawMessage) []string { return confirmLin
 // LineDiff renders the changed region between two texts.
 func LineDiff(before, after string) []string { return lineDiff(before, after) }
 
+// FormatToolOutput colours one tool's output line by line.
+func FormatToolOutput(tool string, args json.RawMessage, text string) []string {
+	return formatToolOutput(tool, args, text)
+}
+
+// RenderToolCall renders the call line for a tool.
+func RenderToolCall(name string, args json.RawMessage, width int) string {
+	return renderToolCall(name, args, width)
+}
+
+// RenderToolResult renders the preview lines for a tool result.
+func RenderToolResult(tool string, args json.RawMessage, text string, failed bool, width int) string {
+	return renderToolResultFor(tool, args, text, failed, width)
+}
+
 // Working reports whether a turn is running.
 func (m *model) Working() bool { return m.cancel != nil }
 

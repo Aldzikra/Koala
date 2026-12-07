@@ -456,42 +456,31 @@ func activityColor(category string) lipgloss.Color {
 }
 
 func renderToolCall(name string, args json.RawMessage, width int) string {
-	accent := lipgloss.NewStyle().Foreground(activityColor(toolCategory(name, args)))
-	line := accent.Render("├─ ") + accent.Bold(true).Render("["+toolCategory(name, args)+"]") + " " + bold.Render(toolLabel(name, args))
+	category := toolCategory(name, args)
+	accent := lipgloss.NewStyle().Foreground(activityColor(category))
+	label := bold.Foreground(text).Render(toolLabel(name, args))
+	if name == "git_ops" {
+		label = renderGitOpsLabel(args)
+	}
+	line := accent.Render("├─ ") + accent.Bold(true).Render("["+category+"]") + " " + label
 	if summary := toolArgsSummary(name, args); summary != "" {
-		line += "  " + furS.Render(summary)
+		line += "  " + styleToolSummary(summary)
 	}
 	return ansi.Truncate(line, max(width-1, 20), "…")
 }
 
-func renderToolResult(text string, failed bool, width int) string {
-	return renderToolResultFor("", nil, text, failed, width)
-}
-
-// resultLineStyle colours one line of tool output by what it looks like:
-// diff additions and removals, hunk headers, and git status codes.
-func resultLineStyle(line string) lipgloss.Style {
-	plain := lipgloss.NewStyle().Foreground(shade)
-	trimmed := strings.TrimLeft(line, " ")
-	switch {
-	case strings.HasPrefix(line, "+++") || strings.HasPrefix(line, "---"):
-		return plain.Bold(true)
-	case strings.HasPrefix(line, "+"):
-		return sproutS
-	case strings.HasPrefix(line, "-"):
-		return emberS
-	case strings.HasPrefix(line, "@@"):
-		return barkS
-	case strings.HasPrefix(trimmed, "✓"):
-		return sproutS
-	case strings.HasPrefix(trimmed, "?? ") || strings.HasPrefix(trimmed, "A "):
-		return sproutS
-	case strings.HasPrefix(trimmed, "D "):
-		return emberS
-	case strings.HasPrefix(trimmed, "M ") || strings.HasPrefix(trimmed, "R "):
-		return honeyS
+// renderGitOpsLabel shows the concrete git_ops action, which is the useful
+// part of the call, in the git accent.
+func renderGitOpsLabel(args json.RawMessage) string {
+	action := gitOpsAction(args)
+	label := bold.Foreground(text).Render("ops")
+	if action != "" {
+		label += " " + lavenderB.Render(sanitize(action))
 	}
-	return plain
+	if sub := gitOpsSub(args); sub != "" {
+		label += " " + bold.Foreground(text).Render(sanitize(sub))
+	}
+	return label
 }
 
 func renderToolResultFor(tool string, args json.RawMessage, text string, failed bool, width int) string {
@@ -499,9 +488,12 @@ func renderToolResultFor(tool string, args json.RawMessage, text string, failed 
 	if tool == "" {
 		accent = furS
 	}
-	lines := strings.Split(strings.TrimSpace(sanitize(text)), "\n")
-	if len(lines) == 1 && lines[0] == "" {
-		lines = nil
+	lines := formatToolOutput(tool, args, text)
+	for len(lines) > 0 && strings.TrimSpace(ansi.Strip(lines[0])) == "" {
+		lines = lines[1:]
+	}
+	for len(lines) > 0 && strings.TrimSpace(ansi.Strip(lines[len(lines)-1])) == "" {
+		lines = lines[:len(lines)-1]
 	}
 	extra := 0
 	if len(lines) > 3 {
@@ -512,10 +504,10 @@ func renderToolResultFor(tool string, args json.RawMessage, text string, failed 
 	for _, line := range lines {
 		cut := ansi.Truncate(line, max(width-6, 10), "…")
 		if failed {
-			out = append(out, accent.Render("│")+emberS.Render("  ✗ "+cut))
+			out = append(out, accent.Render("│")+emberS.Render("  ✗ "+ansi.Strip(cut)))
 			continue
 		}
-		out = append(out, accent.Render("│")+"    "+resultLineStyle(cut).Render(cut))
+		out = append(out, accent.Render("│")+"    "+cut)
 	}
 	if extra > 0 {
 		out = append(out, accent.Render("│")+furS.Render(fmt.Sprintf("    … +%d lines (ctrl+o)", extra)))
