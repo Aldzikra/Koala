@@ -107,8 +107,8 @@ func TestMarkdownInlineAndBlocks(t *testing.T) {
 	output += m.Flush()
 
 	assert.Contains(t, output, ansiEar, "heading and bullets use the ear accent")
-	assert.Contains(t, output, ansiSprout, "diff additions stay green inside a fence")
-	assert.Contains(t, output, ansiEmber, "diff removals stay red inside a fence")
+	assert.Contains(t, output, ansiAdd, "diff additions stay green inside a fence")
+	assert.Contains(t, output, ansiDel, "diff removals stay red inside a fence")
 	assert.Contains(t, output, ansiShade, "quotes and code use shade")
 	assert.Contains(t, output, ansiSky, "links use sky")
 	assert.Contains(t, output, ansiCodeBg, "inline code has its own background")

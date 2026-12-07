@@ -1,0 +1,177 @@
+### status
+tool=git_status
+ [1;38;2;242;204;96mM[0m [38;2;230;232;235minternal/cli/tui.go[0m
+[1;38;2;86;211;100mM[0m[1;38;2;242;204;96mM[0m [38;2;230;232;235mpkg/git/client.go[0m
+[1;38;2;255;123;113mUU[0m [38;2;230;232;235mmerge.go[0m
+[1;38;2;86;211;100mR[0m  [38;2;176;186;197mold.go[0m[38;2;200;209;219m -> [0m[38;2;230;232;235mnew.go[0m
+[38;2;200;209;219m??[0m [38;2;230;232;235mnew.txt[0m
+[1;38;2;86;211;100mworking tree clean[0m
+
+### diff
+tool=git_diff
+[1;38;2;230;232;235mdiff --git a/x b/x[0m
+[1;38;2;230;232;235mindex 33cfac2..67abf84 100644[0m
+[1;38;2;230;232;235m--- a/x[0m
+[1;38;2;230;232;235m+++ b/x[0m
+[1;38;2;255;138;60m#0[0m [1;38;2;121;192;255m@@ -387,7 +387,7 @@[0m[38;2;200;209;219m func main() {[0m
+[1;38;2;121;192;255m@@ -1,2 +1,2 @@[0m[38;2;200;209;219m[0m
+[38;2;255;123;113;48;2;44;21;24m-old[0m
+[38;2;86;211;100;48;2;18;38;30m+new[0m
+[38;2;176;186;197m context[0m
+[3;38;2;176;186;197m\ No newline at end of file[0m
+
+### log
+tool=git_log
+[38;2;255;184;107mabc1234[0m[38;2;200;209;219m ([0m[38;2;176;186;197m2026-01-01[0m[38;2;200;209;219m) [0m[38;2;200;209;219mAlice[0m[38;2;200;209;219m: [0m[38;2;230;232;235mfix: x[0m
+
+### commit
+tool=git_commit
+[38;2;86;211;100mSuccessfully committed with message: feat: x[0m
+
+### staging
+tool=git_add
+[1;38;2;200;209;219mStaged:[0m [1;38;2;86;211;100ma.go[0m[38;2;200;209;219m, [0m[1;38;2;86;211;100mb.go[0m
+
+### branches
+tool=git_branches
+[1;38;2;232;160;168m*[0m [1;38;2;232;160;168mmain[0m [38;2;200;209;219morigin/main[0m
+  [38;2;230;232;235mdevelop[0m [38;2;200;209;219morigin/develop[0m
+
+### remote message
+tool=git_push
+[38;2;86;211;100mSuccessfully pushed to remote [0m[1;38;2;242;204;96m(protected branch)[0m
+[1;38;2;242;204;96m! protected branch[0m
+[1;38;2;242;204;96mnon-fast-forward[0m
+[38;2;255;123;113mfailed to push[0m
+
+### stash list
+tool=git_stash args={"sub":"list"}
+[38;2;255;184;107mstash@{0}[0m [38;2;230;232;235mWIP on main: x[0m
+
+### stash show
+tool=git_stash args={"sub":"show"}
+[1;38;2;121;192;255m@@ -1 +1 @@[0m[38;2;200;209;219m[0m
+[38;2;255;123;113;48;2;44;21;24m-old[0m
+[38;2;86;211;100;48;2;18;38;30m+new[0m
+
+### analyze diff
+tool=git_ops args={"action":"analyze_diff"}
+[1;38;2;242;204;96mM[0m  [1;38;2;86;211;100m+42[0m [1;38;2;255;123;113m-9[0m  [38;2;230;232;235minternal/cli/tui.go[0m  [[38;2;79;195;255mcode[0m] [[1;38;2;242;204;96mRISK:large[0m[38;2;200;209;219m, [0m[1;38;2;255;123;113mSECRET?[0m]
+[1;38;2;86;211;100mA[0m  [1;38;2;86;211;100m+3[0m [1;38;2;255;123;113m-0[0m  [38;2;230;232;235mdocs/README.md[0m  [[38;2;255;184;107mdocs[0m]
+| [38;2;230;232;235mFile[0m | [1;38;2;200;209;219mCategory[0m | [1;38;2;200;209;219m+/-[0m |
+| [38;2;73;81;91m---[0m | [38;2;73;81;91m---[0m | [38;2;73;81;91m---[0m |
+| [38;2;230;232;235minternal/cli/tui.go[0m | [38;2;79;195;255mcode[0m | [1;38;2;86;211;100m+42[0m [1;38;2;255;123;113m-9[0m |
+[38;2;200;209;219m3[0m[38;2;200;209;219m file(s) · [0m[1;38;2;86;211;100m+42[0m [1;38;2;255;123;113m-9[0m[38;2;200;209;219m · dominant category: [0m[38;2;200;209;219mcode[0m
+
+### pr summary
+tool=git_ops args={"action":"pr_summary"}
+[1;38;2;232;160;168m## Summary[0m
+
+[38;2;176;186;197m- abc1234 fix thing[0m
+
+| [38;2;230;232;235mFile[0m | [1;38;2;200;209;219mCategory[0m | [1;38;2;200;209;219m+/-[0m |
+| [38;2;73;81;91m---[0m | [38;2;73;81;91m---[0m | [38;2;73;81;91m---[0m |
+| [38;2;230;232;235minternal/cli/tui.go[0m | [38;2;79;195;255mcode[0m | [1;38;2;86;211;100m+42[0m [1;38;2;255;123;113m-9[0m |
+
+### hunks
+tool=git_ops args={"action":"hunks"}
+[1;38;2;121;192;255m@@ -1 +1 @@[0m[38;2;200;209;219m[0m
+[38;2;255;123;113;48;2;44;21;24m-old[0m
+[38;2;86;211;100;48;2;18;38;30m+new[0m
+
+### stage hunks
+tool=git_ops args={"action":"stage_hunks"}
+[1;38;2;86;211;100mstaged hunk(s)[0m [38;2;176;186;197m#[0m[38;2;79;195;255m0[0m[38;2;176;186;197m, #[0m[38;2;79;195;255m1[0m[38;2;176;186;197m from [0m[38;2;79;195;255minternal/cli/tui.go[0m
+[1;38;2;242;204;96mM[0m  [1;38;2;86;211;100m+42[0m [1;38;2;255;123;113m-9[0m  [38;2;230;232;235minternal/cli/tui.go[0m  [[38;2;79;195;255mcode[0m]
+
+### unstage
+tool=git_ops args={"action":"unstage"}
+[1;38;2;200;209;219munstaged:[0m [1;38;2;242;204;96minternal/cli/tui.go[0m
+
+### split commits
+tool=git_ops args={"action":"split_commits"}
+[38;2;176;186;197mStaged changes grouped into commits:[0m
+[38;2;176;186;197m[0m
+[38;2;200;209;219m1[0m. [1;38;2;199;146;234mfeat[0m[38;2;255;184;107m(cli)[0m[38;2;200;209;219m: [0m[38;2;230;232;235mupdate tui[0m
+   [38;2;176;186;197m- [0m[38;2;79;195;255minternal/cli/tui.go[0m
+[38;2;200;209;219m2[0m. [1;38;2;199;146;234mtest[0m[38;2;255;184;107m(cli)[0m[38;2;200;209;219m: [0m[38;2;230;232;235madd coverage[0m
+   [38;2;176;186;197m- [0m[38;2;79;195;255minternal/cli/test/a_test.go[0m
+
+### semantic commit
+tool=git_ops args={"action":"semantic_commit"}
+[38;2;200;209;219m1[0m. [1;38;2;199;146;234mfeat[0m[38;2;200;209;219m: [0m[38;2;230;232;235madd sidebar[0m
+
+### ops branch list
+tool=git_ops args={"action":"branch","sub":"list"}
+[1;38;2;232;160;168m*[0m [1;38;2;232;160;168mmain[0m  [38;2;200;209;219morigin/main[0m[38;2;200;209;219m  ahead [0m[38;2;86;211;100m1[0m[38;2;200;209;219m  behind [0m[38;2;242;204;96m2[0m
+  [38;2;230;232;235mdevelop[0m  [38;2;200;209;219mno upstream[0m[38;2;200;209;219m  ahead [0m[38;2;86;211;100m0[0m[38;2;200;209;219m  behind [0m[38;2;242;204;96m0[0m
+
+### ops branch create
+tool=git_ops args={"action":"branch","sub":"create"}
+[38;2;86;211;100mSwitched to [0m[38;2;232;160;168mfeat/x[0m[38;2;230;232;235m[0m
+
+### ops stash list
+tool=git_ops args={"action":"stash","sub":"list"}
+[38;2;255;184;107mstash@{0}[0m [38;2;230;232;235mWIP on main: x[0m
+
+### ops conflicts
+tool=git_ops args={"action":"conflicts"}
+[1;38;2;255;123;113minternal/cli/tui.go[0m[38;2;200;209;219m (2 conflict block(s))[0m
+[38;2;232;160;168m=== [0m[1;38;2;79;195;255mOURS[0m[38;2;232;160;168m ===[0m
+[38;2;176;186;197mfunc main() {}[0m
+[38;2;232;160;168m=== [0m[1;38;2;200;209;219mBASE[0m[38;2;232;160;168m ===[0m
+[38;2;176;186;197m(missing stage)[0m
+[38;2;232;160;168m=== [0m[1;38;2;199;146;234mTHEIRS[0m[38;2;232;160;168m ===[0m
+[38;2;176;186;197mfunc other() {}[0m
+
+### ops blame
+tool=git_ops args={"action":"blame_context"}
+[38;2;176;186;197m12[0m[38;2;200;209;219m | [0m[38;2;255;184;107mabc1234[0m[38;2;200;209;219m | [0m[38;2;200;209;219mAlice[0m[38;2;200;209;219m | [0m[38;2;176;186;197m2026-01-01[0m[38;2;200;209;219m | [0m[38;2;230;232;235msummary[0m[38;2;200;209;219m | [0m[38;2;230;232;235mfunc main() {}[0m
+
+### ops backups
+tool=git_ops args={"action":"backups"}
+[38;2;255;184;107mrefs/koala/backup/branch-main[0m  [38;2;176;186;197mabcd1234[0m  [38;2;176;186;197m2026-01-01[0m
+  [38;2;200;209;219mrestore files:[0m[38;2;79;195;255m  git stash apply abcd1234[0m
+  [38;2;200;209;219mrestore branch:[0m[38;2;79;195;255m git switch -c restore-abcd1234 abcd1234[0m
+
+### read file
+tool=read_file
+[38;2;200;209;219m12 lines [0m[38;2;79;195;255minternal/cli/tui.go[0m[38;2;200;209;219m[0m
+
+### list dir
+tool=list_dir
+[1;38;2;79;195;255minternal[0m[38;2;176;186;197m (dir, 4096 bytes)[0m
+[38;2;230;232;235mmain.go[0m[38;2;176;186;197m (file, 120 bytes)[0m
+
+### grep
+tool=grep args={"pattern":"main"}
+[38;2;79;195;255minternal/cli/tui.go[0m[38;2;200;209;219m:[0m[38;2;176;186;197m3[0m[38;2;200;209;219m:[0m[38;2;230;232;235mfunc [0m[1;38;2;227;183;89;48;2;58;51;32mmain[0m[38;2;230;232;235m() {}[0m
+[38;2;79;195;255minternal/cli/tui.go[0m[38;2;200;209;219m:[0m[38;2;176;186;197m9[0m[38;2;200;209;219m:[0m[1;38;2;227;183;89;48;2;58;51;32mmain[0m[38;2;230;232;235m loop[0m
+
+### grep case insensitive
+tool=grep args={"pattern":"MAIN","case_insensitive":true}
+[38;2;79;195;255ma.go[0m[38;2;200;209;219m:[0m[38;2;176;186;197m1[0m[38;2;200;209;219m:[0m[38;2;230;232;235mfunc [0m[1;38;2;227;183;89;48;2;58;51;32mmain[0m[38;2;230;232;235m() {}[0m
+
+### grep invalid regex is literal
+tool=grep args={"pattern":"["}
+[38;2;79;195;255ma.go[0m[38;2;200;209;219m:[0m[38;2;176;186;197m1[0m[38;2;200;209;219m:[0m[38;2;230;232;235mvalue [0m[1;38;2;227;183;89;48;2;58;51;32m[[0m[38;2;230;232;235m x[0m
+
+### write file
+tool=write_file
+[38;2;200;209;219mSuccessfully wrote 120 bytes to [0m[38;2;86;211;100mcmd/main.go[0m[38;2;200;209;219m (created: true)[0m
+
+### readme write
+tool=readme_generate args={"mode":"write"}
+[38;2;200;209;219mwrote [0m[38;2;86;211;100mREADME.md[0m[38;2;200;209;219m (42 lines, 1200 bytes, created: false)[0m
+
+### readme scan
+tool=readme_generate args={"mode":"scan"}
+[38;2;176;186;197m  [0m[38;2;255;184;107m"name"[0m[38;2;176;186;197m: [0m[38;2;230;232;235m"koala"[0m[38;2;176;186;197m,[0m
+[38;2;176;186;197m  [0m[38;2;255;184;107m"routes"[0m[38;2;176;186;197m: [0m[38;2;79;195;255m3[0m[38;2;176;186;197m,[0m
+[38;2;176;186;197m  [0m[38;2;255;184;107m"migrations"[0m[38;2;176;186;197m: [0m[38;2;199;146;234mtrue[0m[38;2;176;186;197m,[0m
+[38;2;176;186;197m  [0m[38;2;255;184;107m"frameworks"[0m[38;2;176;186;197m: [0m[38;2;199;146;234mnull[0m
+
+### fallback
+tool=shell
+[38;2;176;186;197mbuilt target with [0m[38;2;79;195;255m42[0m[38;2;176;186;197m files in [0m[38;2;79;195;255minternal/cli/tui.go[0m
+

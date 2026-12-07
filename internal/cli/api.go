@@ -227,6 +227,38 @@ func (m *model) Emit(text string) { m.emit(text) }
 // HandleEvent feeds one assistant event to the model.
 func (m *model) HandleEvent(event assistant.Event) tea.Cmd { return m.handleEvent(event) }
 
+// SetNow injects the render clock so snapshots do not depend on wall time.
+func (m *model) SetNow(now func() time.Time) { m.now = now }
+
+// SetStarted overrides when the current turn began.
+func (m *model) SetStarted(started time.Time) { m.started = started }
+
+// SetStatusPicker replaces the status phrase picker, so tests can fix its
+// seed and phase.
+func (m *model) SetStatusPicker(picker *statusPicker) { m.status = picker }
+
+// EmitUser adds one user message to the transcript or inline scrollback.
+func (m *model) EmitUser(text string) { m.emitUser(text) }
+
+// EmitAssistant adds a finished assistant answer. Inline mode renders it
+// through the same Markdown path as a streamed turn.
+func (m *model) EmitAssistant(text string) {
+	if m.split {
+		m.addBlock(transcriptBlock{kind: blockAssistant, raw: text})
+		return
+	}
+	md := &markdown{width: m.width}
+	m.printText(md.Write(text) + md.Flush())
+}
+
+// EmitToolCall adds a tool call to the transcript or inline scrollback.
+func (m *model) EmitToolCall(tool string, args json.RawMessage) { m.emitToolCall(tool, args) }
+
+// EmitToolResult adds a tool result to the transcript or inline scrollback.
+func (m *model) EmitToolResult(tool string, args json.RawMessage, text string, failed bool) {
+	m.emitToolResult(tool, args, text, failed)
+}
+
 // Plan returns the current sidebar plan.
 func (m *model) Plan() []PlanItem { return m.side.plan }
 

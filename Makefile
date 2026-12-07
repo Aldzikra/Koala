@@ -1,4 +1,4 @@
-.PHONY: install uninstall coverage-check all build test lint run fmt tidy clean cover
+.PHONY: install uninstall coverage-check all build test lint run fmt tidy clean cover golden golden-update
 
 GO        ?= go
 BIN_DIR   := bin
@@ -30,6 +30,12 @@ test:
 cover:
 	$(GO) test ./... -coverprofile=coverage.out
 	$(GO) tool cover -func=coverage.out | tail -1
+
+golden:
+	$(GO) test ./internal/cli/test -run Golden -count=1
+
+golden-update:
+	$(GO) test ./internal/cli/test -run Golden -count=1 -update
 
 coverage-check:
 	@for p in assistant session repository tool prompt; do \

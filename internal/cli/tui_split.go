@@ -4,7 +4,6 @@ import (
 	"encoding/json"
 	"fmt"
 	"strings"
-	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/lipgloss"
@@ -336,9 +335,9 @@ func (m *model) splitContent(width int) []string {
 	}
 	if m.working() {
 		status := "thinking…"
-		suffix := fmt.Sprintf("(%ds · esc to interrupt)", int(time.Since(m.started).Seconds()))
+		suffix := fmt.Sprintf("(%ds · esc to interrupt)", int(m.currentTime().Sub(m.started).Seconds()))
 		if m.status != nil {
-			status = m.status.Text(time.Now())
+			status = m.status.Text(m.currentTime())
 			if m.status.phase == phaseWaiting {
 				suffix = "(waiting for you)"
 			}

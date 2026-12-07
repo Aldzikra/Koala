@@ -324,8 +324,8 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"pattern":"main"}`,
 			input: "internal/cli/tui.go:3:func main() {}\ninternal/cli/tui.go:9:main loop",
 			checks: [][]string{
-				{ansiTSky, ansiTDim, ansiText, ansiGrepBg, ansiTWarn},
-				{ansiTSky, ansiTDim, ansiGrepBg, ansiTWarn},
+				{ansiTSky, ansiTDim, ansiText, ansiGrepBg, ansiHoney},
+				{ansiTSky, ansiTDim, ansiGrepBg, ansiHoney},
 			},
 		},
 		{
@@ -334,7 +334,7 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"pattern":"MAIN","case_insensitive":true}`,
 			input: "a.go:1:func main() {}",
 			checks: [][]string{
-				{ansiGrepBg, ansiTWarn},
+				{ansiGrepBg, ansiHoney},
 			},
 		},
 		{
@@ -343,7 +343,7 @@ func TestFormatToolOutput(t *testing.T) {
 			args:  `{"pattern":"["}`,
 			input: "a.go:1:value [ x",
 			checks: [][]string{
-				{ansiGrepBg, ansiTWarn},
+				{ansiGrepBg, ansiHoney},
 			},
 		},
 		{

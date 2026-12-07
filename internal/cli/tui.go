@@ -92,6 +92,10 @@ type model struct {
 	ctx   context.Context
 	app   *app
 	print func(string)
+	// now is the clock used while rendering. Production leaves it at
+	// time.Now; tests inject a fixed clock so spinners and status phrases are
+	// reproducible.
+	now func() time.Time
 
 	width, height int
 	input         textarea.Model
@@ -173,7 +177,7 @@ func newModel(ctx context.Context, application *app, print func(string)) *model 
 	input.Focus()
 
 	m := &model{
-		ctx: ctx, app: application, print: print,
+		ctx: ctx, app: application, print: print, now: time.Now,
 		width: termWidth(), height: 24,
 		input: input, allowed: map[string]bool{}, md: &markdown{},
 		status:     newStatusPicker(application.Cfg.UI.StatusLang, time.Now().UnixNano()),
@@ -235,6 +239,15 @@ func (m *model) loadFiles() tea.Msg {
 }
 
 func (m *model) working() bool { return m.cancel != nil }
+
+// currentTime reads the render clock, falling back to the wall clock when a
+// model was built without one.
+func (m *model) currentTime() time.Time {
+	if m.now != nil {
+		return m.now()
+	}
+	return time.Now()
+}
 
 func (m *model) resize() {
 	inputWidth := m.width - 1

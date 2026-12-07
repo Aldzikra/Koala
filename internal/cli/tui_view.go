@@ -8,7 +8,6 @@ import (
 	"regexp"
 	"sort"
 	"strings"
-	"time"
 
 	"github.com/charmbracelet/lipgloss"
 	"github.com/charmbracelet/x/ansi"
@@ -60,9 +59,9 @@ func (m *model) View() string {
 		}
 		spinner := spinnerFrames[m.frame%len(spinnerFrames)]
 		status := "thinking…"
-		suffix := fmt.Sprintf("(%ds · esc to interrupt)", int(time.Since(m.started).Seconds()))
+		suffix := fmt.Sprintf("(%ds · esc to interrupt)", int(m.currentTime().Sub(m.started).Seconds()))
 		if m.status != nil {
-			status = m.status.Text(time.Now())
+			status = m.status.Text(m.currentTime())
 			if m.status.phase == phaseWaiting {
 				suffix = "(waiting for you)"
 			}
