@@ -31,9 +31,18 @@ var (
 	shade  = lipgloss.Color("#7C8794") // tool output, dimmer than answers
 
 	// Activity colours, one per kind of tool, used for the label and tree.
-	sky      = lipgloss.Color("#7FB3E0") // read: files, search, scans
-	lavender = lipgloss.Color("#B49BE0") // git
+	sky       = lipgloss.Color("#7FB3E0") // read: files, search, scans
+	lavender  = lipgloss.Color("#B49BE0") // commit types
+	gitOrange = lipgloss.Color("#F05032") // git: the Git logo colour
 	// write uses honey
+
+	// Vivid diff and status colours, so changes stand out from prose.
+	diffAdd   = lipgloss.Color("#56D364")
+	diffDel   = lipgloss.Color("#FF7B72")
+	diffMod   = lipgloss.Color("#F2CC60")
+	diffHunk  = lipgloss.Color("#79C0FF")
+	diffAddBg = lipgloss.Color("#12261E")
+	diffDelBg = lipgloss.Color("#2D1518")
 
 	// Span backgrounds. They never fill a panel.
 	grepHitBg = lipgloss.Color("#3A3320")
@@ -55,6 +64,14 @@ var (
 	skyB      = bold.Foreground(sky)
 	skyLink   = lipgloss.NewStyle().Foreground(sky).Underline(true)
 	lavenderS = lipgloss.NewStyle().Foreground(lavender)
+	gitS      = lipgloss.NewStyle().Foreground(gitOrange)
+	gitB      = bold.Foreground(gitOrange)
+	addS      = bold.Foreground(diffAdd)
+	delS      = bold.Foreground(diffDel)
+	modS      = bold.Foreground(diffMod)
+	hunkS     = bold.Foreground(diffHunk)
+	addLineS  = lipgloss.NewStyle().Foreground(diffAdd).Background(diffAddBg)
+	delLineS  = lipgloss.NewStyle().Foreground(diffDel).Background(diffDelBg)
 	lavenderB = bold.Foreground(lavender)
 	sproutS   = lipgloss.NewStyle().Foreground(sprout)
 	sproutB   = bold.Foreground(sprout)
