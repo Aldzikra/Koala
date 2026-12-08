@@ -113,93 +113,19 @@ func printAuthStatus(cfg *config.Config) {
 // rejects is not saved, so a typo cannot replace a working one.
 func connect(ctx context.Context, cfg *config.Config, o authOptions) error {
 	interactive := isInteractive()
-	if o.provider == "" {
-		o.provider = cfg.Provider
-		if interactive {
-			id, err := pickProvider("Choose an AI provider", cfg)
-			if err != nil {
-				return err
-			}
-			o.provider = id
-		}
-	}
-	provider, ok := config.ProviderByID(o.provider)
-	if !ok {
-		return unknownProvider(o.provider)
-	}
-	saved := cfg.Saved(provider.ID)
-
-	if o.baseURL == "" {
-		o.baseURL = saved.BaseURL
-		if provider.AskURL && interactive {
-			suggested := saved.BaseURL
-			if suggested == "" {
-				suggested = provider.BaseURL
-			}
-			var choices []choice
-			if suggested != "" {
-				choices = []choice{{suggested, suggested}}
-			}
-			// The picker, not readLine: readLine keeps reading stdin in the
-			// background and would swallow the key and the chat that follow.
-			var err error
-			if o.baseURL, err = pick("Server URL (type to change)", choices, suggested, true); err != nil {
-				return err
-			}
-			o.baseURL = strings.TrimSpace(o.baseURL)
-		}
-	}
-	if o.baseURL != "" {
-		if err := config.CheckBaseURL(o.baseURL); err != nil {
-			return err
-		}
-	} else if provider.BaseURL == "" && provider.ID != config.Gemini {
-		return errors.New("a server URL is required")
-	}
-
-	key := ""
-	if provider.ID != "ollama" {
-		if name := config.KeyFromEnv(provider.ID); name != "" {
-			printSystem("Note: " + name + " is set and overrides the saved key. Unset it to use this one.")
-		}
-		var err error
-		if key, err = readSecret(ctx, provider); err != nil {
-			return err
-		}
-		if strings.ContainsAny(key, " \t") || (key == "" && !provider.KeyOptional) {
-			return errors.New("no valid API key entered; nothing was changed")
-		}
-	}
-
-	candidate := *cfg
-	candidate.Provider, candidate.APIKeyOverride, candidate.ModelOverride = provider.ID, "", o.model
-	candidate.LLM.MaxRetries = 0
-	candidate.LLM.Timeout = checkTimeout
-	settings := config.ProviderConfig{APIKey: key, Model: saved.Model, BaseURL: o.baseURL}
-	if provider.ID == config.Gemini {
-		candidate.Gemini.APIKey, candidate.Gemini.BaseURL = key, o.baseURL
-	} else {
-		candidate.Providers = map[string]config.ProviderConfig{provider.ID: settings}
-	}
-
-	model, err := checkAndPickModel(ctx, &candidate, o.model, interactive)
+	provider, err := chooseProvider(cfg, &o, interactive)
 	if err != nil {
 		return err
 	}
-	values := [][2]string{
-		{config.ProviderKey(provider.ID, "api_key"), key},
-		{config.ProviderKey(provider.ID, "model"), model},
-		{"provider", provider.ID},
-	}
-	if o.baseURL != saved.BaseURL {
-		values = append(values, [2]string{config.ProviderKey(provider.ID, "base_url"), o.baseURL})
-	}
-	if err := saveValues(cfg, values); err != nil {
+	saved := cfg.Saved(provider.ID)
+	if err := chooseBaseURL(&o, provider, saved, interactive); err != nil {
 		return err
 	}
-	printSuccess(fmt.Sprintf("connected to %s with %s", provider.Name, model))
-	printSystem("Saved for every project in " + cfg.ConfigFile + ". You will not be asked again.")
-	return nil
+	key, err := chooseKey(ctx, provider)
+	if err != nil {
+		return err
+	}
+	return saveConnection(ctx, cfg, provider, o, key, saved, interactive)
 }
 
 // checkAndPickModel lists the models, lets the user choose, and tries the choice.
