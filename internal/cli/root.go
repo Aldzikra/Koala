@@ -201,3 +201,9 @@ func setConfig(cmd *cobra.Command, key, value string) error {
 	printSuccess(fmt.Sprintf("set %s in %s", key, path))
 	return nil
 }
+
+// Execute runs the koala command line.
+func Execute() error { return newRootCmd().Execute() }
+
+// PrintError writes a redacted error to stderr.
+func PrintError(message string) { printError(message) }

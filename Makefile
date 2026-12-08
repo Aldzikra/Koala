@@ -32,10 +32,10 @@ cover:
 	$(GO) tool cover -func=coverage.out | tail -1
 
 golden:
-	$(GO) test ./internal/cli/test -run Golden -count=1
+	$(GO) test ./internal/cli/tui -run Golden -count=1
 
 golden-update:
-	$(GO) test ./internal/cli/test -run Golden -count=1 -update
+	$(GO) test ./internal/cli/tui -run Golden -count=1 -update
 
 coverage-check:
 	$(GO) test ./... -coverpkg=./... -coverprofile=coverage.out

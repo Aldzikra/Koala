@@ -1,4 +1,4 @@
-package cli_test
+package tui
 
 import (
 	"context"
@@ -15,7 +15,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/stretchr/testify/require"
 
-	"github.com/aldzikra/koala/internal/cli"
+	"github.com/aldzikra/koala/internal/cli/app"
+	"github.com/aldzikra/koala/internal/cli/render"
 	"github.com/aldzikra/koala/internal/config"
 )
 
@@ -30,31 +31,31 @@ const (
 	goldenHeight = 40
 )
 
-func goldenModel(t *testing.T, split bool, print func(string)) *cli.Model {
+func goldenModel(t *testing.T, split bool, print func(string)) *model {
 	t.Helper()
 	forceTrueColor(t)
 
 	cfg := &config.Config{ModelOverride: "gemini-3-pro"}
 	cfg.UI.StatusLang = "en"
-	application := &cli.App{
+	application := &app.App{
 		Cfg:      cfg,
-		Confirms: make(chan cli.ConfirmRequest),
+		Confirms: make(chan app.ConfirmRequest),
 	}
 	if print == nil {
 		print = func(string) {}
 	}
 
-	m := cli.NewModel(context.Background(), application, print)
-	m.SetNow(func() time.Time { return goldenNow })
-	m.SetStarted(goldenNow.Add(-3 * time.Second))
-	m.SetStatusPicker(fixedStatusPicker(cli.PhaseThinking))
-	m.SetSplit(split)
+	m := newModel(context.Background(), application, Options{}, print)
+	setNow(m, func() time.Time { return goldenNow })
+	setStarted(m, goldenNow.Add(-3*time.Second))
+	setStatusPicker(m, fixedStatusPicker(phaseThinking))
+	m.split.enabled = split
 	m.Update(tea.WindowSizeMsg{Width: goldenWidth, Height: goldenHeight})
 	return m
 }
 
-func fixedStatusPicker(phase cli.StatusPhase) *cli.StatusPicker {
-	picker := cli.NewStatusPicker("en", 7)
+func fixedStatusPicker(phase phase) *statusPicker {
+	picker := newStatusPicker("en", 7)
 	picker.Set(phase, goldenNow)
 	return picker
 }
@@ -63,9 +64,9 @@ func joinLines(lines ...string) string { return strings.Join(lines, "\n") }
 
 // emitGoldenScenario feeds the same conversation through either the split
 // transcript or the inline scrollback.
-func emitGoldenScenario(m *cli.Model) {
-	m.EmitUser("Review the working tree and explain the diff.")
-	m.EmitAssistant(joinLines(
+func emitGoldenScenario(m *model) {
+	m.emitUser("Review the working tree and explain the diff.")
+	emitAssistantTest(m, joinLines(
 		"## Review",
 		"- render loop is small",
 		"- parsing is still mixed",
@@ -79,22 +80,22 @@ func emitGoldenScenario(m *cli.Model) {
 		"| tui.go | 12 |",
 	))
 
-	m.EmitToolCall("git_status", nil)
-	m.EmitToolResult("git_status", nil, " M internal/cli/tui.go", false)
+	m.emitToolCall("git_status", nil)
+	m.emitToolResult("git_status", nil, " M internal/cli/tui.go", false)
 
-	m.EmitToolCall("git_diff", nil)
-	m.EmitToolResult("git_diff", nil, "@@ -1,3 +1,3 @@", false)
+	m.emitToolCall("git_diff", nil)
+	m.emitToolResult("git_diff", nil, "@@ -1,3 +1,3 @@", false)
 
-	m.EmitToolCall("git_ops", json.RawMessage(`{"action":"analyze_diff"}`))
-	m.EmitToolResult("git_ops", json.RawMessage(`{"action":"analyze_diff"}`),
+	m.emitToolCall("git_ops", json.RawMessage(`{"action":"analyze_diff"}`))
+	m.emitToolResult("git_ops", json.RawMessage(`{"action":"analyze_diff"}`),
 		"M  +42 -9  internal/cli/tui.go  [code]", false)
 
-	m.EmitToolCall("read_file", json.RawMessage(`{"path":"internal/cli/tui.go"}`))
-	m.EmitToolResult("read_file", json.RawMessage(`{"path":"internal/cli/tui.go"}`),
+	m.emitToolCall("read_file", json.RawMessage(`{"path":"internal/cli/tui.go"}`))
+	m.emitToolResult("read_file", json.RawMessage(`{"path":"internal/cli/tui.go"}`),
 		"42 lines internal/cli/tui.go", false)
 
-	m.EmitToolCall("grep", json.RawMessage(`{"pattern":"View"}`))
-	m.EmitToolResult("grep", json.RawMessage(`{"pattern":"View"}`),
+	m.emitToolCall("grep", json.RawMessage(`{"pattern":"View"}`))
+	m.emitToolResult("grep", json.RawMessage(`{"pattern":"View"}`),
 		"internal/cli/tui.go:41:func (m *model) View() string {", false)
 }
 
@@ -121,24 +122,24 @@ func TestGoldenInlineTranscript(t *testing.T) {
 
 func TestGoldenSplitPermission(t *testing.T) {
 	m := goldenModel(t, true, nil)
-	m.SetCancel(func() {})
+	m.turn.cancel = func() {}
 	reply := make(chan bool, 1)
-	m.Update(cli.NewConfirmRequest("git_commit",
+	m.Update(confirmRequest("git_commit",
 		json.RawMessage(`{"message":"feat(cli): add golden snapshots"}`), reply))
-	m.SetDialogOpened(goldenNow.Add(-time.Second))
-	m.SetStatusPicker(fixedStatusPicker(cli.PhaseWaiting))
+	setDialogOpened(m, goldenNow.Add(-time.Second))
+	setStatusPicker(m, fixedStatusPicker(phaseWaiting))
 
 	checkGolden(t, "split_permission", m.View())
 }
 
 func TestGoldenInlinePermission(t *testing.T) {
 	m := goldenModel(t, false, nil)
-	m.SetCancel(func() {})
+	m.turn.cancel = func() {}
 	reply := make(chan bool, 1)
-	m.Update(cli.NewConfirmRequest("git_commit",
+	m.Update(confirmRequest("git_commit",
 		json.RawMessage(`{"message":"feat(cli): add golden snapshots"}`), reply))
-	m.SetDialogOpened(goldenNow.Add(-time.Second))
-	m.SetStatusPicker(fixedStatusPicker(cli.PhaseWaiting))
+	setDialogOpened(m, goldenNow.Add(-time.Second))
+	setStatusPicker(m, fixedStatusPicker(phaseWaiting))
 
 	checkGolden(t, "inline_permission", m.View())
 }
@@ -339,7 +340,7 @@ func TestGoldenFormatToolOutput(t *testing.T) {
 		if testCase.args != "" {
 			args = json.RawMessage(testCase.args)
 		}
-		formatted := cli.FormatToolOutput(testCase.tool, args, testCase.input)
+		formatted := render.FormatToolOutput(testCase.tool, args, testCase.input)
 		fmt.Fprintf(&out, "### %s\n", testCase.name)
 		fmt.Fprintf(&out, "tool=%s", testCase.tool)
 		if testCase.args != "" {
@@ -362,7 +363,7 @@ func checkGolden(t *testing.T, name, got string) {
 	}
 	want, err := os.ReadFile(path)
 	if errors.Is(err, os.ErrNotExist) {
-		t.Fatalf("missing golden %s; run: go test ./internal/cli/test -run Golden -update", path)
+		t.Fatalf("missing golden %s; run: go test ./internal/cli/tui -run Golden -update", path)
 	}
 	require.NoError(t, err)
 	if got == string(want) {
@@ -390,3 +391,22 @@ func firstDifference(want, got string) string {
 	}
 	return "outputs differ only in length"
 }
+
+// emitAssistantTest adds a finished assistant answer the way the model does.
+func emitAssistantTest(m *model, text string) {
+	if m.split.enabled {
+		m.addBlock(transcriptBlock{kind: blockAssistant, raw: text})
+		return
+	}
+	md := render.NewMarkdown(m.width)
+	m.printText(md.Write(text) + md.Flush())
+}
+
+// setNow injects the render clock.
+func setNow(m *model, now func() time.Time) { m.now = now }
+
+// setStarted overrides when the current turn began.
+func setStarted(m *model, started time.Time) { m.turn.started = started }
+
+// setStatusPicker replaces the status phrase picker.
+func setStatusPicker(m *model, picker *statusPicker) { m.turn.status = picker }

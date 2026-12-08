@@ -161,3 +161,7 @@ func (m *model) dialogKey(msg tea.KeyMsg) tea.Cmd {
 	}
 	return nil
 }
+
+// DialogGuard is how long a permission dialog ignores keys typed just before
+// it appeared.
+const DialogGuard = dialogGuard

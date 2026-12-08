@@ -1,4 +1,4 @@
-package cli_test
+package tui
 
 import (
 	"encoding/json"
@@ -14,7 +14,6 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/aldzikra/koala/internal/assistant"
-	"github.com/aldzikra/koala/internal/cli"
 	"github.com/aldzikra/koala/pkg/git"
 )
 
@@ -35,7 +34,7 @@ func TestResolveLayout(t *testing.T) {
 		"empty means auto": {"", true, 120, "split", false},
 	} {
 		t.Run(name, func(t *testing.T) {
-			got, warn := cli.ResolveLayout(tc.mode, tc.tty, tc.width)
+			got, warn := ResolveLayout(tc.mode, tc.tty, tc.width)
 			assert.Equal(t, tc.want, got)
 			assert.Equal(t, tc.warn, warn)
 		})
@@ -43,28 +42,28 @@ func TestResolveLayout(t *testing.T) {
 }
 
 func TestSplitViewportSize(t *testing.T) {
-	width, height := cli.SplitViewportSize(120, 40, 1, 1, true)
+	width, height := SplitViewportSize(120, 40, 1, 1, true)
 	assert.Equal(t, 82, width)
 	assert.Equal(t, 33, height)
 
-	width, height = cli.SplitViewportSize(120, 40, 1, 1, false)
+	width, height = SplitViewportSize(120, 40, 1, 1, false)
 	assert.Equal(t, 116, width)
 	assert.Equal(t, 33, height)
 
-	width, _ = cli.SplitViewportSize(90, 40, 1, 1, true)
+	width, _ = SplitViewportSize(90, 40, 1, 1, true)
 	assert.Equal(t, 86, width, "the sidebar is hidden below 100 columns")
 }
 
 func TestSidebarVisibilityFollowsWidth(t *testing.T) {
 	m, _ := testModel()
-	m.SetSplit(true)
+	m.split.enabled = true
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
-	assert.True(t, m.SidebarShown())
-	assert.Equal(t, 82, m.ViewportWidth())
+	assert.True(t, m.sidebarVisible())
+	assert.Equal(t, 82, m.split.viewport.Width)
 
 	m.Update(tea.WindowSizeMsg{Width: 99, Height: 40})
-	assert.False(t, m.SidebarShown())
-	assert.True(t, m.Split(), "split stays on the alternate screen")
+	assert.False(t, m.sidebarVisible())
+	assert.True(t, m.split.enabled, "split stays on the alternate screen")
 	view := m.View()
 	assert.NotContains(t, view, "CHANGES")
 }
@@ -74,7 +73,7 @@ func TestRenderSidebar(t *testing.T) {
 		snap := git.StatusSnapshot{
 			Branch: "main", Upstream: "origin/main", Base: "main", Ahead: 2, Behind: 1,
 		}
-		out := cli.RenderSidebarForTest(cli.SidebarState{}, snap, 12_400, 29, 22)
+		out := renderSidebarForTest(sidebarState{}, snap, 12_400, 29, 22)
 		assert.Contains(t, out, "BRANCH")
 		assert.Contains(t, out, "main")
 		assert.Contains(t, out, "origin/main")
@@ -91,7 +90,7 @@ func TestRenderSidebar(t *testing.T) {
 		for i := 0; i < 15; i++ {
 			files = append(files, git.FileState{Path: fmt.Sprintf("src/file%02d.go", i), Index: "M", Work: "."})
 		}
-		out := cli.RenderSidebarForTest(cli.SidebarState{}, git.StatusSnapshot{Branch: "main", Staged: 15, Files: files}, 0, 29, 26)
+		out := renderSidebarForTest(sidebarState{}, git.StatusSnapshot{Branch: "main", Staged: 15, Files: files}, 0, 29, 26)
 		assert.Contains(t, out, "file00.go")
 		assert.Contains(t, out, "file11.go")
 		assert.NotContains(t, out, "file12.go")
@@ -99,10 +98,10 @@ func TestRenderSidebar(t *testing.T) {
 	})
 
 	t.Run("detached and no commits", func(t *testing.T) {
-		detached := cli.RenderSidebarForTest(cli.SidebarState{}, git.StatusSnapshot{Branch: "(detached)"}, 0, 29, 22)
+		detached := renderSidebarForTest(sidebarState{}, git.StatusSnapshot{Branch: "(detached)"}, 0, 29, 22)
 		assert.Contains(t, detached, "(detached)")
 
-		empty := cli.RenderSidebarForTest(cli.SidebarState{}, git.StatusSnapshot{Branch: "main", NoCommits: true}, 0, 29, 22)
+		empty := renderSidebarForTest(sidebarState{}, git.StatusSnapshot{Branch: "main", NoCommits: true}, 0, 29, 22)
 		assert.Contains(t, empty, "(no commits)")
 	})
 
@@ -112,7 +111,7 @@ func TestRenderSidebar(t *testing.T) {
 			Modified: 1,
 			Files:    []git.FileState{{Path: "internal/cli/very/long/path/component/filename.go", Work: "M", Index: "."}},
 		}
-		out := cli.RenderSidebarForTest(cli.SidebarState{}, snap, 0, 29, 22)
+		out := renderSidebarForTest(sidebarState{}, snap, 0, 29, 22)
 		assert.Contains(t, out, "…/")
 		assert.Contains(t, out, "filename.go")
 		assert.NotContains(t, out, "internal/cli/very")
@@ -121,71 +120,71 @@ func TestRenderSidebar(t *testing.T) {
 
 func TestPlanTransitions(t *testing.T) {
 	m, _ := testModel()
-	m.SetSplit(true)
+	m.split.enabled = true
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	call := func(tool, args string) {
-		m.HandleEvent(assistant.Event{Type: assistant.EventToolCall, Tool: tool, Args: json.RawMessage(args)})
+		m.handleEvent(assistant.Event{Type: assistant.EventToolCall, Tool: tool, Args: json.RawMessage(args)})
 	}
 	result := func(tool, text string, failed bool) {
-		m.HandleEvent(assistant.Event{Type: assistant.EventToolResult, Tool: tool, Text: text, Failed: failed})
+		m.handleEvent(assistant.Event{Type: assistant.EventToolResult, Tool: tool, Text: text, Failed: failed})
 	}
 
 	call("git_ops", `{"action":"analyze_diff"}`)
-	require.Len(t, m.Plan(), 1)
-	assert.Equal(t, cli.PlanNow, m.Plan()[0].State)
+	require.Len(t, m.split.side.plan, 1)
+	assert.Equal(t, planNow, m.split.side.plan[0].State)
 	result("git_ops", "two files changed", false)
-	assert.Equal(t, cli.PlanDone, m.Plan()[0].State)
+	assert.Equal(t, planDone, m.split.side.plan[0].State)
 
 	call("git_ops", `{"action":"split_commits"}`)
 	result("git_ops", "1. feat: add sidebar\n2. fix: narrow widths\n3. docs: layout", false)
-	plan := m.Plan()
+	plan := m.split.side.plan
 	require.Len(t, plan, 5)
 	assert.Equal(t, "analyze diff", plan[0].Text)
 	assert.Equal(t, "commit 1/3 feat: add sidebar", plan[1].Text)
 	assert.Equal(t, "commit 2/3 fix: narrow widths", plan[2].Text)
 	assert.Equal(t, "push branch", plan[4].Text)
-	assert.Equal(t, cli.PlanTodo, plan[1].State)
+	assert.Equal(t, planTodo, plan[1].State)
 
 	call("git_commit", `{}`)
-	assert.Equal(t, cli.PlanNow, m.Plan()[1].State)
+	assert.Equal(t, planNow, m.split.side.plan[1].State)
 	result("git_commit", "committed", false)
-	assert.Equal(t, cli.PlanDone, m.Plan()[1].State)
+	assert.Equal(t, planDone, m.split.side.plan[1].State)
 
 	call("git_push", `{}`)
-	assert.Equal(t, cli.PlanNow, m.Plan()[4].State)
+	assert.Equal(t, planNow, m.split.side.plan[4].State)
 	result("git_push", "pushed", false)
-	assert.Equal(t, cli.PlanDone, m.Plan()[4].State)
+	assert.Equal(t, planDone, m.split.side.plan[4].State)
 
 	call("git_commit", `{}`)
-	assert.Equal(t, cli.PlanNow, m.Plan()[2].State)
+	assert.Equal(t, planNow, m.split.side.plan[2].State)
 	result("git_commit", "hook failed", true)
-	assert.Equal(t, cli.PlanFailed, m.Plan()[2].State)
+	assert.Equal(t, planFailed, m.split.side.plan[2].State)
 }
 
 func TestAutoScrollPausesAndResumes(t *testing.T) {
 	m, _ := testModel()
-	m.SetSplit(true)
+	m.split.enabled = true
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 30})
 	for i := 0; i < 80; i++ {
-		m.Emit(fmt.Sprintf("line %d", i))
+		m.emit(fmt.Sprintf("line %d", i))
 	}
-	assert.True(t, m.AutoScroll())
+	assert.True(t, m.split.autoScroll)
 
-	m.ScrollPage(-1)
-	assert.False(t, m.AutoScroll())
+	m.scrollPage(-1)
+	assert.False(t, m.split.autoScroll)
 	assert.Contains(t, m.View(), "↓ new output (end)")
 
-	m.ScrollEnd()
-	assert.True(t, m.AutoScroll())
+	m.scrollEnd()
+	assert.True(t, m.split.autoScroll)
 	assert.NotContains(t, m.View(), "↓ new output (end)")
 }
 
 func TestPermissionCardRendersInViewport(t *testing.T) {
 	m, _ := testModel()
-	m.SetSplit(true)
+	m.split.enabled = true
 	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
 	reply := ask(m, "git_commit")
-	m.SetDialogOpened(time.Now().Add(-time.Second))
+	setDialogOpened(m, time.Now().Add(-time.Second))
 
 	view := m.View()
 	assert.Contains(t, view, "permission")
@@ -211,20 +210,20 @@ func TestCopyCommand(t *testing.T) {
 	m, printed := testModel()
 	answer := "## Summary\n\n- fixed the layout\n"
 	clip := &fakeClipboard{}
-	m.SetLastAnswer(answer)
-	m.SetClipboard(clip)
+	setLastAnswer(m, answer)
+	setClipboard(m, clip)
 
-	m.Submit("/copy")
+	m.submit("/copy")
 	assert.Equal(t, answer, clip.text)
 	assert.Contains(t, strings.Join(*printed, "\n"), "copied the last answer")
 }
 
 func TestCopyFallsBackToTempFile(t *testing.T) {
 	m, printed := testModel()
-	m.SetLastAnswer("answer body")
-	m.SetClipboard(&fakeClipboard{err: errors.New("no clipboard")})
+	setLastAnswer(m, "answer body")
+	setClipboard(m, &fakeClipboard{err: errors.New("no clipboard")})
 
-	m.Submit("/copy")
+	m.submit("/copy")
 	out := strings.Join(*printed, "\n")
 	assert.Contains(t, out, "saved to ")
 	_, path, ok := strings.Cut(out, "saved to ")
@@ -235,3 +234,30 @@ func TestCopyFallsBackToTempFile(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "answer body", string(data))
 }
+
+// renderSidebarForTest renders the sidebar from a plain git snapshot.
+func renderSidebarForTest(state sidebarState, snap git.StatusSnapshot, tokens, width, height int) string {
+	files := make([]fileState, 0, len(snap.Files))
+	for _, file := range snap.Files {
+		files = append(files, fileState{Path: file.Path, Index: file.Index, Work: file.Work})
+	}
+	return renderSidebar(state, gitSnapshot{
+		isRepo:    true,
+		branch:    snap.Branch,
+		upstream:  snap.Upstream,
+		base:      snap.Base,
+		ahead:     snap.Ahead,
+		behind:    snap.Behind,
+		staged:    snap.Staged,
+		modified:  snap.Modified,
+		deleted:   snap.Deleted,
+		noCommits: snap.NoCommits,
+		files:     files,
+	}, assistant.Usage{InputTokens: tokens}, width, height)
+}
+
+// setLastAnswer sets the raw answer /copy will use.
+func setLastAnswer(m *model, answer string) { m.split.lastAnswer = answer }
+
+// setClipboard replaces the clipboard used by /copy.
+func setClipboard(m *model, w clipboardWriter) { m.split.clipboard = w }
