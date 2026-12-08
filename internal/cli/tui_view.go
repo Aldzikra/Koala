@@ -8,6 +8,7 @@ import (
 	"sort"
 	"strings"
 
+	"github.com/aldzikra/koala/internal/cli/app"
 	"github.com/aldzikra/koala/internal/cli/render"
 	"github.com/aldzikra/koala/internal/cli/theme"
 	"github.com/aldzikra/koala/internal/version"
@@ -142,8 +143,8 @@ func (m *model) viewDialog() []string {
 		out = append(out, theme.Styles.Ear.Render("┆")+content+strings.Repeat(" ", max(pad, 0))+theme.Styles.Ear.Render("┆"))
 	}
 
-	name := m.dialog.req.tool
-	add("koala wants to run " + theme.Styles.Bark.Render("["+render.ToolCategory(name, m.dialog.req.args)+"]") + " " + theme.Styles.Bold.Render(render.ToolLabel(name, m.dialog.req.args)))
+	name := m.dialog.req.Tool
+	add("koala wants to run " + theme.Styles.Bark.Render("["+render.ToolCategory(name, m.dialog.req.Args)+"]") + " " + theme.Styles.Bold.Render(render.ToolLabel(name, m.dialog.req.Args)))
 	for _, line := range m.dialog.preview {
 		add(line)
 	}
@@ -175,14 +176,14 @@ func (m *model) viewDialog() []string {
 
 // dialogDestructive reports the branch that must be typed before a destructive
 // git_ops action can run.
-func dialogDestructive(req confirmRequest) (string, bool) {
+func dialogDestructive(req app.ConfirmRequest) (string, bool) {
 	var in struct {
 		Action      string `json:"action"`
 		Sub         string `json:"sub"`
 		Name        string `json:"name"`
 		ConfirmText string `json:"confirm_text"`
 	}
-	if err := json.Unmarshal(req.args, &in); err != nil {
+	if err := json.Unmarshal(req.Args, &in); err != nil {
 		return "", false
 	}
 	if strings.TrimSpace(in.Action) != "branch" || strings.TrimSpace(in.Sub) != "delete" ||
@@ -254,14 +255,14 @@ func (m *model) renderPermissions() string {
 
 // --- scrollback ---------------------------------------------------------
 
-func renderWelcome(ctx context.Context, application *app) string {
+func renderWelcome(ctx context.Context, application *app.App) string {
 	info := render.WelcomeInfo{
 		Version:  version.Version,
 		Provider: application.Cfg.Active().Name,
 		Model:    application.Cfg.Active().Model,
 	}
-	if branch, err := git.New(application.repoRoot).CurrentBranch(ctx); err == nil && branch != "" {
-		info.Repo = filepath.Base(application.repoRoot)
+	if branch, err := git.New(application.RepoRoot).CurrentBranch(ctx); err == nil && branch != "" {
+		info.Repo = filepath.Base(application.RepoRoot)
 		info.Branch = branch
 	}
 	return render.Welcome(info, termWidth())
@@ -287,7 +288,7 @@ func renderHelp() string {
 // previewLines reads the current file, then hands the pure rendering to the
 // render package. Protected-branch detection for an implicit push branch also
 // stays here because it needs the repository.
-func previewLines(ctx context.Context, application *app, name string, args json.RawMessage, width int) []string {
+func previewLines(ctx context.Context, application *app.App, name string, args json.RawMessage, width int) []string {
 	oldContent, oldOK := previewData(ctx, application, name, args)
 	lines := render.PreviewLines(name, args, oldContent, oldOK, width)
 	if name == "git_push" {
@@ -297,7 +298,7 @@ func previewLines(ctx context.Context, application *app, name string, args json.
 		_ = json.Unmarshal(args, &in)
 		branch := strings.TrimSpace(in.Branch)
 		if branch == "" {
-			if current, err := git.New(application.repoRoot).CurrentBranch(ctx); err == nil {
+			if current, err := git.New(application.RepoRoot).CurrentBranch(ctx); err == nil {
 				branch = current
 			}
 		}
@@ -310,7 +311,7 @@ func previewLines(ctx context.Context, application *app, name string, args json.
 
 // previewData reads the old file body for write previews and the patch for
 // staging previews.
-func previewData(ctx context.Context, application *app, name string, args json.RawMessage) (string, bool) {
+func previewData(ctx context.Context, application *app.App, name string, args json.RawMessage) (string, bool) {
 	var oldContent string
 	oldOK := true
 	switch name {
@@ -319,7 +320,7 @@ func previewData(ctx context.Context, application *app, name string, args json.R
 			Path string `json:"path"`
 		}
 		_ = json.Unmarshal(args, &in)
-		old, err := application.repo.ReadFile(ctx, application.repoRoot, in.Path)
+		old, err := application.Repo.ReadFile(ctx, application.RepoRoot, in.Path)
 		oldContent, oldOK = old.Content, err == nil && !old.Truncated
 		if !oldOK {
 			oldContent = ""
@@ -335,7 +336,7 @@ func previewData(ctx context.Context, application *app, name string, args json.R
 			if outputPath == "" {
 				outputPath = "README.md"
 			}
-			old, err := application.repo.ReadFile(ctx, application.repoRoot, outputPath)
+			old, err := application.Repo.ReadFile(ctx, application.RepoRoot, outputPath)
 			oldContent, oldOK = old.Content, err == nil && !old.Truncated
 			if !oldOK {
 				oldContent = ""
@@ -347,13 +348,13 @@ func previewData(ctx context.Context, application *app, name string, args json.R
 	return oldContent, oldOK
 }
 
-func renderPreview(ctx context.Context, application *app, name string, args json.RawMessage, width int) string {
+func renderPreview(ctx context.Context, application *app.App, name string, args json.RawMessage, width int) string {
 	body := strings.Join(previewLines(ctx, application, name, args, max(width-6, 20)), "\n")
 	return "  " + theme.Styles.Fur.Render("│ ") + strings.ReplaceAll(body, "\n", "\n  "+theme.Styles.Fur.Render("│ "))
 }
 
 // previewPatch fetches the hunks a staging action would move.
-func previewPatch(ctx context.Context, application *app, name string, args json.RawMessage) string {
+func previewPatch(ctx context.Context, application *app.App, name string, args json.RawMessage) string {
 	var in struct {
 		Path        string `json:"path"`
 		HunkIndexes []int  `json:"hunk_indexes"`
@@ -366,7 +367,7 @@ func previewPatch(ctx context.Context, application *app, name string, args json.
 		return ""
 	}
 	staged := name == "unstage"
-	client := git.New(application.repoRoot)
+	client := git.New(application.RepoRoot)
 	if len(in.HunkIndexes) == 0 {
 		patch, err := client.DiffFile(ctx, path, staged)
 		if err != nil {

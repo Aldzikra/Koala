@@ -16,6 +16,7 @@ import (
 	"github.com/charmbracelet/lipgloss"
 
 	"github.com/aldzikra/koala/internal/assistant"
+	"github.com/aldzikra/koala/internal/cli/app"
 	"github.com/aldzikra/koala/internal/cli/render"
 	"github.com/aldzikra/koala/internal/cli/theme"
 	"github.com/aldzikra/koala/internal/session"
@@ -83,7 +84,7 @@ type gitSnapshot struct {
 
 // dialog is an open permission question.
 type dialog struct {
-	req          confirmRequest
+	req          app.ConfirmRequest
 	cursor       int
 	opened       time.Time
 	confirmInput string   // branch name typed for a destructive action
@@ -92,7 +93,7 @@ type dialog struct {
 
 type model struct {
 	ctx   context.Context
-	app   *app
+	app   *app.App
 	print func(string)
 	// now is the clock used while rendering. Production leaves it at
 	// time.Now; tests inject a fixed clock so spinners and status phrases are
@@ -156,7 +157,7 @@ type model struct {
 	pendingAction string
 }
 
-func newModel(ctx context.Context, application *app, print func(string)) *model {
+func newModel(ctx context.Context, application *app.App, print func(string)) *model {
 	input := textarea.New()
 	input.Placeholder = `Ask koala something, e.g. "commit my changes" (tab)`
 	input.ShowLineNumbers = false
@@ -196,7 +197,7 @@ func (m *model) Init() tea.Cmd { return tea.Batch(textarea.Blink, m.loadFiles, m
 
 // loadGit refreshes the status bar snapshot without blocking View.
 func (m *model) loadGit() tea.Cmd {
-	root := m.app.repoRoot
+	root := m.app.RepoRoot
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, 2*time.Second)
 		defer cancel()
@@ -227,7 +228,7 @@ func (m *model) loadGit() tea.Cmd {
 }
 
 func (m *model) loadFiles() tea.Msg {
-	tree, err := m.app.repo.Tree(m.ctx, m.app.repoRoot)
+	tree, err := m.app.Repo.Tree(m.ctx, m.app.RepoRoot)
 	if err != nil {
 		return nil
 	}
@@ -309,13 +310,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.wait()
 	case eventMsg:
 		return m, m.handleEvent(msg.event)
-	case confirmRequest:
+	case app.ConfirmRequest:
 		return m, m.handleConfirm(msg)
 	case turnEndMsg:
 		return m, m.endTurn(msg.err)
 	case settingsMsg:
 		m.away = false
-		if err := m.app.reload(m.ctx); err != nil {
+		if err := m.app.Reload(m.ctx); err != nil {
 			msg.err = err
 		}
 		if msg.err != nil {
@@ -465,7 +466,7 @@ func (m *model) endTurn(err error) tea.Cmd {
 	m.endText()
 	m.cancel()
 	if m.dialog != nil {
-		m.dialog.req.reply <- false
+		m.dialog.req.Reply <- false
 		m.dialog = nil
 	}
 	m.status.Restore(time.Now())
@@ -518,7 +519,7 @@ func (m *model) interrupt() {
 	m.interrupted = true
 	m.status.Set(phaseStopping, time.Now())
 	if m.dialog != nil {
-		m.dialog.req.reply <- false
+		m.dialog.req.Reply <- false
 		m.dialog = nil
 	}
 	m.cancel()
@@ -527,40 +528,40 @@ func (m *model) interrupt() {
 // --- permissions --------------------------------------------------------
 
 // autoAnswer reports whether a tool can be answered without asking.
-func (m *model) autoAnswer(req confirmRequest) (allow, decided bool) {
+func (m *model) autoAnswer(req app.ConfirmRequest) (allow, decided bool) {
 	switch {
 	case m.interrupted:
 		return false, true
 	case m.mode == modePlan:
 		// Read-only actions never ask in the first place. If a tool is
 		// argument-dependent, honour its read-only verdict explicitly.
-		if m.app.tools != nil {
-			if t, ok := m.app.tools.Get(req.tool); ok && !toolpkg.NeedsConfirmation(t, req.args) {
+		if m.app.Tools != nil {
+			if t, ok := m.app.Tools.Get(req.Tool); ok && !toolpkg.NeedsConfirmation(t, req.Args) {
 				return true, true
 			}
 		}
 		return false, true
-	case m.mode == modeAll, m.allowed[req.tool], m.mode == modeEdits && req.tool == "write_file":
+	case m.mode == modeAll, m.allowed[req.Tool], m.mode == modeEdits && req.Tool == "write_file":
 		return true, true
 	}
 	return false, false
 }
 
-func (m *model) handleConfirm(req confirmRequest) tea.Cmd {
+func (m *model) handleConfirm(req app.ConfirmRequest) tea.Cmd {
 	if allow, decided := m.autoAnswer(req); decided {
-		req.reply <- allow
+		req.Reply <- allow
 		return m.wait()
 	}
 	m.endText()
-	if req.slash == "/commit" {
+	if req.Slash == "/commit" {
 		// Refusing /commit puts the message back in the input for editing.
-		m.pendingCmd = "/commit " + commitMessage(req.args)
+		m.pendingCmd = "/commit " + app.CommitMessage(req.Args)
 	}
 	inner := max(min(m.width, 96), 40) - 2
 	m.dialog = &dialog{
 		req:     req,
 		opened:  time.Now(),
-		preview: previewLines(m.ctx, m.app, req.tool, req.args, inner-4),
+		preview: previewLines(m.ctx, m.app, req.Tool, req.Args, inner-4),
 	}
 	if m.split {
 		m.input.Blur()
@@ -590,7 +591,7 @@ func (m *model) answer(choice int) tea.Cmd {
 	m.dialog = nil
 	switch choice {
 	case 1:
-		m.allowed[d.req.tool] = true
+		m.allowed[d.req.Tool] = true
 	case 2:
 		m.mode = modeAll
 	case 3:
@@ -604,7 +605,7 @@ func (m *model) answer(choice int) tea.Cmd {
 		m.input.Focus()
 		m.syncViewport()
 	}
-	d.req.reply <- true
+	d.req.Reply <- true
 	return m.wait()
 }
 
@@ -612,7 +613,7 @@ func (m *model) dialogKey(msg tea.KeyMsg) tea.Cmd {
 	if time.Since(m.dialog.opened) < dialogGuard {
 		return nil
 	}
-	name := m.dialog.req.tool
+	name := m.dialog.req.Tool
 	if _, destructive := dialogDestructive(m.dialog.req); destructive {
 		// Typing the branch name takes precedence over the y/t/a/n hotkeys.
 		switch msg.String() {
@@ -692,10 +693,10 @@ func (m *model) submit(text string) tea.Cmd {
 	}
 	if !isCommand {
 		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
-			return m.app.assistant.Stream(ctx, assistant.ChatInput{
+			return m.app.Assistant.Stream(ctx, assistant.ChatInput{
 				RepoRoot: m.app.Cfg.RepoRoot,
 				Message:  text,
-				Files:    append(append([]string(nil), m.app.files...), m.Mentions(text)...),
+				Files:    append(append([]string(nil), m.app.Files...), m.Mentions(text)...),
 			})
 		})
 	}
@@ -708,7 +709,7 @@ func (m *model) submit(text string) tea.Cmd {
 	case "/help":
 		m.emit(renderHelp())
 	case "/clear":
-		if _, err := m.app.sessions.Clear(m.ctx, m.app.Cfg.RepoRoot); err != nil {
+		if _, err := m.app.Sessions.Clear(m.ctx, m.app.Cfg.RepoRoot); err != nil {
 			m.emit(errorLine(err.Error()))
 			return nil
 		}
@@ -741,14 +742,14 @@ func (m *model) submit(text string) tea.Cmd {
 		m.emit(m.renderPermissions())
 	case "/commit", "/push", "/pull":
 		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
-			return m.app.gitTurn(ctx, name, strings.TrimSpace(rest))
+			return m.app.GitTurn(ctx, name, strings.TrimSpace(rest))
 		})
 	case "/readme":
 		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
-			return m.app.assistant.Stream(ctx, assistant.ChatInput{
+			return m.app.Assistant.Stream(ctx, assistant.ChatInput{
 				RepoRoot: m.app.Cfg.RepoRoot,
 				Message:  readmeMessage(rest),
-				Files:    append([]string(nil), m.app.files...),
+				Files:    append([]string(nil), m.app.Files...),
 			})
 		})
 	default:
@@ -795,7 +796,7 @@ func (m *model) Mentions(text string) []string {
 }
 
 // runTUI runs the interactive session.
-func runTUI(ctx context.Context, application *app, options ...tea.ProgramOption) error {
+func runTUI(ctx context.Context, application *app.App, options ...tea.ProgramOption) error {
 	layout, warn := resolveLayout(application.Cfg.UI.Layout, isTerminal(), termWidth())
 	if warn {
 		fmt.Fprintln(os.Stderr, theme.Styles.Fur.Render("split layout needs a terminal; using inline"))
@@ -806,12 +807,12 @@ func runTUI(ctx context.Context, application *app, options ...tea.ProgramOption)
 	m.resize()
 	welcome := renderWelcome(ctx, application)
 
-	current, ok, err := application.sessions.Lookup(ctx, application.Cfg.RepoRoot)
+	current, ok, err := application.Sessions.Lookup(ctx, application.Cfg.RepoRoot)
 	if err != nil {
 		return err
 	}
 	if ok {
-		messages, historyErr := application.sessions.History(ctx, current.ID)
+		messages, historyErr := application.Sessions.History(ctx, current.ID)
 		if historyErr != nil {
 			return historyErr
 		}
@@ -824,8 +825,8 @@ func runTUI(ctx context.Context, application *app, options ...tea.ProgramOption)
 			welcome += "\n  └─ " + theme.Styles.Fur.Render(fmt.Sprintf("resumed %d earlier messages · /clear to start fresh", len(messages)))
 		}
 	}
-	if len(application.files) > 0 {
-		welcome += "\n  └─ " + theme.Styles.Fur.Render("context files: "+strings.Join(application.files, ", "))
+	if len(application.Files) > 0 {
+		welcome += "\n  └─ " + theme.Styles.Fur.Render("context files: "+strings.Join(application.Files, ", "))
 	}
 
 	if m.split {

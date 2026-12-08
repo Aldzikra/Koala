@@ -9,6 +9,7 @@ import (
 	"strings"
 	"sync"
 
+	"github.com/aldzikra/koala/internal/cli/app"
 	"github.com/aldzikra/koala/internal/cli/render"
 	"github.com/aldzikra/koala/internal/cli/theme"
 	"github.com/aldzikra/koala/pkg/logger"
@@ -16,19 +17,15 @@ import (
 	"github.com/charmbracelet/x/term"
 )
 
-// setProtectedBranches mirrors the git policy into the preview so a push to a
-// protected branch is visibly called out before approval.
-func setProtectedBranches(branches []string) { render.SetProtectedBranches(branches) }
-
 func mentionsKey(message string) bool { return render.MentionsKey(message) }
 
 // confirmTool asks for approval in one-shot mode. all means stop asking for
 // the rest of this run, and tool means stop asking for this tool only.
-func confirmTool(ctx context.Context, application *app, req confirmRequest) (allow, all, tool bool) {
+func confirmTool(ctx context.Context, application *app.App, req app.ConfirmRequest) (allow, all, tool bool) {
 	if !isInteractive() {
 		return false, false, false
 	}
-	fmt.Println(renderPreview(ctx, application, req.tool, req.args, termWidth()))
+	fmt.Println(renderPreview(ctx, application, req.Tool, req.Args, termWidth()))
 	fmt.Print("  Allow? " + theme.Styles.Fur.Render("[y]es / [t]ool / [a]ll / [N]o "))
 	answer, err := readLine(ctx)
 	if err != nil {

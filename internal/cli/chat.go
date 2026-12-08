@@ -10,10 +10,11 @@ import (
 	"time"
 
 	"github.com/aldzikra/koala/internal/assistant"
+	"github.com/aldzikra/koala/internal/cli/app"
 	"github.com/aldzikra/koala/internal/cli/render"
 )
 
-func runOnce(ctx context.Context, application *app, message string) error {
+func runOnce(ctx context.Context, application *app.App, message string) error {
 	if isTerminal() {
 		fmt.Println(renderWelcome(ctx, application))
 		fmt.Println()
@@ -22,7 +23,7 @@ func runOnce(ctx context.Context, application *app, message string) error {
 }
 
 // runTurn sends one message; ctrl+c stops the turn rather than the program.
-func runTurn(ctx context.Context, application *app, message string) error {
+func runTurn(ctx context.Context, application *app.App, message string) error {
 	ctx, stop := signal.NotifyContext(ctx, os.Interrupt)
 	defer stop()
 
@@ -30,10 +31,10 @@ func runTurn(ctx context.Context, application *app, message string) error {
 		printSpinner(0)
 		defer fmt.Print(clearLine)
 	}
-	events, err := application.assistant.Stream(ctx, assistant.ChatInput{
+	events, err := application.Assistant.Stream(ctx, assistant.ChatInput{
 		RepoRoot: application.Cfg.RepoRoot,
 		Message:  message,
-		Files:    application.files,
+		Files:    application.Files,
 	})
 	if err != nil {
 		return err
@@ -42,7 +43,7 @@ func runTurn(ctx context.Context, application *app, message string) error {
 }
 
 // runREPL chats over plain pipes; terminals get the TUI instead.
-func runREPL(ctx context.Context, application *app) error {
+func runREPL(ctx context.Context, application *app.App) error {
 	for {
 		input, err := readLine(ctx)
 		if err != nil {
@@ -53,7 +54,7 @@ func runREPL(ctx context.Context, application *app) error {
 		case "/exit", "/quit":
 			return nil
 		case "/clear":
-			if _, err := application.sessions.Clear(ctx, application.Cfg.RepoRoot); err != nil {
+			if _, err := application.Sessions.Clear(ctx, application.Cfg.RepoRoot); err != nil {
 				printError(err.Error())
 			}
 		default:
@@ -66,7 +67,7 @@ func runREPL(ctx context.Context, application *app) error {
 
 // consume renders a turn. All terminal output happens on this goroutine;
 // confirmations requested by the assistant are handed over via confirms.
-func consume(ctx context.Context, application *app, events <-chan assistant.Event) error {
+func consume(ctx context.Context, application *app.App, events <-chan assistant.Event) error {
 	tty, allowAll := isTerminal(), false
 	allowedTools := map[string]bool{}
 	md := render.NewMarkdown(min(termWidth(), 100))
@@ -100,16 +101,16 @@ func consume(ctx context.Context, application *app, events <-chan assistant.Even
 			}
 		case req := <-application.Confirms:
 			flush()
-			if allowAll || allowedTools[req.tool] {
-				req.reply <- true
+			if allowAll || allowedTools[req.Tool] {
+				req.Reply <- true
 				continue
 			}
 			var allow, tool bool
 			allow, allowAll, tool = confirmTool(ctx, application, req)
 			if tool {
-				allowedTools[req.tool] = true
+				allowedTools[req.Tool] = true
 			}
-			req.reply <- allow
+			req.Reply <- allow
 		case event, ok := <-events:
 			if !ok {
 				flush()

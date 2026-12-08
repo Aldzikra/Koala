@@ -2,23 +2,18 @@ package cli
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
 
 	"github.com/spf13/cobra"
 
-	"github.com/aldzikra/koala/internal/assistant"
+	"github.com/aldzikra/koala/internal/cli/app"
 	"github.com/aldzikra/koala/internal/cli/render"
 	"github.com/aldzikra/koala/internal/cli/theme"
 	"github.com/aldzikra/koala/internal/config"
-	"github.com/aldzikra/koala/internal/provider"
 	"github.com/aldzikra/koala/pkg/git"
-	"github.com/aldzikra/koala/pkg/llm"
 )
-
-const maxCommitDiffBytes = 100 << 10
 
 var errNeedsYes = errors.New("not an interactive terminal; pass --yes to confirm")
 
@@ -52,7 +47,7 @@ func commit(ctx context.Context, cfg *config.Config, o commitOptions) error {
 	if !o.yes && !isInteractive() {
 		return errNeedsYes
 	}
-	client := git.New(resolveRepoRoot(cfg))
+	client := git.New(app.ResolveRepoRoot(cfg))
 
 	diff, err := client.Diff(ctx, true)
 	if err != nil {
@@ -108,28 +103,7 @@ func commit(ctx context.Context, cfg *config.Config, o commitOptions) error {
 }
 
 func generateCommitMessage(ctx context.Context, cfg *config.Config, diff string) (string, error) {
-	if err := cfg.ValidateForChat(); err != nil {
-		return "", err
-	}
-	client, err := provider.New(ctx, cfg)
-	if err != nil {
-		return "", err
-	}
-	if len(diff) > maxCommitDiffBytes {
-		diff = strings.ToValidUTF8(diff[:maxCommitDiffBytes], "") + "\n(diff truncated)"
-	}
-	resp, err := client.Chat(ctx, llm.ChatRequest{
-		SystemInstruction: "Write a concise conventional commit message (feat:, fix:, chore:, ...) for the git diff. Output only the message, without markdown.",
-		Messages:          []llm.Message{{Role: llm.RoleUser, Content: diff}},
-	})
-	if err != nil {
-		return "", err
-	}
-	message := strings.TrimSpace(strings.Trim(strings.TrimSpace(resp.Content), "`"))
-	if message == "" {
-		return "", errors.New("the model returned an empty message")
-	}
-	return message, nil
+	return app.GenerateCommitMessage(ctx, cfg, diff)
 }
 
 func newPushCmd() *cobra.Command {
@@ -155,7 +129,7 @@ func newPushCmd() *cobra.Command {
 }
 
 func push(ctx context.Context, cfg *config.Config, o git.PushOptions, yes bool) error {
-	client := git.New(resolveRepoRoot(cfg))
+	client := git.New(app.ResolveRepoRoot(cfg))
 	target, err := describeTarget(ctx, client, o.Remote, o.Branch)
 	if err != nil {
 		return err
@@ -192,7 +166,7 @@ func newPullCmd() *cobra.Command {
 }
 
 func pull(ctx context.Context, cfg *config.Config, o git.PullOptions, yes bool) error {
-	client := git.New(resolveRepoRoot(cfg))
+	client := git.New(app.ResolveRepoRoot(cfg))
 	question := "Pull from upstream?"
 	if o.Remote != "" || o.Branch != "" {
 		target, err := describeTarget(ctx, client, o.Remote, o.Branch)
@@ -237,64 +211,4 @@ func confirmRemote(ctx context.Context, question string, yes bool) (bool, error)
 		return false, nil
 	}
 	return true, nil
-}
-
-// gitTurn runs /commit, /push or /pull as a turn, so it shares the permission
-// dialog and rendering with the tools the model calls.
-func (a *app) gitTurn(ctx context.Context, name, message string) (<-chan assistant.Event, error) {
-	args := map[string]any{}
-	if name == "/commit" {
-		diff, err := git.New(a.repoRoot).Diff(ctx, true)
-		if err != nil {
-			return nil, fmt.Errorf("get staged diff: %w", err)
-		}
-		if strings.TrimSpace(diff) == "" {
-			return nil, errors.New("nothing is staged; ask Koala to commit your changes, or run git add first")
-		}
-		if message == "" {
-			if message, err = generateCommitMessage(ctx, a.Cfg, diff); err != nil {
-				return nil, fmt.Errorf("generate commit message: %w", err)
-			}
-		}
-		args["message"] = message
-	}
-	raw, err := json.Marshal(args)
-	if err != nil {
-		return nil, err
-	}
-
-	toolName := "git_" + strings.TrimPrefix(name, "/")
-	events := make(chan assistant.Event)
-	go func() {
-		defer close(events)
-		emit := func(event assistant.Event) {
-			select {
-			case events <- event:
-			case <-ctx.Done():
-			}
-		}
-		emit(assistant.Event{Type: assistant.EventToolCall, Tool: toolName, Args: raw})
-		if !askUser(ctx, a.Confirms, confirmRequest{tool: toolName, args: raw, slash: name}) {
-			emit(assistant.Event{Type: assistant.EventToolResult, Tool: toolName, Text: "not approved", Failed: true})
-			return
-		}
-		result, err := a.tools.Execute(ctx, toolName, raw)
-		text := result.Content
-		if err != nil {
-			result.Error = err.Error()
-		}
-		if result.Error != "" {
-			text = result.Error
-		}
-		emit(assistant.Event{Type: assistant.EventToolResult, Tool: toolName, Text: text, Failed: result.Error != ""})
-	}()
-	return events, nil
-}
-
-func commitMessage(args json.RawMessage) string {
-	var in struct {
-		Message string `json:"message"`
-	}
-	_ = json.Unmarshal(args, &in)
-	return in.Message
 }

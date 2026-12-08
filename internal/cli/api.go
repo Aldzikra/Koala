@@ -9,6 +9,7 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 
 	"github.com/aldzikra/koala/internal/assistant"
+	"github.com/aldzikra/koala/internal/cli/app"
 	"github.com/aldzikra/koala/internal/cli/render"
 	"github.com/aldzikra/koala/internal/config"
 	"github.com/aldzikra/koala/pkg/git"
@@ -19,7 +20,7 @@ import (
 // implementation stays unexported.
 
 // App bundles the long-lived dependencies of one CLI invocation.
-type App = app
+type App = app.App
 
 // Model is the interactive Bubble Tea model.
 type Model = model
@@ -28,7 +29,7 @@ type Model = model
 type Markdown = render.Markdown
 
 // ConfirmRequest asks the UI to approve a tool call.
-type ConfirmRequest = confirmRequest
+type ConfirmRequest = app.ConfirmRequest
 
 // PermissionMode decides which tools run without asking.
 type PermissionMode = permissionMode
@@ -56,7 +57,7 @@ func PrintError(message string) { printError(message) }
 
 // BuildApp wires the CLI services from cfg.
 func BuildApp(ctx context.Context, cfg *config.Config) (*App, error) {
-	return buildApp(ctx, cfg)
+	return app.Build(ctx, cfg)
 }
 
 // RunTUI runs the interactive session.
@@ -74,7 +75,7 @@ func NewMarkdown(width int) *Markdown { return render.NewMarkdown(width) }
 
 // NewConfirmRequest builds a permission request for the UI channel.
 func NewConfirmRequest(tool string, args json.RawMessage, reply chan bool) ConfirmRequest {
-	return confirmRequest{tool: tool, args: args, reply: reply}
+	return app.ConfirmRequest{Tool: tool, Args: args, Reply: reply}
 }
 
 // Sanitize drops escape sequences and control characters from untrusted text.

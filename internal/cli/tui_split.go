@@ -529,8 +529,8 @@ func (m *model) splitDialog(width int) []string {
 		out = append(out, theme.Styles.Ear.Render("┆")+content+strings.Repeat(" ", max(pad, 0))+theme.Styles.Ear.Render("┆"))
 	}
 
-	name := m.dialog.req.tool
-	add("koala wants to run " + theme.Styles.Bark.Render("["+render.ToolCategory(name, m.dialog.req.args)+"]") + " " + theme.Styles.Bold.Render(render.ToolLabel(name, m.dialog.req.args)))
+	name := m.dialog.req.Tool
+	add("koala wants to run " + theme.Styles.Bark.Render("["+render.ToolCategory(name, m.dialog.req.Args)+"]") + " " + theme.Styles.Bold.Render(render.ToolLabel(name, m.dialog.req.Args)))
 	for _, line := range m.dialog.preview {
 		add("┆ " + line)
 	}
