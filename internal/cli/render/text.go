@@ -96,3 +96,6 @@ func MentionsKey(message string) bool {
 	lower := strings.ToLower(message)
 	return strings.Contains(lower, "api key") || strings.Contains(lower, "x-api-key")
 }
+
+// SpinnerFrames are the ASCII frames shown while a turn is running.
+var SpinnerFrames = []string{"[=    ]", "[ =   ]", "[  =  ]", "[   = ]", "[    =]", "[   = ]", "[  =  ]", "[ =   ]"}

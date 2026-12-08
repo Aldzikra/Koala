@@ -8,6 +8,7 @@ import (
 
 	"github.com/aldzikra/koala/internal/cli/app"
 	"github.com/aldzikra/koala/internal/cli/theme"
+	"github.com/aldzikra/koala/internal/cli/tui"
 	"github.com/aldzikra/koala/internal/config"
 	"github.com/aldzikra/koala/internal/version"
 )
@@ -63,7 +64,7 @@ func newRootCmd() *cobra.Command {
 			}
 			if isInteractive() {
 				clearTerminal()
-				if err := runTUI(cmd.Context(), application); err != nil {
+				if err := tui.Run(cmd.Context(), application, tui.Options{Settings: settingsRunner(application)}); err != nil {
 					return err
 				}
 				printSystem("bye ʕ•ᴥ•ʔ")

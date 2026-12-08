@@ -1,4 +1,4 @@
-package cli
+package tui
 
 import (
 	"regexp"
@@ -74,7 +74,14 @@ func sidebarSections(s sidebarState, git gitSnapshot, usage assistant.Usage, wid
 		}
 	}
 
-	// BRANCH
+	sidebarBranch(add, git)
+	sidebarChanges(add, blank, git, width)
+	sidebarPlan(add, blank, s)
+	sidebarContext(add, blank, git, usage)
+	return lines
+}
+
+func sidebarBranch(add func(string), git gitSnapshot) {
 	add(theme.Styles.EarBold.Render("BRANCH"))
 	branch := render.Sanitize(git.branch)
 	switch {
@@ -102,8 +109,9 @@ func sidebarSections(s sidebarState, git gitSnapshot, usage assistant.Usage, wid
 		}
 		add(ahead + tail)
 	}
+}
 
-	// CHANGES
+func sidebarChanges(add func(string), blank func(), git gitSnapshot, width int) {
 	blank()
 	add(theme.Styles.EarBold.Render("CHANGES") + theme.Styles.Fur.Render("  staged "+itoa(git.staged)+" · work "+itoa(git.modified)))
 	if !git.isRepo {
@@ -119,8 +127,9 @@ func sidebarSections(s sidebarState, git gitSnapshot, usage assistant.Usage, wid
 			add(theme.Styles.Fur.Render("… +" + itoa(rest) + " more"))
 		}
 	}
+}
 
-	// PLAN
+func sidebarPlan(add func(string), blank func(), s sidebarState) {
 	blank()
 	add(theme.Styles.EarBold.Render("PLAN"))
 	if len(s.plan) == 0 {
@@ -130,16 +139,15 @@ func sidebarSections(s sidebarState, git gitSnapshot, usage assistant.Usage, wid
 			add(renderPlanItem(item))
 		}
 	}
+}
 
-	// CONTEXT
+func sidebarContext(add func(string), blank func(), git gitSnapshot, usage assistant.Usage) {
 	blank()
 	add(theme.Styles.EarBold.Render("CONTEXT"))
 	total := usage.InputTokens + usage.OutputTokens
 	add(theme.Styles.Ear.Render(tokenBar(total, contextLimit)))
 	add(theme.Styles.Fur.Render(formatTokens(total) + " / " + formatTokens(contextLimit)))
 	add(theme.Styles.Fur.Render("backups " + itoa(git.backups)))
-
-	return lines
 }
 
 func renderSidebarFile(file fileState, width int) string {

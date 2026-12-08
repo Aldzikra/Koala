@@ -16,7 +16,7 @@ import (
 
 func runOnce(ctx context.Context, application *app.App, message string) error {
 	if isTerminal() {
-		fmt.Println(renderWelcome(ctx, application))
+		fmt.Println(application.Welcome(ctx))
 		fmt.Println()
 	}
 	return runTurn(ctx, application, message)

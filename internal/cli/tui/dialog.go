@@ -1,0 +1,163 @@
+package tui
+
+import (
+	"encoding/json"
+	"strings"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+
+	"github.com/aldzikra/koala/internal/cli/app"
+)
+
+// dialog is an open permission question.
+type dialog struct {
+	req          app.ConfirmRequest
+	cursor       int
+	opened       time.Time
+	confirmInput string   // branch name typed for a destructive action
+	preview      []string // computed once, so View never touches the filesystem
+}
+
+// dialogDestructive reports the branch that must be typed before a destructive
+// git_ops action can run.
+func dialogDestructive(req app.ConfirmRequest) (string, bool) {
+	var in struct {
+		Action      string `json:"action"`
+		Sub         string `json:"sub"`
+		Name        string `json:"name"`
+		ConfirmText string `json:"confirm_text"`
+	}
+	if err := json.Unmarshal(req.Args, &in); err != nil {
+		return "", false
+	}
+	if strings.TrimSpace(in.Action) != "branch" || strings.TrimSpace(in.Sub) != "delete" ||
+		strings.TrimSpace(in.ConfirmText) == "" {
+		return "", false
+	}
+	return strings.TrimSpace(in.Name), true
+}
+
+func (m *model) destructiveBlocked() bool {
+	branch, destructive := dialogDestructive(m.dialog.req)
+	return destructive && m.dialog.confirmInput != branch
+}
+func (m *model) handleConfirm(req app.ConfirmRequest) tea.Cmd {
+	if allow, decided := m.autoAnswer(req); decided {
+		req.Reply <- allow
+		return m.wait()
+	}
+	m.endText()
+	if req.Slash == "/commit" {
+		// Refusing /commit puts the message back in the input for editing.
+		m.turn.pendingCmd = "/commit " + app.CommitMessage(req.Args)
+	}
+	inner := max(min(m.width, 96), 40) - 2
+	m.dialog = &dialog{
+		req:     req,
+		opened:  time.Now(),
+		preview: m.app.PreviewLines(m.ctx, req.Tool, req.Args, inner-4),
+	}
+	if m.split.enabled {
+		m.input.Blur()
+		m.syncViewport()
+	}
+	m.turn.status.Set(phaseWaiting, time.Now())
+	return nil
+}
+
+func dialogOptions(string) []string {
+	return []string{
+		"[y] allow",
+		"[t] always for this tool",
+		"[a] allow all",
+		"[n] no, tell koala",
+	}
+}
+
+func (m *model) answer(choice int) tea.Cmd {
+	d := m.dialog
+	if d == nil {
+		return nil
+	}
+	if choice == 0 && m.destructiveBlocked() {
+		return nil
+	}
+	m.dialog = nil
+	switch choice {
+	case 1:
+		m.perm.allowed[d.req.Tool] = true
+	case 2:
+		m.perm.mode = modeAll
+	case 3:
+		m.dialog = d
+		m.interrupt()
+		return m.wait()
+	}
+	m.turn.status.Restore(time.Now())
+	m.turn.pendingCmd = ""
+	if m.split.enabled {
+		m.input.Focus()
+		m.syncViewport()
+	}
+	d.req.Reply <- true
+	return m.wait()
+}
+
+func (m *model) dialogKey(msg tea.KeyMsg) tea.Cmd {
+	if time.Since(m.dialog.opened) < dialogGuard {
+		return nil
+	}
+	name := m.dialog.req.Tool
+	if _, destructive := dialogDestructive(m.dialog.req); destructive {
+		// Typing the branch name takes precedence over the y/t/a/n hotkeys.
+		switch msg.String() {
+		case "esc", "ctrl+c":
+			return m.answer(3)
+		case "backspace":
+			if runes := []rune(m.dialog.confirmInput); len(runes) > 0 {
+				m.dialog.confirmInput = string(runes[:len(runes)-1])
+			}
+			return nil
+		case "ctrl+u":
+			m.dialog.confirmInput = ""
+			return nil
+		}
+		switch msg.Type {
+		case tea.KeyRunes:
+			m.dialog.confirmInput += string(msg.Runes)
+			return nil
+		case tea.KeySpace:
+			m.dialog.confirmInput += " "
+			return nil
+		}
+	}
+
+	count := len(dialogOptions(name))
+	switch msg.String() {
+	case "up", "ctrl+p", "k":
+		m.dialog.cursor = (m.dialog.cursor + count - 1) % count
+	case "down", "ctrl+n", "j", "tab":
+		m.dialog.cursor = (m.dialog.cursor + 1) % count
+	case "enter":
+		if m.dialog.cursor == 0 && m.destructiveBlocked() {
+			return nil
+		}
+		return m.answer(m.dialog.cursor)
+	case "1", "y":
+		return m.answer(0)
+	case "2", "t":
+		return m.answer(1)
+	case "3", "a":
+		return m.answer(2)
+	case "4", "n", "esc", "ctrl+c":
+		return m.answer(3)
+	case "shift+tab":
+		// Same shortcut as the input: move to the next mode, then re-decide.
+		m.cycleMode()
+		if allow, decided := m.autoAnswer(m.dialog.req); decided && allow {
+			return m.answer(0)
+		}
+	}
+	return nil
+}

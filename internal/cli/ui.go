@@ -14,7 +14,6 @@ import (
 	"github.com/aldzikra/koala/internal/cli/theme"
 	"github.com/aldzikra/koala/pkg/logger"
 	"github.com/charmbracelet/lipgloss"
-	"github.com/charmbracelet/x/term"
 )
 
 func mentionsKey(message string) bool { return render.MentionsKey(message) }
@@ -25,7 +24,7 @@ func confirmTool(ctx context.Context, application *app.App, req app.ConfirmReque
 	if !isInteractive() {
 		return false, false, false
 	}
-	fmt.Println(renderPreview(ctx, application, req.Tool, req.Args, termWidth()))
+	fmt.Println(application.RenderPreview(ctx, req.Tool, req.Args, termWidth()))
 	fmt.Print("  Allow? " + theme.Styles.Fur.Render("[y]es / [t]ool / [a]ll / [N]o "))
 	answer, err := readLine(ctx)
 	if err != nil {
@@ -43,13 +42,7 @@ func confirmTool(ctx context.Context, application *app.App, req app.ConfirmReque
 	return false, false, false
 }
 
-// clearTerminal starts on an empty screen. The old content is scrolled up
-// rather than erased, so it stays in the scrollback.
-func clearTerminal() {
-	if _, height, err := term.GetSize(os.Stdout.Fd()); err == nil {
-		fmt.Print(strings.Repeat("\n", max(height-1, 0)) + "\x1b[H\x1b[2J")
-	}
-}
+func clearTerminal() { app.ClearTerminal() }
 
 func printBox(title string, lines []string) {
 	body := append([]string{theme.Styles.EarBold.Render(title)}, lines...)
@@ -113,7 +106,7 @@ func readLine(ctx context.Context) (string, error) {
 const clearLine = "\r\x1b[K"
 
 func printSpinner(frame int) {
-	fmt.Print(clearLine + "  " + theme.Styles.EarBold.Render(spinnerFrames[frame%len(spinnerFrames)]) +
+	fmt.Print(clearLine + "  " + theme.Styles.EarBold.Render(render.SpinnerFrames[frame%len(render.SpinnerFrames)]) +
 		theme.Styles.Fur.Render(" thinking… ctrl+c to stop"))
 }
 
@@ -132,13 +125,8 @@ func printError(message string) {
 	}
 }
 
-func isTerminal() bool { return term.IsTerminal(os.Stdout.Fd()) }
+func isTerminal() bool { return app.IsTerminal() }
 
-func isInteractive() bool { return isTerminal() && term.IsTerminal(os.Stdin.Fd()) }
+func isInteractive() bool { return app.IsInteractive() }
 
-func termWidth() int {
-	if width, _, err := term.GetSize(os.Stdout.Fd()); err == nil && width > 20 {
-		return width
-	}
-	return 80
-}
+func termWidth() int { return app.TermWidth() }
