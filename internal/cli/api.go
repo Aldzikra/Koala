@@ -103,22 +103,22 @@ func RenderToolResult(tool string, args json.RawMessage, text string, failed boo
 }
 
 // Working reports whether a turn is running.
-func (m *model) Working() bool { return m.cancel != nil }
+func (m *model) Working() bool { return m.turn.cancel != nil }
 
 // Input returns the text area, for reading the current draft.
 func (m *model) Input() *textarea.Model { return &m.input }
 
 // Menu returns the completion candidates.
-func (m *model) Menu() []MenuItem { return m.menu }
+func (m *model) Menu() []MenuItem { return m.menu.items }
 
 // Files returns the known repository files used for @mentions.
-func (m *model) Files() []string { return m.files }
+func (m *model) Files() []string { return m.menu.files }
 
 // SetFiles replaces the known repository files.
-func (m *model) SetFiles(files []string) { m.files = files }
+func (m *model) SetFiles(files []string) { m.menu.files = files }
 
 // SetCancel marks the model as working on a turn.
-func (m *model) SetCancel(cancel context.CancelFunc) { m.cancel = cancel }
+func (m *model) SetCancel(cancel context.CancelFunc) { m.turn.cancel = cancel }
 
 // DialogOpen reports whether a permission dialog is showing.
 func (m *model) DialogOpen() bool { return m.dialog != nil }
@@ -131,7 +131,7 @@ func (m *model) SetDialogOpened(opened time.Time) {
 }
 
 // Interrupted reports whether the current turn was stopped.
-func (m *model) Interrupted() bool { return m.interrupted }
+func (m *model) Interrupted() bool { return m.turn.interrupted }
 
 // StatusPicker chooses the rotating status phrase.
 type StatusPicker = statusPicker
@@ -172,7 +172,7 @@ func StatusPhrases(lang string, patience bool) []string {
 }
 
 // Mode returns the current permission mode.
-func (m *model) Mode() PermissionMode { return m.mode }
+func (m *model) Mode() PermissionMode { return m.perm.mode }
 
 // SidebarState is the mutable sidebar state.
 type SidebarState = sidebarState
@@ -214,14 +214,14 @@ func RenderSidebarForTest(state SidebarState, snap git.StatusSnapshot, tokens, w
 
 // SetSplit selects the split or inline layout.
 func (m *model) SetSplit(split bool) {
-	m.split = split
+	m.split.enabled = split
 	if split {
 		m.syncViewport()
 	}
 }
 
 // Split reports whether the model renders the split layout.
-func (m *model) Split() bool { return m.split }
+func (m *model) Split() bool { return m.split.enabled }
 
 // Emit adds one block of rendered text to the transcript.
 func (m *model) Emit(text string) { m.emit(text) }
@@ -233,11 +233,11 @@ func (m *model) HandleEvent(event assistant.Event) tea.Cmd { return m.handleEven
 func (m *model) SetNow(now func() time.Time) { m.now = now }
 
 // SetStarted overrides when the current turn began.
-func (m *model) SetStarted(started time.Time) { m.started = started }
+func (m *model) SetStarted(started time.Time) { m.turn.started = started }
 
 // SetStatusPicker replaces the status phrase picker, so tests can fix its
 // seed and phase.
-func (m *model) SetStatusPicker(picker *statusPicker) { m.status = picker }
+func (m *model) SetStatusPicker(picker *statusPicker) { m.turn.status = picker }
 
 // EmitUser adds one user message to the transcript or inline scrollback.
 func (m *model) EmitUser(text string) { m.emitUser(text) }
@@ -245,7 +245,7 @@ func (m *model) EmitUser(text string) { m.emitUser(text) }
 // EmitAssistant adds a finished assistant answer. Inline mode renders it
 // through the same Markdown path as a streamed turn.
 func (m *model) EmitAssistant(text string) {
-	if m.split {
+	if m.split.enabled {
 		m.addBlock(transcriptBlock{kind: blockAssistant, raw: text})
 		return
 	}
@@ -262,10 +262,10 @@ func (m *model) EmitToolResult(tool string, args json.RawMessage, text string, f
 }
 
 // Plan returns the current sidebar plan.
-func (m *model) Plan() []PlanItem { return m.side.plan }
+func (m *model) Plan() []PlanItem { return m.split.side.plan }
 
 // SetPlan replaces the sidebar plan.
-func (m *model) SetPlan(items []PlanItem) { m.side.plan = items }
+func (m *model) SetPlan(items []PlanItem) { m.split.side.plan = items }
 
 // ScrollPage scrolls the split viewport by one page.
 func (m *model) ScrollPage(direction int) { m.scrollPage(direction) }
@@ -274,19 +274,19 @@ func (m *model) ScrollPage(direction int) { m.scrollPage(direction) }
 func (m *model) ScrollEnd() { m.scrollEnd() }
 
 // AutoScroll reports whether new output is followed automatically.
-func (m *model) AutoScroll() bool { return m.autoScroll }
+func (m *model) AutoScroll() bool { return m.split.autoScroll }
 
 // SidebarShown reports whether the sidebar is visible at the current width.
 func (m *model) SidebarShown() bool { return m.sidebarVisible() }
 
 // ViewportWidth returns the current conversation viewport width.
-func (m *model) ViewportWidth() int { return m.viewport.Width }
+func (m *model) ViewportWidth() int { return m.split.viewport.Width }
 
 // ViewportHeight returns the current conversation viewport height.
-func (m *model) ViewportHeight() int { return m.viewport.Height }
+func (m *model) ViewportHeight() int { return m.split.viewport.Height }
 
 // Transcript returns the rendered transcript at the current width.
-func (m *model) Transcript() []string { return m.transcriptLines(m.viewport.Width) }
+func (m *model) Transcript() []string { return m.transcriptLines(m.split.viewport.Width) }
 
 // LastRendered returns the last assistant answer as it was rendered.
-func (m *model) LastRendered() string { return m.lastRendered }
+func (m *model) LastRendered() string { return m.split.lastRendered }

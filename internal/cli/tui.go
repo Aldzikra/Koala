@@ -91,40 +91,42 @@ type dialog struct {
 	preview      []string // computed once, so View never touches the filesystem
 }
 
-type model struct {
-	ctx   context.Context
-	app   *app.App
-	print func(string)
-	// now is the clock used while rendering. Production leaves it at
-	// time.Now; tests inject a fixed clock so spinners and status phrases are
-	// reproducible.
-	now func() time.Time
+// permissions holds the process-wide answer policy for tool calls.
+type permissions struct {
+	mode    permissionMode
+	allowed map[string]bool // tools allowed for the rest of this process
+}
 
-	width, height int
-	input         textarea.Model
-	mode          permissionMode
-	allowed       map[string]bool // tools allowed for the rest of this process
-	dialog        *dialog
-
-	// Editing.
+// editorState is the mutable input history and editing state.
+type editorState struct {
 	history      []string
 	historyIndex int
 	draft        string
 	undo         []string
 	killed       string
-	menu         []menuItem
-	menuCursor   int
-	menuClosed   bool
-	showHelp     bool
-	searching    bool
-	query        string
-	searchSkip   int
-	files        []string
 	lastEsc      time.Time
 	lastQuit     time.Time
 	hint         string
+}
 
-	// Running turn.
+// menuState is the completion menu and the repository files it draws from.
+type menuState struct {
+	items    []menuItem
+	cursor   int
+	closed   bool
+	showHelp bool
+	files    []string
+}
+
+// searchState is the ctrl+r history search.
+type searchState struct {
+	active bool
+	query  string
+	skip   int
+}
+
+// turnState tracks one assistant turn and the animation shown while it runs.
+type turnState struct {
 	cancel      context.CancelFunc
 	events      <-chan assistant.Event
 	interrupted bool
@@ -140,10 +142,12 @@ type model struct {
 	lastOutput  string
 	usage       assistant.Usage
 	status      *statusPicker
-	git         gitSnapshot
+	turns       int
+}
 
-	// Split layout.
-	split         bool
+// splitState is everything only the split layout needs.
+type splitState struct {
+	enabled       bool
 	transcript    []transcriptBlock
 	viewport      viewport.Model
 	autoScroll    bool
@@ -152,9 +156,29 @@ type model struct {
 	answerRaw     strings.Builder
 	lastAnswer    string
 	lastRendered  string
-	turns         int
 	clipboard     clipboardWriter
 	pendingAction string
+}
+
+type model struct {
+	ctx   context.Context
+	app   *app.App
+	print func(string)
+	// now is the clock used while rendering. Production leaves it at
+	// time.Now; tests inject a fixed clock so spinners and status phrases are
+	// reproducible.
+	now func() time.Time
+
+	width, height int
+	input         textarea.Model
+	perm          permissions
+	dialog        *dialog
+	editor        editorState
+	menu          menuState
+	search        searchState
+	turn          turnState
+	git           gitSnapshot
+	split         splitState
 }
 
 func newModel(ctx context.Context, application *app.App, print func(string)) *model {
@@ -182,13 +206,19 @@ func newModel(ctx context.Context, application *app.App, print func(string)) *mo
 	m := &model{
 		ctx: ctx, app: application, print: print, now: time.Now,
 		width: termWidth(), height: 24,
-		input: input, allowed: map[string]bool{}, md: render.NewMarkdown(0),
-		status:     newStatusPicker(application.Cfg.UI.StatusLang, time.Now().UnixNano()),
-		autoScroll: true, sidebar: true,
-		clipboard: systemClipboard,
+		input: input,
+		perm:  permissions{allowed: map[string]bool{}},
+		turn: turnState{
+			md:     render.NewMarkdown(0),
+			status: newStatusPicker(application.Cfg.UI.StatusLang, time.Now().UnixNano()),
+		},
+		split: splitState{
+			autoScroll: true, sidebar: true,
+			clipboard: systemClipboard,
+		},
 	}
-	m.viewport = viewport.New(80, 10)
-	m.viewport.MouseWheelEnabled = true
+	m.split.viewport = viewport.New(80, 10)
+	m.split.viewport.MouseWheelEnabled = true
 	m.resize()
 	return m
 }
@@ -241,7 +271,7 @@ func (m *model) loadFiles() tea.Msg {
 	return files
 }
 
-func (m *model) working() bool { return m.cancel != nil }
+func (m *model) working() bool { return m.turn.cancel != nil }
 
 // currentTime reads the render clock, falling back to the wall clock when a
 // model was built without one.
@@ -254,13 +284,13 @@ func (m *model) currentTime() time.Time {
 
 func (m *model) resize() {
 	inputWidth := m.width - 1
-	if m.split {
+	if m.split.enabled {
 		inputWidth = m.width - 2
 	}
 	m.input.SetWidth(max(inputWidth, 10))
-	m.md.SetWidth(m.width)
+	m.turn.md.SetWidth(m.width)
 	m.fitInput()
-	if m.split {
+	if m.split.enabled {
 		m.syncViewport()
 	}
 }
@@ -288,7 +318,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.resize()
 		return m, nil
 	case filesMsg:
-		m.files = msg
+		m.menu.files = msg
 		return m, nil
 	case gitSnapshotMsg:
 		m.git = msg.snapshot
@@ -297,8 +327,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if !m.working() {
 			return m, nil
 		}
-		m.frame++
-		if m.split {
+		m.turn.frame++
+		if m.split.enabled {
 			m.syncViewport()
 		}
 		return m, tick()
@@ -306,7 +336,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		if msg.err != nil {
 			return m, m.endTurn(msg.err)
 		}
-		m.events = msg.events
+		m.turn.events = msg.events
 		return m, m.wait()
 	case eventMsg:
 		return m, m.handleEvent(msg.event)
@@ -315,7 +345,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case turnEndMsg:
 		return m, m.endTurn(msg.err)
 	case settingsMsg:
-		m.away = false
+		m.turn.away = false
 		if err := m.app.Reload(m.ctx); err != nil {
 			msg.err = err
 		}
@@ -345,15 +375,15 @@ func tick() tea.Cmd {
 // begin starts a turn whose events come from start, which may block.
 func (m *model) begin(start func(context.Context) (<-chan assistant.Event, error)) tea.Cmd {
 	ctx, cancel := context.WithCancel(m.ctx)
-	m.cancel = cancel
-	m.interrupted, m.inText, m.ranTool = false, false, false
-	m.toolCount = 0
-	m.turns++
+	m.turn.cancel = cancel
+	m.turn.interrupted, m.turn.inText, m.turn.ranTool = false, false, false
+	m.turn.toolCount = 0
+	m.turn.turns++
 	m.clearFinishedPlan()
-	m.answerRaw.Reset()
-	m.started = time.Now()
-	m.status.Set(phaseThinking, m.started)
-	m.md = render.NewMarkdown(m.width)
+	m.split.answerRaw.Reset()
+	m.turn.started = time.Now()
+	m.turn.status.Set(phaseThinking, m.turn.started)
+	m.turn.md = render.NewMarkdown(m.width)
 	return tea.Batch(tick(), func() tea.Msg {
 		events, err := start(ctx)
 		return turnMsg{events: events, err: err}
@@ -363,7 +393,7 @@ func (m *model) begin(start func(context.Context) (<-chan assistant.Event, error
 // wait delivers the next event or permission request. One wait is outstanding
 // at a time, which keeps output in order.
 func (m *model) wait() tea.Cmd {
-	events, confirms := m.events, m.app.Confirms
+	events, confirms := m.turn.events, m.app.Confirms
 	return func() tea.Msg {
 		select {
 		case req := <-confirms:
@@ -380,28 +410,28 @@ func (m *model) wait() tea.Cmd {
 func (m *model) handleEvent(event assistant.Event) tea.Cmd {
 	switch event.Type {
 	case assistant.EventToken:
-		if !m.interrupted && strings.TrimSpace(event.Text) != "" {
-			m.status.Set(phaseWriting, time.Now())
+		if !m.turn.interrupted && strings.TrimSpace(event.Text) != "" {
+			m.turn.status.Set(phaseWriting, time.Now())
 		}
-		m.answerRaw.WriteString(event.Text)
-		if m.split {
+		m.split.answerRaw.WriteString(event.Text)
+		if m.split.enabled {
 			m.appendAnswer(event.Text)
 		} else {
-			m.printText(m.md.Write(event.Text))
+			m.printText(m.turn.md.Write(event.Text))
 		}
 	case assistant.EventToolCall:
 		m.endText()
-		m.toolCount++
+		m.turn.toolCount++
 		m.planCall(event.Tool, event.Args)
-		if !m.interrupted {
-			m.status.Set(phaseForTool(event.Tool, event.Args), time.Now())
+		if !m.turn.interrupted {
+			m.turn.status.Set(phaseForTool(event.Tool, event.Args), time.Now())
 		}
 		m.emitToolCall(event.Tool, event.Args)
 	case assistant.EventToolResult:
-		m.lastOutput, m.ranTool = event.Text, true
+		m.turn.lastOutput, m.turn.ranTool = event.Text, true
 		m.planResult(event.Tool, event.Text, event.Failed)
-		if !m.interrupted {
-			m.status.Set(phaseThinking, time.Now())
+		if !m.turn.interrupted {
+			m.turn.status.Set(phaseThinking, time.Now())
 		}
 		m.emitToolResult(event.Tool, event.Args, event.Text, event.Failed)
 		if isGitTool(event.Tool) {
@@ -409,7 +439,7 @@ func (m *model) handleEvent(event assistant.Event) tea.Cmd {
 		}
 	case assistant.EventDone:
 		if event.Usage != nil {
-			m.usage = *event.Usage
+			m.turn.usage = *event.Usage
 		}
 	case assistant.EventError:
 		err := errors.New("stream failed")
@@ -428,7 +458,7 @@ func isGitTool(name string) bool {
 
 // printText moves finished lines into the scrollback, marking the first one.
 func (m *model) printText(text string) {
-	if !m.inText {
+	if !m.turn.inText {
 		text = strings.TrimLeft(text, "\n")
 		for strings.HasPrefix(text, "  \n") {
 			text = strings.TrimPrefix(text, "  \n")
@@ -436,7 +466,7 @@ func (m *model) printText(text string) {
 		if text == "" {
 			return
 		}
-		m.inText = true
+		m.turn.inText = true
 		text = "\n" + theme.Styles.EarBold.Render("koala ›") + " " + strings.TrimPrefix(text, "  ")
 	}
 	if text != "" {
@@ -445,66 +475,66 @@ func (m *model) printText(text string) {
 }
 
 func (m *model) endText() {
-	if m.split {
+	if m.split.enabled {
 		m.finishAnswer()
 	} else {
-		m.printText(m.md.Flush())
-		if strings.TrimSpace(m.answerRaw.String()) != "" {
-			m.lastAnswer = render.Sanitize(m.answerRaw.String())
+		m.printText(m.turn.md.Flush())
+		if strings.TrimSpace(m.split.answerRaw.String()) != "" {
+			m.split.lastAnswer = render.Sanitize(m.split.answerRaw.String())
 		}
 	}
-	m.answerRaw.Reset()
-	m.md = render.NewMarkdown(m.width)
-	m.inText = false
+	m.split.answerRaw.Reset()
+	m.turn.md = render.NewMarkdown(m.width)
+	m.turn.inText = false
 }
 
 func (m *model) endTurn(err error) tea.Cmd {
 	if !m.working() {
 		return nil
 	}
-	elapsed := max(int(time.Since(m.started).Seconds()), 1)
+	elapsed := max(int(time.Since(m.turn.started).Seconds()), 1)
 	m.endText()
-	m.cancel()
+	m.turn.cancel()
 	if m.dialog != nil {
 		m.dialog.req.Reply <- false
 		m.dialog = nil
 	}
-	m.status.Restore(time.Now())
-	if m.split {
+	m.turn.status.Restore(time.Now())
+	if m.split.enabled {
 		m.input.Focus()
 	}
-	m.cancel, m.events = nil, nil
-	draft := m.pendingCmd
-	m.pendingCmd = ""
+	m.turn.cancel, m.turn.events = nil, nil
+	draft := m.turn.pendingCmd
+	m.turn.pendingCmd = ""
 
-	if err == nil && !m.interrupted && m.ranTool && m.toolCount > 0 {
+	if err == nil && !m.turn.interrupted && m.turn.ranTool && m.turn.toolCount > 0 {
 		plural := "tools"
-		if m.toolCount == 1 {
+		if m.turn.toolCount == 1 {
 			plural = "tool"
 		}
-		m.emit(theme.Styles.Fur.Render(fmt.Sprintf("└─ done in %ds · %d %s", elapsed, m.toolCount, plural)))
+		m.emit(theme.Styles.Fur.Render(fmt.Sprintf("└─ done in %ds · %d %s", elapsed, m.turn.toolCount, plural)))
 	}
 
 	switch {
-	case m.interrupted:
+	case m.turn.interrupted:
 		m.emit("  └─ " + theme.Styles.Ember.Render("Interrupted") + theme.Styles.Fur.Render(" · what should Koala do instead?"))
-		draft = strings.TrimSpace(strings.Join(append(m.queue, draft, m.input.Value()), "\n"))
-		m.queue = nil
+		draft = strings.TrimSpace(strings.Join(append(m.turn.queue, draft, m.input.Value()), "\n"))
+		m.turn.queue = nil
 		m.SetInput(draft)
 	case err != nil:
 		m.emit("  └─ " + errorLine(err.Error()))
-		if m.ranTool {
+		if m.turn.ranTool {
 			m.emit("     " + theme.Styles.Fur.Render(`finished steps are kept; say "continue" to pick up from here`))
 		}
-		if len(m.queue) > 0 {
-			m.SetInput(strings.TrimSpace(strings.Join(append(m.queue, m.input.Value()), "\n")))
-			m.queue = nil
+		if len(m.turn.queue) > 0 {
+			m.SetInput(strings.TrimSpace(strings.Join(append(m.turn.queue, m.input.Value()), "\n")))
+			m.turn.queue = nil
 		}
-	case len(m.queue) > 0:
+	case len(m.turn.queue) > 0:
 		var cmds []tea.Cmd
-		for len(m.queue) > 0 && !m.working() {
-			next := m.queue[0]
-			m.queue = m.queue[1:]
+		for len(m.turn.queue) > 0 && !m.working() {
+			next := m.turn.queue[0]
+			m.turn.queue = m.turn.queue[1:]
 			cmds = append(cmds, m.submit(next))
 		}
 		return tea.Batch(cmds...)
@@ -516,13 +546,13 @@ func (m *model) interrupt() {
 	if !m.working() {
 		return
 	}
-	m.interrupted = true
-	m.status.Set(phaseStopping, time.Now())
+	m.turn.interrupted = true
+	m.turn.status.Set(phaseStopping, time.Now())
 	if m.dialog != nil {
 		m.dialog.req.Reply <- false
 		m.dialog = nil
 	}
-	m.cancel()
+	m.turn.cancel()
 }
 
 // --- permissions --------------------------------------------------------
@@ -530,9 +560,9 @@ func (m *model) interrupt() {
 // autoAnswer reports whether a tool can be answered without asking.
 func (m *model) autoAnswer(req app.ConfirmRequest) (allow, decided bool) {
 	switch {
-	case m.interrupted:
+	case m.turn.interrupted:
 		return false, true
-	case m.mode == modePlan:
+	case m.perm.mode == modePlan:
 		// Read-only actions never ask in the first place. If a tool is
 		// argument-dependent, honour its read-only verdict explicitly.
 		if m.app.Tools != nil {
@@ -541,7 +571,7 @@ func (m *model) autoAnswer(req app.ConfirmRequest) (allow, decided bool) {
 			}
 		}
 		return false, true
-	case m.mode == modeAll, m.allowed[req.Tool], m.mode == modeEdits && req.Tool == "write_file":
+	case m.perm.mode == modeAll, m.perm.allowed[req.Tool], m.perm.mode == modeEdits && req.Tool == "write_file":
 		return true, true
 	}
 	return false, false
@@ -555,7 +585,7 @@ func (m *model) handleConfirm(req app.ConfirmRequest) tea.Cmd {
 	m.endText()
 	if req.Slash == "/commit" {
 		// Refusing /commit puts the message back in the input for editing.
-		m.pendingCmd = "/commit " + app.CommitMessage(req.Args)
+		m.turn.pendingCmd = "/commit " + app.CommitMessage(req.Args)
 	}
 	inner := max(min(m.width, 96), 40) - 2
 	m.dialog = &dialog{
@@ -563,11 +593,11 @@ func (m *model) handleConfirm(req app.ConfirmRequest) tea.Cmd {
 		opened:  time.Now(),
 		preview: previewLines(m.ctx, m.app, req.Tool, req.Args, inner-4),
 	}
-	if m.split {
+	if m.split.enabled {
 		m.input.Blur()
 		m.syncViewport()
 	}
-	m.status.Set(phaseWaiting, time.Now())
+	m.turn.status.Set(phaseWaiting, time.Now())
 	return nil
 }
 
@@ -591,17 +621,17 @@ func (m *model) answer(choice int) tea.Cmd {
 	m.dialog = nil
 	switch choice {
 	case 1:
-		m.allowed[d.req.Tool] = true
+		m.perm.allowed[d.req.Tool] = true
 	case 2:
-		m.mode = modeAll
+		m.perm.mode = modeAll
 	case 3:
 		m.dialog = d
 		m.interrupt()
 		return m.wait()
 	}
-	m.status.Restore(time.Now())
-	m.pendingCmd = ""
-	if m.split {
+	m.turn.status.Restore(time.Now())
+	m.turn.pendingCmd = ""
+	if m.split.enabled {
 		m.input.Focus()
 		m.syncViewport()
 	}
@@ -668,11 +698,11 @@ func (m *model) dialogKey(msg tea.KeyMsg) tea.Cmd {
 }
 
 func (m *model) cycleMode() {
-	if m.mode >= modePlan {
-		m.mode = modeAsk
+	if m.perm.mode >= modePlan {
+		m.perm.mode = modeAsk
 		return
 	}
-	m.mode++
+	m.perm.mode++
 }
 
 // --- commands -----------------------------------------------------------
@@ -685,7 +715,7 @@ func (m *model) submit(text string) tea.Cmd {
 	name, rest, _ := strings.Cut(text, " ")
 	isCommand := strings.HasPrefix(text, "/") && !strings.Contains(name[1:], "/")
 	if m.working() {
-		m.queue = append(m.queue, text)
+		m.turn.queue = append(m.turn.queue, text)
 		return nil
 	}
 	if name != "/clear" {
@@ -713,18 +743,18 @@ func (m *model) submit(text string) tea.Cmd {
 			m.emit(errorLine(err.Error()))
 			return nil
 		}
-		m.usage = assistant.Usage{}
-		m.lastOutput = ""
-		if m.split {
+		m.turn.usage = assistant.Usage{}
+		m.turn.lastOutput = ""
+		if m.split.enabled {
 			// The split view draws from the transcript, so a new conversation
 			// starts from an empty one instead of appending below the old.
-			m.transcript = nil
-			m.side = sidebarState{}
-			m.inText = false
-			m.lastRendered = ""
-			m.turns = 0
-			m.autoScroll = true
-			m.viewport.GotoTop()
+			m.split.transcript = nil
+			m.split.side = sidebarState{}
+			m.turn.inText = false
+			m.split.lastRendered = ""
+			m.turn.turns = 0
+			m.split.autoScroll = true
+			m.split.viewport.GotoTop()
 			m.emit(renderWelcome(m.ctx, m.app) + "\n  └─ " + theme.Styles.Fur.Render("started a new conversation"))
 			m.syncViewport()
 			return tea.Batch(tea.ClearScreen, m.loadGit())
@@ -737,7 +767,7 @@ func (m *model) submit(text string) tea.Cmd {
 		return m.runSettings(strings.TrimPrefix(name, "/"), strings.TrimSpace(rest))
 	case "/permissions":
 		if strings.TrimSpace(rest) == "reset" {
-			m.mode, m.allowed = modeAsk, map[string]bool{}
+			m.perm.mode, m.perm.allowed = modeAsk, map[string]bool{}
 		}
 		m.emit(m.renderPermissions())
 	case "/commit", "/push", "/pull":
@@ -770,7 +800,7 @@ func (m *model) runSettings(name, value string) tea.Cmd {
 	if value != "" && name != "auth" {
 		args = append(args, "--", value)
 	}
-	m.away = true                                                                   // hide the input box while the subcommand owns the terminal
+	m.turn.away = true                                                              // hide the input box while the subcommand owns the terminal
 	run := tea.ExecProcess(exec.Command(binary, args...), func(err error) tea.Msg { //nolint:gosec // re-runs this binary
 		return settingsMsg{err}
 	})
@@ -782,8 +812,8 @@ func (m *model) runSettings(name, value string) tea.Cmd {
 
 // Mentions returns the known files named as @path.
 func (m *model) Mentions(text string) []string {
-	known := make(map[string]bool, len(m.files))
-	for _, file := range m.files {
+	known := make(map[string]bool, len(m.menu.files))
+	for _, file := range m.menu.files {
 		known[file] = true
 	}
 	var out []string
@@ -803,7 +833,7 @@ func runTUI(ctx context.Context, application *app.App, options ...tea.ProgramOpt
 	}
 	out := make(chan string, 4096)
 	m := newModel(ctx, application, func(text string) { out <- text })
-	m.split = layout == layoutSplit
+	m.split.enabled = layout == layoutSplit
 	m.resize()
 	welcome := renderWelcome(ctx, application)
 
@@ -829,11 +859,11 @@ func runTUI(ctx context.Context, application *app.App, options ...tea.ProgramOpt
 		welcome += "\n  └─ " + theme.Styles.Fur.Render("context files: "+strings.Join(application.Files, ", "))
 	}
 
-	if m.split {
+	if m.split.enabled {
 		options = append(options, tea.WithAltScreen(), tea.WithMouseCellMotion())
 	}
 	program := tea.NewProgram(m, options...)
-	if !m.split {
+	if !m.split.enabled {
 		// One goroutine prints, so scrollback lines keep their order.
 		go func() {
 			for text := range out {
@@ -841,16 +871,16 @@ func runTUI(ctx context.Context, application *app.App, options ...tea.ProgramOpt
 			}
 		}()
 	}
-	if m.split {
+	if m.split.enabled {
 		m.emit(welcome)
 	} else {
 		m.print(welcome)
 	}
 	_, err = program.Run()
-	if m.cancel != nil {
-		m.cancel()
+	if m.turn.cancel != nil {
+		m.turn.cancel()
 	}
-	if m.split {
+	if m.split.enabled {
 		printSplitExit(m)
 	}
 	return err
@@ -859,9 +889,9 @@ func runTUI(ctx context.Context, application *app.App, options ...tea.ProgramOpt
 // printSplitExit leaves the last answer and a one-line summary in the normal
 // scrollback after the alternate screen is gone.
 func printSplitExit(m *model) {
-	if strings.TrimSpace(m.lastRendered) != "" {
-		fmt.Println(m.lastRendered)
+	if strings.TrimSpace(m.split.lastRendered) != "" {
+		fmt.Println(m.split.lastRendered)
 	}
-	total := m.usage.InputTokens + m.usage.OutputTokens
-	fmt.Println(theme.Styles.Fur.Render(fmt.Sprintf("koala · %d turns · %s tok · session saved, resume with koala --continue", m.turns, formatTokens(total))))
+	total := m.turn.usage.InputTokens + m.turn.usage.OutputTokens
+	fmt.Println(theme.Styles.Fur.Render(fmt.Sprintf("koala · %d turns · %s tok · session saved, resume with koala --continue", m.turn.turns, formatTokens(total))))
 }

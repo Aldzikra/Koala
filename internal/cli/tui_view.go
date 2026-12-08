@@ -36,33 +36,33 @@ var shortcuts = [][2]string{
 }
 
 func (m *model) View() string {
-	if m.away {
+	if m.turn.away {
 		return ""
 	}
-	if m.split {
+	if m.split.enabled {
 		return m.viewSplit()
 	}
 	var out []string
 	if m.working() {
-		if partial := m.md.Preview(); partial != "" {
-			if m.inText {
+		if partial := m.turn.md.Preview(); partial != "" {
+			if m.turn.inText {
 				out = append(out, partial)
 			} else {
 				out = append(out, "", theme.Styles.EarBold.Render("koala ›")+" "+strings.TrimPrefix(partial, "  "))
 			}
 		}
-		spinner := spinnerFrames[m.frame%len(spinnerFrames)]
+		spinner := spinnerFrames[m.turn.frame%len(spinnerFrames)]
 		status := "thinking…"
-		suffix := fmt.Sprintf("(%ds · esc to interrupt)", int(m.currentTime().Sub(m.started).Seconds()))
-		if m.status != nil {
-			status = m.status.Text(m.currentTime())
-			if m.status.phase == phaseWaiting {
+		suffix := fmt.Sprintf("(%ds · esc to interrupt)", int(m.currentTime().Sub(m.turn.started).Seconds()))
+		if m.turn.status != nil {
+			status = m.turn.status.Text(m.currentTime())
+			if m.turn.status.phase == phaseWaiting {
 				suffix = "(waiting for you)"
 			}
 		}
 		out = append(out, "", theme.Styles.EarBold.Render(spinner+" "+status)+theme.Styles.Fur.Render(" "+suffix))
 	}
-	for _, queued := range m.queue {
+	for _, queued := range m.turn.queue {
 		first, _, _ := strings.Cut(queued, "\n")
 		out = append(out, theme.Styles.Fur.Render(ansi.Truncate("  … "+render.Sanitize(first)+" (queued)", m.width-1, "…")))
 	}
@@ -101,11 +101,11 @@ func (m *model) statusBar() string {
 		if model := render.Sanitize(m.app.Cfg.Active().Model); model != "" {
 			segments = append(segments, model)
 		}
-		segments = append(segments, formatTokens(m.usage.InputTokens+m.usage.OutputTokens)+" tok")
+		segments = append(segments, formatTokens(m.turn.usage.InputTokens+m.turn.usage.OutputTokens)+" tok")
 	}
 	segments = append(segments, map[permissionMode]string{
 		modeAsk: "ask", modeEdits: "edits", modePlan: "plan", modeAll: "all",
-	}[m.mode])
+	}[m.perm.mode])
 
 	line := " " + strings.Join(segments, " │ ") + " "
 	line = ansi.Truncate(line, max(m.width, 1), "…")
@@ -200,23 +200,23 @@ func (m *model) destructiveBlocked() bool {
 
 func (m *model) viewFooter() []string {
 	switch {
-	case m.searching:
-		return []string{"  " + theme.Styles.Bark.Render("search history: ") + m.query + "▏" + theme.Styles.Fur.Render("  ctrl+r older · enter accept · esc cancel")}
-	case len(m.menu) > 0:
+	case m.search.active:
+		return []string{"  " + theme.Styles.Bark.Render("search history: ") + m.search.query + "▏" + theme.Styles.Fur.Render("  ctrl+r older · enter accept · esc cancel")}
+	case len(m.menu.items) > 0:
 		// Keep the highlighted row visible in a window of maxMenuRows.
-		start := max(0, min(m.menuCursor-maxMenuRows+1, len(m.menu)-maxMenuRows))
+		start := max(0, min(m.menu.cursor-maxMenuRows+1, len(m.menu.items)-maxMenuRows))
 		var out []string
-		for i := start; i < min(start+maxMenuRows, len(m.menu)); i++ {
-			item := m.menu[i]
+		for i := start; i < min(start+maxMenuRows, len(m.menu.items)); i++ {
+			item := m.menu.items[i]
 			line := ansi.Truncate(fmt.Sprintf("  %-14s %s", item.value, item.help), m.width-1, "…")
-			if i == m.menuCursor {
+			if i == m.menu.cursor {
 				out = append(out, theme.Styles.NoseBar.Render(line))
 			} else {
 				out = append(out, theme.Styles.Fur.Render(line))
 			}
 		}
 		return out
-	case m.showHelp:
+	case m.menu.showHelp:
 		var out []string
 		for _, row := range shortcuts {
 			out = append(out, theme.Styles.Fur.Render(ansi.Truncate(fmt.Sprintf("  %-38s %s", row[0], row[1]), m.width-1, "…")))
@@ -225,10 +225,10 @@ func (m *model) viewFooter() []string {
 	}
 
 	left := theme.Styles.Fur.Render("  ? help · / commands · @ files · shift+tab mode")
-	if m.hint == "" {
+	if m.editor.hint == "" {
 		return []string{left}
 	}
-	right := theme.Styles.Fur.Render(m.hint)
+	right := theme.Styles.Fur.Render(m.editor.hint)
 	gap := m.width - 2 - lipgloss.Width(left) - lipgloss.Width(right)
 	if gap < 1 {
 		return []string{left}
@@ -239,9 +239,9 @@ func (m *model) viewFooter() []string {
 func (m *model) renderPermissions() string {
 	name := map[permissionMode]string{
 		modeAsk: "ask before changes", modeEdits: "accept edits", modePlan: "plan (read-only)", modeAll: "allow all",
-	}[m.mode]
+	}[m.perm.mode]
 	var tools []string
-	for tool := range m.allowed {
+	for tool := range m.perm.allowed {
 		tools = append(tools, render.ToolTitle(tool))
 	}
 	sort.Strings(tools)

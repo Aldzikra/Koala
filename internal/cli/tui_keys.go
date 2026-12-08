@@ -26,11 +26,11 @@ var commands = []menuItem{
 }
 
 func (m *model) handleKey(msg tea.KeyMsg) tea.Cmd {
-	m.hint = ""
+	m.editor.hint = ""
 	if m.dialog != nil {
 		return m.dialogKey(msg)
 	}
-	if m.searching {
+	if m.search.active {
 		return m.searchKey(msg)
 	}
 	if msg.Paste {
@@ -39,10 +39,10 @@ func (m *model) handleKey(msg tea.KeyMsg) tea.Cmd {
 
 	value := m.input.Value()
 	k := msg.String()
-	if m.split {
+	if m.split.enabled {
 		switch k {
 		case "ctrl+b":
-			m.sidebar = !m.sidebar
+			m.split.sidebar = !m.split.sidebar
 			m.syncViewport()
 			return nil
 		case "pgup":
@@ -63,19 +63,19 @@ func (m *model) handleKey(msg tea.KeyMsg) tea.Cmd {
 		}
 	}
 	if k != "ctrl+c" && k != "ctrl+d" {
-		m.lastQuit = time.Time{}
+		m.editor.lastQuit = time.Time{}
 	}
 	if k != "esc" {
-		m.lastEsc = time.Time{}
+		m.editor.lastEsc = time.Time{}
 	}
 
-	if len(m.menu) > 0 {
+	if len(m.menu.items) > 0 {
 		switch k {
 		case "up", "ctrl+p":
-			m.menuCursor = (m.menuCursor + len(m.menu) - 1) % len(m.menu)
+			m.menu.cursor = (m.menu.cursor + len(m.menu.items) - 1) % len(m.menu.items)
 			return nil
 		case "down", "ctrl+n":
-			m.menuCursor = (m.menuCursor + 1) % len(m.menu)
+			m.menu.cursor = (m.menu.cursor + 1) % len(m.menu.items)
 			return nil
 		case "tab":
 			m.acceptMenu()
@@ -88,7 +88,7 @@ func (m *model) handleKey(msg tea.KeyMsg) tea.Cmd {
 			}
 			return nil
 		case "esc":
-			m.menu, m.menuClosed = nil, true
+			m.menu.items, m.menu.closed = nil, true
 			return nil
 		}
 	}
@@ -119,20 +119,20 @@ func (m *model) handleKey(msg tea.KeyMsg) tea.Cmd {
 		}
 	case "esc":
 		switch {
-		case m.showHelp:
-			m.showHelp = false
+		case m.menu.showHelp:
+			m.menu.showHelp = false
 		case m.working():
 			m.interrupt()
 		case value != "":
-			if time.Since(m.lastEsc) < confirmAgain {
+			if time.Since(m.editor.lastEsc) < confirmAgain {
 				m.pushUndo(value)
 				m.Remember(value)
 				m.SetInput("")
-				m.lastEsc = time.Time{}
+				m.editor.lastEsc = time.Time{}
 				return nil
 			}
-			m.lastEsc = time.Now()
-			m.hint = "esc again to clear"
+			m.editor.lastEsc = time.Now()
+			m.editor.hint = "esc again to clear"
 		}
 		return nil
 	case "tab":
@@ -146,33 +146,33 @@ func (m *model) handleKey(msg tea.KeyMsg) tea.Cmd {
 	case "ctrl+z":
 		return tea.Suspend
 	case "ctrl+r":
-		m.searching, m.query, m.searchSkip = true, "", 0
-		m.draft = value
+		m.search.active, m.search.query, m.search.skip = true, "", 0
+		m.editor.draft = value
 		return nil
 	case "ctrl+o":
-		if m.lastOutput != "" {
-			m.emit(renderFullOutput(m.lastOutput))
+		if m.turn.lastOutput != "" {
+			m.emit(renderFullOutput(m.turn.lastOutput))
 		}
 		return nil
 	case "ctrl+_":
-		if n := len(m.undo); n > 0 {
-			previous := m.undo[n-1]
-			m.undo = m.undo[:n-1]
+		if n := len(m.editor.undo); n > 0 {
+			previous := m.editor.undo[n-1]
+			m.editor.undo = m.editor.undo[:n-1]
 			m.SetInput(previous)
 		}
 		return nil
 	case "ctrl+y":
-		if m.killed != "" {
+		if m.editor.killed != "" {
 			m.pushUndo(value)
 			m.input.SetHeight(maxInputRows)
-			m.input.InsertString(m.killed)
+			m.input.InsertString(m.editor.killed)
 			m.fitInput()
 			m.refreshMenu()
 		}
 		return nil
 	case "?":
 		if value == "" {
-			m.showHelp = !m.showHelp
+			m.menu.showHelp = !m.menu.showHelp
 			return nil
 		}
 	case "up", "ctrl+p":
@@ -187,7 +187,7 @@ func (m *model) handleKey(msg tea.KeyMsg) tea.Cmd {
 			return nil
 		}
 	}
-	m.showHelp = false
+	m.menu.showHelp = false
 	return m.edit(msg)
 }
 
@@ -207,10 +207,10 @@ func (m *model) edit(msg tea.KeyMsg) tea.Cmd {
 	m.pushUndo(before)
 	switch msg.String() {
 	case "ctrl+u", "ctrl+k", "ctrl+w", "alt+backspace", "alt+d":
-		m.killed = removed(before, after)
+		m.editor.killed = removed(before, after)
 	}
-	m.menuClosed = false
-	m.historyIndex = len(m.history)
+	m.menu.closed = false
+	m.editor.historyIndex = len(m.editor.history)
 	m.refreshMenu()
 	return cmd
 }
@@ -226,9 +226,9 @@ func removed(before, after string) string {
 }
 
 func (m *model) pushUndo(value string) {
-	m.undo = append(m.undo, value)
-	if len(m.undo) > maxUndo {
-		m.undo = m.undo[1:]
+	m.editor.undo = append(m.editor.undo, value)
+	if len(m.editor.undo) > maxUndo {
+		m.editor.undo = m.editor.undo[1:]
 	}
 }
 
@@ -238,54 +238,54 @@ func (m *model) send() tea.Cmd {
 		return nil
 	}
 	m.Remember(value)
-	m.undo = nil
-	m.showHelp = false
+	m.editor.undo = nil
+	m.menu.showHelp = false
 	m.SetInput("")
 	return m.submit(value)
 }
 
 func (m *model) quitTwice(name string) tea.Cmd {
-	if time.Since(m.lastQuit) < confirmAgain {
+	if time.Since(m.editor.lastQuit) < confirmAgain {
 		return tea.Quit
 	}
-	m.lastQuit = time.Now()
-	m.hint = "press " + name + " again to exit"
+	m.editor.lastQuit = time.Now()
+	m.editor.hint = "press " + name + " again to exit"
 	return nil
 }
 
 // --- history ------------------------------------------------------------
 
 func (m *model) Remember(text string) {
-	if n := len(m.history); n == 0 || m.history[n-1] != text {
-		m.history = append(m.history, text)
+	if n := len(m.editor.history); n == 0 || m.editor.history[n-1] != text {
+		m.editor.history = append(m.editor.history, text)
 	}
-	m.historyIndex = len(m.history)
+	m.editor.historyIndex = len(m.editor.history)
 }
 
 func (m *model) recall(step int) {
-	next := m.historyIndex + step
-	if next < 0 || next > len(m.history) {
+	next := m.editor.historyIndex + step
+	if next < 0 || next > len(m.editor.history) {
 		return
 	}
-	if m.historyIndex == len(m.history) {
-		m.draft = m.input.Value()
+	if m.editor.historyIndex == len(m.editor.history) {
+		m.editor.draft = m.input.Value()
 	}
-	m.historyIndex = next
-	if next == len(m.history) {
-		m.SetInput(m.draft)
+	m.editor.historyIndex = next
+	if next == len(m.editor.history) {
+		m.SetInput(m.editor.draft)
 	} else {
-		m.SetInput(m.history[next])
+		m.SetInput(m.editor.history[next])
 	}
 	// A recalled command must not hijack the next arrow key.
-	m.menu, m.menuClosed = nil, true
+	m.menu.items, m.menu.closed = nil, true
 }
 
 func (m *model) searchMatch() (string, bool) {
-	skip := m.searchSkip
-	for i := len(m.history) - 1; i >= 0; i-- {
-		if strings.Contains(strings.ToLower(m.history[i]), strings.ToLower(m.query)) {
+	skip := m.search.skip
+	for i := len(m.editor.history) - 1; i >= 0; i-- {
+		if strings.Contains(strings.ToLower(m.editor.history[i]), strings.ToLower(m.search.query)) {
 			if skip == 0 {
-				return m.history[i], true
+				return m.editor.history[i], true
 			}
 			skip--
 		}
@@ -296,32 +296,32 @@ func (m *model) searchMatch() (string, bool) {
 func (m *model) searchKey(msg tea.KeyMsg) tea.Cmd {
 	switch msg.String() {
 	case "esc", "ctrl+c", "ctrl+g":
-		m.searching = false
-		m.SetInput(m.draft)
+		m.search.active = false
+		m.SetInput(m.editor.draft)
 		return nil
 	case "enter", "tab", "right":
-		m.searching = false
+		m.search.active = false
 		return nil
 	case "ctrl+r":
-		m.searchSkip++
+		m.search.skip++
 		if _, ok := m.searchMatch(); !ok {
-			m.searchSkip--
+			m.search.skip--
 		}
 	case "backspace":
-		if runes := []rune(m.query); len(runes) > 0 {
-			m.query = string(runes[:len(runes)-1])
+		if runes := []rune(m.search.query); len(runes) > 0 {
+			m.search.query = string(runes[:len(runes)-1])
 		}
-		m.searchSkip = 0
+		m.search.skip = 0
 	default:
 		if msg.Type != tea.KeyRunes && msg.Type != tea.KeySpace {
 			return nil
 		}
-		m.query += string(msg.Runes)
-		m.searchSkip = 0
+		m.search.query += string(msg.Runes)
+		m.search.skip = 0
 	}
-	if match, ok := m.searchMatch(); ok && m.query != "" {
+	if match, ok := m.searchMatch(); ok && m.search.query != "" {
 		m.SetInput(match)
-		m.menu = nil
+		m.menu.items = nil
 	}
 	return nil
 }
@@ -333,15 +333,15 @@ func lastWord(value string) string {
 }
 
 func (m *model) refreshMenu() {
-	m.menu, m.menuCursor = nil, 0
-	if m.menuClosed {
+	m.menu.items, m.menu.cursor = nil, 0
+	if m.menu.closed {
 		return
 	}
 	value := m.input.Value()
 	if strings.HasPrefix(value, "/") {
 		for _, command := range commands {
 			if strings.HasPrefix(command.value, value) {
-				m.menu = append(m.menu, command)
+				m.menu.items = append(m.menu.items, command)
 			}
 		}
 		return
@@ -350,10 +350,10 @@ func (m *model) refreshMenu() {
 	if !ok {
 		return
 	}
-	if slices.Contains(m.files, query) {
+	if slices.Contains(m.menu.files, query) {
 		return
 	}
-	m.menu = m.matchFiles(query)
+	m.menu.items = m.matchFiles(query)
 }
 
 // complete handles tab when no menu is open: an empty input takes the
@@ -364,15 +364,15 @@ func (m *model) complete() {
 		m.SetInput(suggestion)
 		return
 	}
-	m.menuClosed = false
+	m.menu.closed = false
 	m.refreshMenu()
 	word := lastWord(value)
-	if len(m.menu) == 0 && word != "" && !strings.HasPrefix(word, "@") && !strings.HasPrefix(value, "/") {
-		m.menu = m.matchFiles(word)
+	if len(m.menu.items) == 0 && word != "" && !strings.HasPrefix(word, "@") && !strings.HasPrefix(value, "/") {
+		m.menu.items = m.matchFiles(word)
 	}
-	switch len(m.menu) {
+	switch len(m.menu.items) {
 	case 0:
-		m.hint = "nothing to complete · @ for files, / for commands"
+		m.editor.hint = "nothing to complete · @ for files, / for commands"
 	case 1:
 		m.acceptMenu()
 	}
@@ -382,7 +382,7 @@ func (m *model) complete() {
 func (m *model) matchFiles(query string) []menuItem {
 	query = strings.ToLower(query)
 	var prefixed, others []menuItem
-	for _, file := range m.files {
+	for _, file := range m.menu.files {
 		lower := strings.ToLower(file)
 		base := lower[strings.LastIndex(lower, "/")+1:]
 		switch {
@@ -397,7 +397,7 @@ func (m *model) matchFiles(query string) []menuItem {
 }
 
 func (m *model) acceptMenu() {
-	item := m.menu[m.menuCursor]
+	item := m.menu.items[m.menu.cursor]
 	value := m.input.Value()
 	m.pushUndo(value)
 	if strings.HasPrefix(value, "/") {
@@ -405,5 +405,5 @@ func (m *model) acceptMenu() {
 	} else {
 		m.SetInput(strings.TrimSuffix(value, lastWord(value)) + "@" + item.value + " ")
 	}
-	m.menu = nil
+	m.menu.items = nil
 }

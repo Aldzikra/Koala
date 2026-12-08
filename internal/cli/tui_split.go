@@ -79,16 +79,16 @@ func SidebarVisible(totalWidth int, toggled bool) bool {
 }
 
 func (m *model) sidebarVisible() bool {
-	return SidebarVisible(m.width, m.sidebar)
+	return SidebarVisible(m.width, m.split.sidebar)
 }
 
 func (m *model) footerHeight() int {
 	switch {
-	case m.searching:
+	case m.search.active:
 		return 1
-	case len(m.menu) > 0:
-		return min(len(m.menu), maxMenuRows)
-	case m.showHelp:
+	case len(m.menu.items) > 0:
+		return min(len(m.menu.items), maxMenuRows)
+	case m.menu.showHelp:
 		return len(shortcuts)
 	}
 	return 1
@@ -219,7 +219,7 @@ func (m *model) emit(text string) {
 	if text == "" {
 		return
 	}
-	if !m.split {
+	if !m.split.enabled {
 		m.print(text)
 		return
 	}
@@ -227,7 +227,7 @@ func (m *model) emit(text string) {
 }
 
 func (m *model) emitUser(text string) {
-	if !m.split {
+	if !m.split.enabled {
 		m.print(render.User(text, m.width))
 		return
 	}
@@ -235,7 +235,7 @@ func (m *model) emitUser(text string) {
 }
 
 func (m *model) emitToolCall(tool string, args json.RawMessage) {
-	if !m.split {
+	if !m.split.enabled {
 		m.print("\n" + render.ToolCall(tool, args, m.width))
 		return
 	}
@@ -243,7 +243,7 @@ func (m *model) emitToolCall(tool string, args json.RawMessage) {
 }
 
 func (m *model) emitToolResult(tool string, args json.RawMessage, text string, failed bool) {
-	if !m.split {
+	if !m.split.enabled {
 		m.print(render.ToolResult(tool, args, text, failed, m.width))
 		return
 	}
@@ -253,52 +253,52 @@ func (m *model) emitToolResult(tool string, args json.RawMessage, text string, f
 // appendAnswer updates the streaming assistant block in place so a resize can
 // re-render it from the Markdown source.
 func (m *model) appendAnswer(text string) {
-	if !m.inText {
+	if !m.turn.inText {
 		m.addBlock(transcriptBlock{kind: blockAssistant, raw: text})
-		m.inText = true
-	} else if n := len(m.transcript); n > 0 && m.transcript[n-1].kind == blockAssistant {
-		m.transcript[n-1].raw += text
+		m.turn.inText = true
+	} else if n := len(m.split.transcript); n > 0 && m.split.transcript[n-1].kind == blockAssistant {
+		m.split.transcript[n-1].raw += text
 		m.syncViewport()
 		return
 	} else {
 		m.addBlock(transcriptBlock{kind: blockAssistant, raw: text})
-		m.inText = true
+		m.turn.inText = true
 	}
 }
 
 func (m *model) finishAnswer() {
-	if !m.inText {
+	if !m.turn.inText {
 		return
 	}
-	if n := len(m.transcript); n > 0 && m.transcript[n-1].kind == blockAssistant {
-		raw := m.transcript[n-1].raw
-		m.lastAnswer = render.Sanitize(raw)
-		width := max(m.viewport.Width, 20)
-		m.lastRendered = strings.Join(renderAssistant(raw, width), "\n")
+	if n := len(m.split.transcript); n > 0 && m.split.transcript[n-1].kind == blockAssistant {
+		raw := m.split.transcript[n-1].raw
+		m.split.lastAnswer = render.Sanitize(raw)
+		width := max(m.split.viewport.Width, 20)
+		m.split.lastRendered = strings.Join(renderAssistant(raw, width), "\n")
 	}
-	m.inText = false
+	m.turn.inText = false
 }
 
 func (m *model) addBlock(block transcriptBlock) {
-	m.transcript = append(m.transcript, block)
+	m.split.transcript = append(m.split.transcript, block)
 	m.trimTranscript()
 	m.syncViewport()
 }
 
 func (m *model) trimTranscript() {
 	total := 0
-	for _, block := range m.transcript {
-		total += len(block.render(m.viewport.Width))
+	for _, block := range m.split.transcript {
+		total += len(block.render(m.split.viewport.Width))
 	}
-	for total > maxTranscript && len(m.transcript) > 1 {
-		total -= len(m.transcript[0].render(m.viewport.Width))
-		m.transcript = m.transcript[1:]
+	for total > maxTranscript && len(m.split.transcript) > 1 {
+		total -= len(m.split.transcript[0].render(m.split.viewport.Width))
+		m.split.transcript = m.split.transcript[1:]
 	}
 }
 
 func (m *model) transcriptLines(width int) []string {
 	var lines []string
-	for _, block := range m.transcript {
+	for _, block := range m.split.transcript {
 		lines = append(lines, block.render(width)...)
 	}
 	return lines
@@ -307,22 +307,22 @@ func (m *model) transcriptLines(width int) []string {
 // --- view ---------------------------------------------------------------
 
 func (m *model) syncViewport() {
-	if !m.split {
+	if !m.split.enabled {
 		return
 	}
 	showSidebar := m.sidebarVisible()
 	width, height := SplitViewportSize(m.width, m.height, m.input.Height(), m.footerHeight(), showSidebar)
-	m.viewport.Width, m.viewport.Height = width, height
+	m.split.viewport.Width, m.split.viewport.Height = width, height
 	content := m.splitContent(width)
-	m.viewport.SetContent(strings.Join(content, "\n"))
-	if m.autoScroll || m.dialog != nil {
-		m.viewport.GotoBottom()
+	m.split.viewport.SetContent(strings.Join(content, "\n"))
+	if m.split.autoScroll || m.dialog != nil {
+		m.split.viewport.GotoBottom()
 	}
 }
 
 func (m *model) splitContent(width int) []string {
 	lines := m.transcriptLines(width)
-	for _, queued := range m.queue {
+	for _, queued := range m.turn.queue {
 		first, _, _ := strings.Cut(queued, "\n")
 		lines = append(lines, theme.Styles.Fur.Render(ansi.Truncate("  … "+render.Sanitize(first)+" (queued)", max(width-1, 10), "…")))
 	}
@@ -332,14 +332,14 @@ func (m *model) splitContent(width int) []string {
 	}
 	if m.working() {
 		status := "thinking…"
-		suffix := fmt.Sprintf("(%ds · esc to interrupt)", int(m.currentTime().Sub(m.started).Seconds()))
-		if m.status != nil {
-			status = m.status.Text(m.currentTime())
-			if m.status.phase == phaseWaiting {
+		suffix := fmt.Sprintf("(%ds · esc to interrupt)", int(m.currentTime().Sub(m.turn.started).Seconds()))
+		if m.turn.status != nil {
+			status = m.turn.status.Text(m.currentTime())
+			if m.turn.status.phase == phaseWaiting {
 				suffix = "(waiting for you)"
 			}
 		}
-		lines = append(lines, "", theme.Styles.EarBold.Render(spinnerFrames[m.frame%len(spinnerFrames)]+" "+status)+theme.Styles.Fur.Render(" "+suffix))
+		lines = append(lines, "", theme.Styles.EarBold.Render(spinnerFrames[m.turn.frame%len(spinnerFrames)]+" "+status)+theme.Styles.Fur.Render(" "+suffix))
 	}
 	if len(lines) == 0 {
 		lines = []string{theme.Styles.Fur.Render("  ask koala anything · / commands · ? help")}
@@ -359,15 +359,15 @@ func (m *model) viewSplit() string {
 
 	// Every region is a rounded box. Nothing paints a background: inner
 	// styled spans end with an ANSI reset that would cut a fill into patches.
-	convLines := strings.Split(m.viewport.View(), "\n")
-	if !m.autoScroll && m.dialog == nil && len(convLines) > 0 {
+	convLines := strings.Split(m.split.viewport.View(), "\n")
+	if !m.split.autoScroll && m.dialog == nil && len(convLines) > 0 {
 		inner := max(convWidth-4, 10)
 		label := ansi.Truncate("↓ new output (end)", inner, "…")
 		convLines[len(convLines)-1] = strings.Repeat(" ", max(inner-ansi.StringWidth(label), 0)) + theme.Styles.Ear.Render(label)
 	}
 	body := box(convLines, convWidth, middle, "koala", theme.Rim)
 	if showSidebar {
-		side := strings.Split(renderSidebar(m.side, m.git, m.usage, sidebarContentW, viewportHeight), "\n")
+		side := strings.Split(renderSidebar(m.split.side, m.git, m.turn.usage, sidebarContentW, viewportHeight), "\n")
 		body = lipgloss.JoinHorizontal(lipgloss.Top, body, box(side, sidebarWidth, middle, "repo", theme.Rim))
 	}
 	body = fitHeight(body, middle)
@@ -446,11 +446,11 @@ func (m *model) splitStatusBar() string {
 		if model := render.Sanitize(m.app.Cfg.Active().Model); model != "" {
 			segments = append(segments, model)
 		}
-		segments = append(segments, formatTokens(m.usage.InputTokens+m.usage.OutputTokens)+" tok")
+		segments = append(segments, formatTokens(m.turn.usage.InputTokens+m.turn.usage.OutputTokens)+" tok")
 	}
 	segments = append(segments, map[permissionMode]string{
 		modeAsk: "ask", modeEdits: "edits", modePlan: "plan", modeAll: "all",
-	}[m.mode])
+	}[m.perm.mode])
 
 	left := " " + strings.Join(segments, " │ ")
 	right := "ctrl+b sidebar · ctrl+o output "
@@ -479,22 +479,22 @@ func (m *model) splitStatusBar() string {
 func (m *model) splitFooter() []string {
 	width := max(m.width, 1)
 	switch {
-	case m.searching:
-		return []string{"  " + theme.Styles.Bark.Render("search history: ") + m.query + "▏" + theme.Styles.Fur.Render("  ctrl+r older · enter accept · esc cancel")}
-	case len(m.menu) > 0:
-		start := max(0, min(m.menuCursor-maxMenuRows+1, len(m.menu)-maxMenuRows))
+	case m.search.active:
+		return []string{"  " + theme.Styles.Bark.Render("search history: ") + m.search.query + "▏" + theme.Styles.Fur.Render("  ctrl+r older · enter accept · esc cancel")}
+	case len(m.menu.items) > 0:
+		start := max(0, min(m.menu.cursor-maxMenuRows+1, len(m.menu.items)-maxMenuRows))
 		var out []string
-		for i := start; i < min(start+maxMenuRows, len(m.menu)); i++ {
-			item := m.menu[i]
+		for i := start; i < min(start+maxMenuRows, len(m.menu.items)); i++ {
+			item := m.menu.items[i]
 			line := ansi.Truncate(fmt.Sprintf("  %-14s %s", item.value, item.help), width-1, "…")
-			if i == m.menuCursor {
+			if i == m.menu.cursor {
 				out = append(out, theme.Styles.NoseBar.Render(padLine(line, width)))
 			} else {
 				out = append(out, theme.Styles.Fur.Render(line))
 			}
 		}
 		return out
-	case m.showHelp:
+	case m.menu.showHelp:
 		var out []string
 		for _, row := range shortcuts {
 			out = append(out, theme.Styles.Fur.Render(ansi.Truncate(fmt.Sprintf("  %-38s %s", row[0], row[1]), width-1, "…")))
@@ -502,10 +502,10 @@ func (m *model) splitFooter() []string {
 		return out
 	}
 	left := theme.Styles.Fur.Render("  ? help · / commands · @ files · shift+tab mode · ctrl+b sidebar")
-	if m.hint == "" {
+	if m.editor.hint == "" {
 		return []string{left}
 	}
-	right := theme.Styles.Fur.Render(m.hint)
+	right := theme.Styles.Fur.Render(m.editor.hint)
 	gap := width - 2 - ansi.StringWidth(left) - ansi.StringWidth(right)
 	if gap < 1 {
 		return []string{left}
@@ -563,50 +563,50 @@ func (m *model) splitDialog(width int) []string {
 // --- scrolling ----------------------------------------------------------
 
 func (m *model) scrollPage(direction int) {
-	if !m.split {
+	if !m.split.enabled {
 		return
 	}
 	if direction < 0 {
-		m.viewport.PageUp()
-		m.autoScroll = false
+		m.split.viewport.PageUp()
+		m.split.autoScroll = false
 	} else {
-		m.viewport.PageDown()
-		m.autoScroll = m.viewport.AtBottom()
+		m.split.viewport.PageDown()
+		m.split.autoScroll = m.split.viewport.AtBottom()
 	}
 	m.syncViewport()
 }
 
 func (m *model) scrollLine(direction int) {
-	if !m.split {
+	if !m.split.enabled {
 		return
 	}
 	if direction < 0 {
-		m.viewport.ScrollUp(1)
-		m.autoScroll = false
+		m.split.viewport.ScrollUp(1)
+		m.split.autoScroll = false
 	} else {
-		m.viewport.ScrollDown(1)
-		m.autoScroll = m.viewport.AtBottom()
+		m.split.viewport.ScrollDown(1)
+		m.split.autoScroll = m.split.viewport.AtBottom()
 	}
 }
 
 func (m *model) scrollEnd() {
-	if !m.split {
+	if !m.split.enabled {
 		return
 	}
-	m.viewport.GotoBottom()
-	m.autoScroll = true
+	m.split.viewport.GotoBottom()
+	m.split.autoScroll = true
 }
 
 func (m *model) scrollSidebar(delta int) {
-	m.side.offset = max(m.side.offset+delta, 0)
-	maxOffset := max(len(sidebarSections(m.side, m.git, m.usage, sidebarContentW))-(m.middleHeight()-2), 0)
-	if m.side.offset > maxOffset {
-		m.side.offset = maxOffset
+	m.split.side.offset = max(m.split.side.offset+delta, 0)
+	maxOffset := max(len(sidebarSections(m.split.side, m.git, m.turn.usage, sidebarContentW))-(m.middleHeight()-2), 0)
+	if m.split.side.offset > maxOffset {
+		m.split.side.offset = maxOffset
 	}
 }
 
 func (m *model) handleMouse(msg tea.MouseMsg) tea.Cmd {
-	if !m.split {
+	if !m.split.enabled {
 		return nil
 	}
 	if msg.Action != tea.MouseActionPress {
@@ -626,11 +626,11 @@ func (m *model) handleMouse(msg tea.MouseMsg) tea.Cmd {
 		return nil
 	}
 	if delta < 0 {
-		m.viewport.ScrollUp(-delta)
-		m.autoScroll = false
+		m.split.viewport.ScrollUp(-delta)
+		m.split.autoScroll = false
 	} else {
-		m.viewport.ScrollDown(delta)
-		m.autoScroll = m.viewport.AtBottom()
+		m.split.viewport.ScrollDown(delta)
+		m.split.autoScroll = m.split.viewport.AtBottom()
 	}
 	return nil
 }
@@ -641,9 +641,9 @@ func (m *model) planCall(tool string, args json.RawMessage) {
 	action := ""
 	if tool == "git_ops" {
 		action = render.GitOpsAction(args)
-		m.pendingAction = action
+		m.split.pendingAction = action
 	} else {
-		m.pendingAction = ""
+		m.split.pendingAction = ""
 	}
 	switch {
 	case tool == "git_ops" && action == "analyze_diff":
@@ -658,8 +658,8 @@ func (m *model) planCall(tool string, args json.RawMessage) {
 func (m *model) planResult(tool, text string, failed bool) {
 	action := ""
 	if tool == "git_ops" {
-		action = m.pendingAction
-		m.pendingAction = ""
+		action = m.split.pendingAction
+		m.split.pendingAction = ""
 	}
 	switch {
 	case tool == "git_ops" && action == "analyze_diff":
@@ -683,37 +683,37 @@ func resultState(failed bool) planState {
 }
 
 func (m *model) setPlan(text string, state planState) {
-	for i := range m.side.plan {
-		if m.side.plan[i].Text == text {
-			m.side.plan[i].State = state
+	for i := range m.split.side.plan {
+		if m.split.side.plan[i].Text == text {
+			m.split.side.plan[i].State = state
 			return
 		}
 	}
-	m.side.plan = append(m.side.plan, planItem{Text: text, State: state})
+	m.split.side.plan = append(m.split.side.plan, planItem{Text: text, State: state})
 }
 
 func (m *model) setState(prefix string, state planState) {
-	for i := range m.side.plan {
-		if m.side.plan[i].Text == prefix {
-			m.side.plan[i].State = state
+	for i := range m.split.side.plan {
+		if m.split.side.plan[i].Text == prefix {
+			m.split.side.plan[i].State = state
 			return
 		}
 	}
 }
 
 func (m *model) markFirstNow(prefix string) {
-	for i := range m.side.plan {
-		if m.side.plan[i].State == planTodo && strings.HasPrefix(m.side.plan[i].Text, prefix) {
-			m.side.plan[i].State = planNow
+	for i := range m.split.side.plan {
+		if m.split.side.plan[i].State == planTodo && strings.HasPrefix(m.split.side.plan[i].Text, prefix) {
+			m.split.side.plan[i].State = planNow
 			return
 		}
 	}
 }
 
 func (m *model) finishFirstNow(prefix string, state planState) {
-	for i := range m.side.plan {
-		if m.side.plan[i].State == planNow && strings.HasPrefix(m.side.plan[i].Text, prefix) {
-			m.side.plan[i].State = state
+	for i := range m.split.side.plan {
+		if m.split.side.plan[i].State == planNow && strings.HasPrefix(m.split.side.plan[i].Text, prefix) {
+			m.split.side.plan[i].State = state
 			return
 		}
 	}
@@ -721,8 +721,8 @@ func (m *model) finishFirstNow(prefix string, state planState) {
 
 // loadSplitPlan replaces the commit queue after split_commits succeeds.
 func (m *model) loadSplitPlan(text string) {
-	kept := make([]planItem, 0, len(m.side.plan))
-	for _, item := range m.side.plan {
+	kept := make([]planItem, 0, len(m.split.side.plan))
+	for _, item := range m.split.side.plan {
 		if item.Text == "analyze diff" {
 			kept = append(kept, item)
 		}
@@ -744,18 +744,18 @@ func (m *model) loadSplitPlan(text string) {
 		branch = "branch"
 	}
 	kept = append(kept, planItem{Text: "push " + branch, State: planTodo})
-	m.side.plan = kept
+	m.split.side.plan = kept
 }
 
 func (m *model) clearFinishedPlan() {
-	if len(m.side.plan) == 0 {
+	if len(m.split.side.plan) == 0 {
 		return
 	}
-	for _, item := range m.side.plan {
+	for _, item := range m.split.side.plan {
 		if item.State != planDone && item.State != planFailed {
 			return
 		}
 	}
-	m.side.plan = nil
-	m.side.offset = 0
+	m.split.side.plan = nil
+	m.split.side.offset = 0
 }

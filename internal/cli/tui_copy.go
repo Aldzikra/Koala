@@ -26,13 +26,13 @@ var systemClipboard clipboardWriter = clipboardFunc(clipboard.WriteAll)
 // clipboard is unavailable it falls back to a temporary Markdown file and
 // reports its path.
 func (m *model) CopyAnswer() {
-	answer := strings.TrimSpace(m.lastAnswer)
+	answer := strings.TrimSpace(m.split.lastAnswer)
 	if answer == "" {
 		m.emit("  └─ " + theme.Styles.Fur.Render("nothing to copy yet"))
 		return
 	}
-	if m.clipboard != nil {
-		if err := m.clipboard.WriteAll(m.lastAnswer); err == nil {
+	if m.split.clipboard != nil {
+		if err := m.split.clipboard.WriteAll(m.split.lastAnswer); err == nil {
 			m.emit("  └─ " + theme.Styles.Sprout.Render("copied the last answer"))
 			return
 		}
@@ -44,7 +44,7 @@ func (m *model) CopyAnswer() {
 		return
 	}
 	path := file.Name()
-	if _, err := file.WriteString(m.lastAnswer); err != nil {
+	if _, err := file.WriteString(m.split.lastAnswer); err != nil {
 		_ = file.Close()
 		m.emit("  └─ " + errorLine("write answer: "+err.Error()))
 		return
@@ -57,16 +57,16 @@ func (m *model) CopyAnswer() {
 }
 
 // SetClipboard replaces the clipboard used by /copy.
-func (m *model) SetClipboard(w ClipboardWriter) { m.clipboard = w }
+func (m *model) SetClipboard(w ClipboardWriter) { m.split.clipboard = w }
 
 // ClipboardWriter is the public clipboard surface used by tests.
 type ClipboardWriter = clipboardWriter
 
 // SetLastAnswer sets the raw answer /copy will use.
-func (m *model) SetLastAnswer(answer string) { m.lastAnswer = answer }
+func (m *model) SetLastAnswer(answer string) { m.split.lastAnswer = answer }
 
 // LastAnswer returns the raw answer /copy will use.
-func (m *model) LastAnswer() string { return m.lastAnswer }
+func (m *model) LastAnswer() string { return m.split.lastAnswer }
 
 // Submit runs a command or message as if it had been typed.
 func (m *model) Submit(text string) tea.Cmd { return m.submit(text) }
