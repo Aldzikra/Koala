@@ -80,7 +80,7 @@ koala/
 | `model.go` | Entity domain |
 | `test/` | Unit & integration test fitur |
 
-> Go idiom umumnya menaruh test di samping file (`service_test.go`). Folder `test/` dipakai untuk konsistensi tim; test di sana memakai package `assistant_test` (black-box).
+> Go idiom umumnya menaruh test di samping file (`service_test.go`). Folder `test/` dipakai untuk konsistensi tim; test di sana memakai package `assistant_test` (black-box). Satu pengecualian yang disengaja: test TUI bersifat white-box dan tinggal di `internal/cli/tui/*_test.go` (lihat bagian CLI Packages).
 
 ## Layers
 
@@ -150,41 +150,67 @@ func (h *Handler) SendMessage(c *gin.Context) {
 }
 ```
 
-## CLI Rendering Packages
+## CLI Packages
 
-Fase 4a memecah `internal/cli` menjadi tiga lapisan. `cli` tetap memiliki
-perintah Cobra, wiring `app`, dan TUI Bubble Tea; ia menyusul dipisah di fase
-4b.
+Fase 4a memisahkan `theme` dan `render`. Fase 4b memecah sisa `internal/cli`
+menjadi paket `app` dan `tui`, sehingga `internal/cli` hanya berisi perintah
+Cobra. Arah dependensinya satu arah: `cli` → `tui` → `app` → `render` → `theme`.
 
 ```
 internal/cli/
-  theme/          # palet Night Fur + lipgloss styles (hanya import lipgloss)
+  *.go            # perintah Cobra + alur CLI (root, auth, connect, picker,
+                  # git, chat, settings, prompt)
+  app/            # wiring aplikasi, turn git, commit message, welcome,
+                  # preview, dan helper terminal
+  tui/            # Bubble Tea: model, update, view, transcript, sidebar,
+                  # dialog izin, status bar
   render/         # rendering murni (markdown, tool output, diff, mascot, teks)
-  *.go            # cobra, app wiring, TUI (fase 4b)
-  test/           # integration test yang belum pindah
+  theme/          # palet Night Fur + lipgloss styles
+  test/           # integration/e2e black-box (auth, import boundary)
 ```
 
 Aturan dependensi:
 
 1. `theme` hanya boleh import `github.com/charmbracelet/lipgloss`. Tidak ada
    `os`, `exec`, filesystem, atau package `internal/` lain.
-2. `render` tidak boleh import `internal/cli`, `internal/assistant`,
-   `internal/session`, `internal/config`, atau melakukan I/O (`os`,
-   `os/exec`, `io`, `path/filepath`). Ia hanya boleh bergantung pada `theme`
-   dan library presentasi seperti `lipgloss`/`ansi`.
-3. Pembacaan file dan git tetap di `cli`: `render.Preview` menerima isi lama
-   (`oldContent`, `oldOK`) dan patch staging sebagai parameter, bukan pointer
-   `*app`.
-4. Data app yang dibutuhkan renderer dikirim lewat struct kecil, misalnya
-   `render.WelcomeInfo`, bukan `*app`.
-5. `internal/cli/api.go` untuk sementara hanya meneruskan ke `render`; file
-   itu dihapus di fase 4b setelah semua test pindah.
-6. Test import-boundary memakai `go list` di `internal/cli/render/test` dan
-   `internal/cli/theme/test`, mengikuti pola `pkg/llm/test/imports_test.go`.
+2. `render` hanya boleh bergantung pada `theme` dan (opsional) `pkg/llm`.
+   Tidak ada I/O, `internal/cli`, `internal/assistant`, `internal/session`,
+   atau `internal/config`.
+3. `app` adalah wiring aplikasi. Ia boleh import domain (`assistant`,
+   `session`, `config`, `tool`, `git`, dan sejenisnya) serta `render`/`theme`,
+   tetapi tidak boleh import `internal/cli`, `internal/cli/tui`, `cobra`, atau
+   `bubbletea`.
+4. `tui` boleh import `app`, `render`, `theme`, dan tipe domain yang
+   ditampilkannya, tetapi tidak boleh import `internal/cli` (paket perintah)
+   atau `cobra`. Terminal diserahkan kembali ke subcommand lewat
+   `Options.Settings`, yang membangun `*exec.Cmd` dan dijalankan dengan
+   `tea.ExecProcess`, sehingga handoff terminal tetap sama seperti sebelumnya.
+5. `internal/cli` adalah lapisan perintah: boleh import semua paket di atas.
+   Karena itu hanya `cli` yang tahu Cobra dan hanya `cli` yang melakukan
+   wiring akhir.
+6. Import-boundary dijaga test `go list` di `internal/cli/test/imports_test.go`,
+   `internal/cli/render/test`, dan `internal/cli/theme/test`, mengikuti pola
+   `pkg/llm/test/imports_test.go`.
 
-Konsekuensinya, perubahan warna atau style hanya menyentuh `theme`, dan
-perubahan format output hanya menyentuh `render`. Golden TUI byte-identik
+Pembacaan file dan git tetap di `app`: `render.Preview` menerima isi lama
+(`oldContent`, `oldOK`) dan patch staging sebagai parameter, bukan pointer
+`*app`. Data app untuk renderer dikirim lewat struct kecil, misalnya
+`render.WelcomeInfo`, bukan `*app`.
+
+Konsekuensinya, perubahan warna atau style hanya menyentuh `theme`, perubahan
+format output hanya menyentuh `render`, perubahan interaksi hanya menyentuh
+`tui`, dan perubahan wiring hanya menyentuh `app`. Golden TUI byte-identik
 menjadi jaring pengaman bahwa pemecahan ini tidak mengubah tampilan.
+
+### White-box TUI tests
+
+Test integrasi repo ini tinggal di folder `test/` dan memakai package
+black-box. Test TUI adalah **pengecualian yang disengaja**: model Bubble Tea
+punya banyak state internal (dialog, undo, viewport, sidebar) yang tidak masuk
+akal diekspos hanya untuk test. Karena itu test TUI berada di
+`internal/cli/tui/*_test.go` dengan `package tui` (white-box), dan `testdata`
+golden ikut pindah ke `internal/cli/tui/testdata`. `auth_test.go` dan
+`e2e_test.go` tetap black-box di `internal/cli/test`.
 
 ## Interface Design
 

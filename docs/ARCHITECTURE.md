@@ -56,9 +56,11 @@ Di MVP, CLI dan API bisa berjalan dalam satu proses (CLI memanggil service secar
 | **Prompt** | `internal/prompt` | Memuat dan merender template system prompt dari `prompts/` |
 | **Session** | `internal/session` | Satu sesi aktif per repo: riwayat, lanjut, clear |
 | **Git** | `pkg/git` | Wrapper perintah git (read, write, pull/push) dengan whitelist |
-| **CLI/TUI** | `internal/cli` | Chat interaktif inline dan split, status bar, dialog izin, frasa status per fase |
-| **Split TUI** | `internal/cli/tui_split.go` | Layout split: viewport percakapan, transcript yang di-wrap ulang, auto-scroll, kartu izin di viewport, output saat keluar |
-| **Sidebar** | `internal/cli/sidebar.go` | Panel BRANCH, CHANGES, PLAN, CONTEXT; transisi rencana dari event tool |
+| **CLI** | `internal/cli` | Perintah Cobra dan alur CLI: root, auth/connect, picker, git, chat inline, settings |
+| **App wiring** | `internal/cli/app` | Membangun `App`, turn git, commit message, welcome, preview, dan helper terminal; tidak tahu Cobra atau Bubble Tea |
+| **TUI** | `internal/cli/tui` | Chat interaktif inline dan split, status bar, dialog izin, frasa status per fase, sidebar |
+| **Split TUI** | `internal/cli/tui/view_split.go`, `layout.go`, `transcript.go` | Layout split: viewport percakapan, transcript yang di-wrap ulang, auto-scroll, kartu izin di viewport, output saat keluar |
+| **Sidebar** | `internal/cli/tui/sidebar.go` | Panel BRANCH, CHANGES, PLAN, CONTEXT; transisi rencana dari event tool |
 | **Config** | `internal/config` | Memuat konfigurasi dari env, file, flag (viper) |
 | **Logger** | `pkg/logger` | Structured logging (slog), redaksi secret |
 

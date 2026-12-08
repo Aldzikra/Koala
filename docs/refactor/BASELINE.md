@@ -297,3 +297,111 @@ per process until they are updated.
 - Render and theme tests moved to `internal/cli/render/test` and
   `internal/cli/theme/test`, with `go list` import-boundary tests.
 - Total coverage is 72.4%; `make golden` passes without `-update`.
+
+## Phase 4b — CLI app/TUI split
+
+- Date: 2026-12-08
+- Branch: `refactor`
+- Commits:
+  - `028b33f` `refactor(cli): extract app package`
+  - `07c3f1f` `refactor(cli): group tui model state`
+  - `adf6dc4` `refactor(cli): move tui into its own package`
+  - `0f6c14c` `refactor(cli): commands-only cli package`
+  - `7799b3d` `test(cli): white-box tui tests, remove api.go`
+  - `68922e9` `test(cli): import boundaries`
+  - plus `docs: refactor phase 4b` (this document)
+- Scope: `internal/cli`, `internal/cli/app`, `internal/cli/tui`, and the CLI
+  tests under `internal/cli/test`.
+
+### What changed
+
+- `internal/cli/app` now owns application wiring and side effects:
+  `Build`, confirmation handling, the git turn, commit-message generation,
+  welcome/preview data, and terminal helpers. It has no Cobra or Bubble Tea
+  imports.
+- `internal/cli/tui` owns the whole Bubble Tea model. It is split by
+  responsibility: `model.go`, `update.go`, `run.go`, `turn.go`, `slash.go`,
+  `keys.go`, `menu.go`, `search.go`, `editor.go`, `dialog.go`, `permissions.go`,
+  `layout.go`, `transcript.go`, `view_split.go`, `statusbar.go`, `sidebar.go`,
+  `scroll.go`, `plan.go`, `status.go`, `phrases.go`, `copy.go`, and
+  `tui_view.go`.
+- `internal/cli` is now commands-only: `root.go` (Cobra tree, `Execute`,
+  `PrintError`), `auth.go` + `connect.go`, `picker.go`, `git.go`, `chat.go`,
+  `settings.go`, and `prompt.go`.
+- Settings handoff is injected as
+  `tui.Options.Settings func(kind, arg string) (*exec.Cmd, error)` and run with
+  `tea.ExecProcess`, so terminal ownership is unchanged.
+- `internal/cli/api.go` and the temporary `internal/cli/tui/testapi.go` were
+  removed.
+
+### Package sizes (production files only)
+
+| Package | Files | Lines |
+| --- | --- | --- |
+| `internal/cli` | 8 | 1,302 |
+| `internal/cli/app` | 6 | 454 |
+| `internal/cli/tui` | 23 | 3,243 |
+| `internal/cli/render` | 15 | 1,991 |
+| `internal/cli/theme` | 1 | 165 |
+
+The three packages that used to be the single `cli` package total 4,999 lines
+(1,302 + 454 + 3,243), close to the 4,899 lines recorded after phase 4a. The
+~100-line difference is the injected `Options`, moved test seams, and the
+function splits below.
+
+### Files and functions
+
+| Item | Before phase 4b | After phase 4b |
+| --- | --- | --- |
+| Largest file | `internal/cli/auth.go` 390 lines | `internal/cli/auth.go` 316 lines |
+| Longest function | `(*model).handleKey` 165 lines | `render.ToolLabel` / `app.Build` / `newRootCmd` 63 lines |
+
+Long functions split in this phase: `handleKey` into split/menu/shortcut/
+interrupt/escape handlers, `connect` into provider/base-URL/key/save helpers,
+`consume` into `replState` methods, `submit` into `runCommand` and
+`clearConversation`, and `sidebarSections` into branch/changes/plan/context
+helpers. The phrase tables and table-driven tests are the only intentional
+exceptions to the ~60-line soft target.
+
+### Golden snapshots
+
+The five golden files moved unchanged from `internal/cli/test/testdata` to
+`internal/cli/tui/testdata`. SHA-256 before and after the move:
+
+| File | SHA-256 |
+| --- | --- |
+| `format_tool_output.golden` | `245fa66abe68d838b0eeef96c9a733b9fcc28eeb8a6e6acf049eeb62ed5a2cfe` |
+| `inline_permission.golden` | `84043ab93ba12658e38ba943151b9f04ffa5c1d6f3c3ccc07d01115dd2aa2193` |
+| `inline_transcript.golden` | `3272a1203a8ab59b01e5ef3c4de27f82ef667be126362e9edeba1e2941d7a15b` |
+| `split_permission.golden` | `94ef04edd9cbd26f358f9f34075ad3f8b2683003fd5bf3797eb9499db8137572` |
+| `split_transcript.golden` | `8f5a5cbac86a832703abec1c300090f30361107c8a27752ee55048016e4595b8` |
+
+`make golden` and `make golden-update` now run
+`go test ./internal/cli/tui -run Golden -count=1`. All five files pass without
+`-update`.
+
+### Tests
+
+- TUI tests moved to `internal/cli/tui/*_test.go` as `package tui` (white-box),
+  with `testdata/` alongside. This is the documented exception to the repo's
+  black-box `test/` convention: Bubble Tea state (dialog, undo, viewport,
+  sidebar) is not worth exporting only for tests.
+- `auth_test.go` and `e2e_test.go` remain black-box in `internal/cli/test`.
+  The e2e test now uses `app.Build`, `tui.Run`, and `tui.DialogGuard`.
+- `internal/cli/test/imports_test.go` adds `go list` boundary checks: `theme`
+  has no internal imports; `render` only imports `theme` and `pkg/llm`;
+  `app` does not import `cli`, `tui`, `cobra`, or Bubble Tea; `tui` does not
+  import `cli` or `cobra`.
+
+### Coverage
+
+| Run | Before phase 4b | After phase 4b |
+| --- | --- | --- |
+| `make coverage-check` (`-coverpkg=./...`) total | 72.4% | **72.1%** |
+
+The 0.3-point difference comes from the same tests now exercising smaller,
+split functions plus the new `connect`/`replState`/key-handler branches. The
+70% gate still passes.
+
+Every commit in the phase passes `go test ./... -race`, `go vet ./...`,
+`golangci-lint run ./...`, `make golden`, and `make coverage-check`.
