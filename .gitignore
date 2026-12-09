@@ -25,3 +25,5 @@ coverage.txt
 *.db-shm
 *.db-wal
 .koala/
+.env
+/bin
