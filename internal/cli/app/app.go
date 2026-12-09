@@ -8,6 +8,7 @@ import (
 	"log/slog"
 	"os"
 	"path/filepath"
+	"sync/atomic"
 
 	"github.com/aldzikra/koala/internal/assistant"
 	"github.com/aldzikra/koala/internal/cli/render"
@@ -32,6 +33,12 @@ type App struct {
 	Provider  *provider.Switch
 	Repo      *repository.Service
 	Tools     *tool.Service
+
+	// watch holds the active repository watcher mode; see WatchMode.
+	watch atomic.Int32
+	log   *slog.Logger
+	// forcePoll lets tests exercise the polling fallback.
+	forcePoll bool
 }
 
 // Close releases the database handle.
@@ -109,6 +116,7 @@ func buildApp(ctx context.Context, cfg *config.Config, db *sql.DB, log *slog.Log
 		Tools:     toolSvc,
 		Provider:  clientSwitch,
 		Files:     append([]string(nil), files...),
+		log:       log,
 	}, nil
 }
 

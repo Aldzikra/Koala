@@ -34,6 +34,9 @@ var knownKeys = map[string]bool{
 	"git.protected_branches":   true,
 	"ui.status_lang":           true,
 	"ui.layout":                true,
+	"ui.watch":                 true,
+	"ui.watch_debounce":        true,
+	"ui.watch_poll":            true,
 	"repo_root":                true,
 }
 
@@ -151,6 +154,12 @@ func (c Config) workspaceValue(key string) (any, bool) {
 		return c.UI.StatusLang, true
 	case "ui.layout":
 		return c.UI.Layout, true
+	case "ui.watch":
+		return c.UI.Watch, true
+	case "ui.watch_debounce":
+		return c.UI.WatchDebounce.String(), true
+	case "ui.watch_poll":
+		return c.UI.WatchPoll.String(), true
 	case "repo_root":
 		return c.RepoRoot, true
 	default:

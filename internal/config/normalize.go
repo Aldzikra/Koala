@@ -44,6 +44,12 @@ func normalize(c *Config) error {
 	if c.UI.Layout == "" {
 		c.UI.Layout = "auto"
 	}
+	if c.UI.WatchDebounce <= 0 {
+		c.UI.WatchDebounce = defaultWatchDebounce
+	}
+	if c.UI.WatchPoll <= 0 {
+		c.UI.WatchPoll = defaultWatchPoll
+	}
 
 	protected := make([]string, 0, len(c.Git.ProtectedBranches))
 	seen := make(map[string]bool, len(c.Git.ProtectedBranches))

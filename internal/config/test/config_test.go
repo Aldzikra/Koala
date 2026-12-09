@@ -59,6 +59,9 @@ func TestLoadDefaults(t *testing.T) {
 	assert.False(t, cfg.Git.AllowDestructive)
 	assert.Equal(t, []string{"main", "master"}, cfg.Git.ProtectedBranches)
 	assert.Equal(t, "en", cfg.UI.StatusLang)
+	assert.True(t, cfg.UI.Watch)
+	assert.Equal(t, 300*time.Millisecond, cfg.UI.WatchDebounce)
+	assert.Equal(t, 2*time.Second, cfg.UI.WatchPoll)
 }
 
 func TestLoadPrecedence(t *testing.T) {
@@ -207,6 +210,18 @@ func TestUILayoutDefaultsAndValidation(t *testing.T) {
 	_, err := config.Load(config.Options{EnvFiles: []string{}})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "ui.layout")
+}
+
+func TestUIWatchSettings(t *testing.T) {
+	isolateHome(t)
+	t.Setenv("KOALA_UI_WATCH", "false")
+	t.Setenv("KOALA_UI_WATCH_DEBOUNCE", "150ms")
+	t.Setenv("KOALA_UI_WATCH_POLL", "5s")
+
+	cfg := load(t, config.Options{})
+	assert.False(t, cfg.UI.Watch)
+	assert.Equal(t, 150*time.Millisecond, cfg.UI.WatchDebounce)
+	assert.Equal(t, 5*time.Second, cfg.UI.WatchPoll)
 }
 
 // captureStderr runs fn while os.Stderr is redirected to a pipe.
