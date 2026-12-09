@@ -41,6 +41,10 @@ func ToolCategory(name string, args json.RawMessage) string {
 		return "read"
 	case "github_ops":
 		return "gh"
+	case "code_inspect", "edit_file", "apply_changes", "docs_generate":
+		return "code"
+	case "run_checks":
+		return "check"
 	case "workflow_generate":
 		if WorkflowMode(args) == "write" {
 			return "write"
@@ -68,6 +72,16 @@ func ToolLabel(name string, args json.RawMessage) string {
 		return githubOpsLabel(args)
 	case "workflow_generate":
 		return workflowLabel(args)
+	case "code_inspect":
+		return pathLabel(args, "inspect")
+	case "edit_file":
+		return pathLabel(args, "edit")
+	case "apply_changes":
+		return changesLabel(args)
+	case "docs_generate":
+		return docsLabel(args)
+	case "run_checks":
+		return checksLabel(args)
 	case "git_ops":
 		return gitOpsLabel(args)
 	}
@@ -131,17 +145,12 @@ func gitOpsLabel(args json.RawMessage) string {
 	return Sanitize(strings.TrimSpace(label))
 }
 
-// ToolArgsSummary is the compact fur suffix that keeps the call scannable.
-func ToolArgsSummary(name string, args json.RawMessage) string {
-	var all map[string]any
-	if err := json.Unmarshal(args, &all); err != nil {
-		return ""
-	}
+// toolArgSkip names the arguments already shown in the label, so the compact
+// summary does not repeat them.
+func toolArgSkip(name string) map[string]bool {
 	skip := map[string]bool{"content": true}
 	switch name {
-	case "read_file", "write_file":
-		skip["path"] = true
-	case "list_dir":
+	case "read_file", "write_file", "list_dir":
 		skip["path"] = true
 	case "grep":
 		skip["pattern"] = true
@@ -155,7 +164,29 @@ func ToolArgsSummary(name string, args json.RawMessage) string {
 		skip["action"] = true
 	case "workflow_generate":
 		skip["mode"] = true
+	case "code_inspect", "edit_file":
+		skip["path"] = true
+		skip["edits"] = true
+	case "apply_changes":
+		skip["changes"] = true
+		skip["rollback"] = true
+	case "docs_generate":
+		skip["mode"] = true
+		skip["path"] = true
+		skip["changes"] = true
+	case "run_checks":
+		skip["which"] = true
 	}
+	return skip
+}
+
+// ToolArgsSummary is the compact fur suffix that keeps the call scannable.
+func ToolArgsSummary(name string, args json.RawMessage) string {
+	var all map[string]any
+	if err := json.Unmarshal(args, &all); err != nil {
+		return ""
+	}
+	skip := toolArgSkip(name)
 	keys := make([]string, 0, len(all))
 	for key := range all {
 		if !skip[key] {
@@ -189,6 +220,10 @@ func ActivityColor(category string) lipgloss.Color {
 		return theme.Tool.Git
 	case "gh":
 		return theme.Tool.GitHub
+	case "code":
+		return theme.Tool.Code
+	case "check":
+		return theme.Tool.Check
 	}
 	return theme.Tool.Meta
 }
@@ -300,17 +335,7 @@ func ConfirmLines(name string, raw json.RawMessage) []string {
 
 	var lines []string
 	for _, key := range keys {
-		value := fmt.Sprint(args[key])
-		if list, ok := args[key].([]any); ok {
-			parts := make([]string, len(list))
-			for i, item := range list {
-				parts[i] = fmt.Sprint(item)
-			}
-			value = strings.Join(parts, ", ")
-		}
-		if (name == "write_file" || name == "readme_generate") && key == "content" {
-			value = fmt.Sprintf("%d lines", strings.Count(strings.TrimSuffix(value, "\n"), "\n")+1)
-		}
+		value := confirmValue(name, key, args[key])
 		lines = append(lines, strings.Split(Sanitize(key+": "+value), "\n")...)
 	}
 	if name == "git_push" {
@@ -319,4 +344,29 @@ func ConfirmLines(name string, raw json.RawMessage) []string {
 		}
 	}
 	return lines
+}
+
+// confirmValue compresses bulky arguments so the approval card stays readable.
+func confirmValue(name, key string, value any) string {
+	text := fmt.Sprint(value)
+	if list, ok := value.([]any); ok {
+		parts := make([]string, len(list))
+		for i, item := range list {
+			parts[i] = fmt.Sprint(item)
+		}
+		text = strings.Join(parts, ", ")
+	}
+	switch {
+	case (name == "write_file" || name == "readme_generate") && key == "content":
+		return fmt.Sprintf("%d lines", strings.Count(strings.TrimSuffix(text, "\n"), "\n")+1)
+	case (name == "apply_changes" || name == "docs_generate") && key == "changes":
+		if list, ok := value.([]any); ok {
+			return fmt.Sprintf("%d operations", len(list))
+		}
+	case name == "edit_file" && key == "edits":
+		if list, ok := value.([]any); ok {
+			return fmt.Sprintf("%d replacements", len(list))
+		}
+	}
+	return text
 }

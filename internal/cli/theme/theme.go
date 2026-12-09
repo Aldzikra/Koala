@@ -23,7 +23,7 @@ var (
 
 // Tool palette: brighter colours for everything a tool prints.
 var Tool = struct {
-	Meta, Dim, Bark, Sky, Lav, Write, Git, GitHub lipgloss.Color
+	Meta, Dim, Bark, Sky, Lav, Write, Code, Check, Git, GitHub lipgloss.Color
 }{
 	Meta:   lipgloss.Color("#C8D1DB"),
 	Dim:    lipgloss.Color("#B0BAC5"),
@@ -31,6 +31,8 @@ var Tool = struct {
 	Sky:    lipgloss.Color("#4FC3FF"),
 	Lav:    lipgloss.Color("#C792EA"),
 	Write:  lipgloss.Color("#FFD54A"),
+	Code:   lipgloss.Color("#3DD6C6"),
+	Check:  lipgloss.Color("#FFE066"),
 	Git:    lipgloss.Color("#FF8A3D"),
 	GitHub: lipgloss.Color("#A371F7"),
 }
@@ -112,6 +114,8 @@ var Styles = struct {
 	ToolOK, ToolWarn       lipgloss.Style
 	ToolError, ToolGitBold lipgloss.Style
 	ToolGitHubBold         lipgloss.Style
+	ToolCodeBold           lipgloss.Style
+	ToolCheckBold          lipgloss.Style
 
 	DiffAdd, DiffDel, DiffMod, DiffHunk lipgloss.Style
 	DiffAddLine, DiffDelLine            lipgloss.Style
@@ -159,6 +163,8 @@ var Styles = struct {
 	ToolError:      lipgloss.NewStyle().Foreground(Diff.Del),
 	ToolGitBold:    lipgloss.NewStyle().Bold(true).Foreground(Tool.Git),
 	ToolGitHubBold: lipgloss.NewStyle().Bold(true).Foreground(Tool.GitHub),
+	ToolCodeBold:   lipgloss.NewStyle().Bold(true).Foreground(Tool.Code),
+	ToolCheckBold:  lipgloss.NewStyle().Bold(true).Foreground(Tool.Check),
 	DiffAdd:        lipgloss.NewStyle().Bold(true).Foreground(Diff.Add),
 	DiffDel:        lipgloss.NewStyle().Bold(true).Foreground(Diff.Del),
 	DiffMod:        lipgloss.NewStyle().Bold(true).Foreground(Diff.Mod),

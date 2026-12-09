@@ -15,6 +15,8 @@ var commands = []menuItem{
 	{"/push", "push the current branch"},
 	{"/pull", "pull the current branch"},
 	{"/readme", "generate README.md (optional: template)"},
+	{"/refactor", "inspect, plan, edit in small steps, then run checks"},
+	{"/docs", "scan documentation gaps, then write docs"},
 	{"/pr", "show or open the pull request for this branch"},
 	{"/checks", "summarize the latest workflow runs"},
 	{"/ci", "scan then generate GitHub Actions workflows"},
@@ -41,6 +43,9 @@ func (m *model) handleKey(msg tea.KeyMsg) tea.Cmd {
 
 	value := m.input.Value()
 	k := msg.String()
+	if cmd, handled := m.handleRollbackKey(k, value); handled {
+		return cmd
+	}
 	if cmd, handled := m.handleSplitKey(k); handled {
 		return cmd
 	}

@@ -12,6 +12,7 @@ import (
 
 	"github.com/aldzikra/koala/internal/assistant"
 	"github.com/aldzikra/koala/internal/cli/render"
+	"github.com/aldzikra/koala/internal/codeinspect"
 	"github.com/aldzikra/koala/internal/config"
 	"github.com/aldzikra/koala/internal/prompt"
 	"github.com/aldzikra/koala/internal/provider"
@@ -83,14 +84,7 @@ func buildApp(ctx context.Context, cfg *config.Config, db *sql.DB, log *slog.Log
 
 	repoRoot := ResolveRepoRoot(cfg)
 	repoSvc := repository.NewService(repository.Options{})
-	gitHubClient, gitHubCfg := gitHubToolConfig(cfg, repoRoot)
-	toolSvc := tool.NewDefaultServiceWithConfig(repoRoot, repoSvc, tool.Config{
-		GitOps: tool.GitOpsPolicy{
-			AllowDestructive:  cfg.Git.AllowDestructive,
-			ProtectedBranches: cfg.Git.ProtectedBranches,
-		},
-		GitHub: gitHubCfg,
-	})
+	gitHubClient, toolSvc := buildTools(cfg, repoRoot, repoSvc)
 	render.SetProtectedBranches(cfg.Git.ProtectedBranches)
 
 	clientSwitch := provider.NewSwitch(client)
@@ -125,6 +119,30 @@ func buildApp(ctx context.Context, cfg *config.Config, db *sql.DB, log *slog.Log
 		Files:     append([]string(nil), files...),
 		log:       log,
 	}, nil
+}
+
+// buildTools assembles the tool service and its GitHub client from config.
+func buildTools(cfg *config.Config, repoRoot string, repoSvc *repository.Service) (*gh.Client, *tool.Service) {
+	gitHubClient, gitHubCfg := gitHubToolConfig(cfg, repoRoot)
+	toolSvc := tool.NewDefaultServiceWithConfig(repoRoot, repoSvc, tool.Config{
+		GitOps: tool.GitOpsPolicy{
+			AllowDestructive:  cfg.Git.AllowDestructive,
+			ProtectedBranches: cfg.Git.ProtectedBranches,
+		},
+		GitHub: gitHubCfg,
+		Refactor: tool.RefactorConfig{Limits: codeinspect.Limits{
+			File:       cfg.Refactor.Limits.File,
+			Function:   cfg.Refactor.Limits.Function,
+			Complexity: cfg.Refactor.Limits.Complexity,
+			Nesting:    cfg.Refactor.Limits.Nesting,
+			Params:     cfg.Refactor.Limits.Params,
+		}},
+		Checks: tool.ChecksConfig{
+			Test: cfg.Checks.Test, Lint: cfg.Checks.Lint, Build: cfg.Checks.Build,
+			Timeout: cfg.Checks.Timeout,
+		},
+	})
+	return gitHubClient, toolSvc
 }
 
 // gitHubToolConfig maps GitHub settings onto the tool registry and returns the

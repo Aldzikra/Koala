@@ -62,6 +62,19 @@ var statusPhrases = map[string]map[phase][]string{
 			"Polishing the pull request…",
 			"Climbing the Actions tree…",
 		},
+		phaseRefactor: {
+			"Measuring the branches…",
+			"Untangling the vines…",
+			"Pruning dead twigs…",
+			"Reshaping the canopy…",
+			"Documenting the trail…",
+		},
+		phaseChecks: {
+			"Running the safety net…",
+			"Shaking the tree gently…",
+			"Testing every branch…",
+			"Listening for cracks…",
+		},
 		phaseWaiting: {
 			"Waiting for your nod…",
 			"Paws off until you say so…",
@@ -129,6 +142,19 @@ var statusPhrases = map[string]map[phase][]string{
 			"Menunggu checks tumbuh…",
 			"Merapikan pull request…",
 			"Memanjat pohon Actions…",
+		},
+		phaseRefactor: {
+			"Mengukur dahan…",
+			"Mengurai sulur…",
+			"Memangkas ranting kering…",
+			"Merapikan kanopi…",
+			"Menulis peta jalan…",
+		},
+		phaseChecks: {
+			"Memasang jaring pengaman…",
+			"Menggoyang pohon pelan-pelan…",
+			"Menguji setiap cabang…",
+			"Mendengar retakan…",
 		},
 		phaseWaiting: {
 			"Menunggu restumu…",

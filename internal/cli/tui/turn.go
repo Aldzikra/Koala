@@ -26,6 +26,7 @@ func (m *model) begin(start func(context.Context) (<-chan assistant.Event, error
 	m.turn.cancel = cancel
 	m.turn.interrupted, m.turn.inText, m.turn.ranTool = false, false, false
 	m.turn.toolCount = 0
+	m.turn.offerRoll, m.turn.inspectDone = false, false
 	m.turn.turns++
 	m.clearFinishedPlan()
 	m.split.answerRaw.Reset()
@@ -68,6 +69,10 @@ func (m *model) handleEvent(event assistant.Event) tea.Cmd {
 			m.printText(m.turn.md.Write(event.Text))
 		}
 	case assistant.EventToolCall:
+		if m.turn.inspectDone {
+			m.loadPlanFromAnswer(m.split.answerRaw.String())
+			m.turn.inspectDone = false
+		}
 		m.endText()
 		m.turn.toolCount++
 		m.planCall(event.Tool, event.Args)
@@ -96,6 +101,13 @@ func (m *model) handleEvent(event assistant.Event) tea.Cmd {
 func (m *model) handleToolResult(event assistant.Event) tea.Cmd {
 	m.turn.lastOutput, m.turn.ranTool = event.Text, true
 	m.planResult(event.Tool, event.Text, event.Failed)
+	if token := rollbackToken(event.Text); token != "" {
+		m.turn.rollback = token
+	}
+	if event.Tool == "run_checks" && strings.Contains(event.Text, "FAIL ") && m.turn.rollback != "" {
+		m.turn.offerRoll = true
+		m.emit(theme.Styles.Honey.Render("  └─ checks failed · [r] rollback  [f] let koala fix  [k] keep"))
+	}
 	if !m.turn.interrupted {
 		m.turn.status.Set(phaseThinking, time.Now())
 	}
