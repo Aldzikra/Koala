@@ -1,7 +1,6 @@
 package config
 
 import (
-	"encoding/json"
 	"errors"
 	"fmt"
 	"os"
@@ -38,17 +37,19 @@ type Config struct {
 	ModelOverride  string `mapstructure:"model" json:"-"`
 	APIKeyOverride string `mapstructure:"api_key" json:"-"`
 
-	Gemini     GeminiConfig  `mapstructure:"gemini" json:"gemini"`
-	LLM        LLMConfig     `mapstructure:"llm" json:"llm"`
-	HTTP       HTTPConfig    `mapstructure:"http" json:"http"`
-	DB         DBConfig      `mapstructure:"db" json:"db"`
-	Log        LogConfig     `mapstructure:"log" json:"log"`
-	Prompts    PromptsConfig `mapstructure:"prompts" json:"prompts"`
-	Git        GitConfig     `mapstructure:"git" json:"git"`
-	GitHub     GitHubConfig  `mapstructure:"github" json:"github"`
-	UI         UIConfig      `mapstructure:"ui" json:"ui"`
-	RepoRoot   string        `mapstructure:"repo_root" json:"repo_root"`
-	ConfigFile string        `mapstructure:"-" json:"-"`
+	Gemini     GeminiConfig   `mapstructure:"gemini" json:"gemini"`
+	LLM        LLMConfig      `mapstructure:"llm" json:"llm"`
+	HTTP       HTTPConfig     `mapstructure:"http" json:"http"`
+	DB         DBConfig       `mapstructure:"db" json:"db"`
+	Log        LogConfig      `mapstructure:"log" json:"log"`
+	Prompts    PromptsConfig  `mapstructure:"prompts" json:"prompts"`
+	Git        GitConfig      `mapstructure:"git" json:"git"`
+	GitHub     GitHubConfig   `mapstructure:"github" json:"github"`
+	Refactor   RefactorConfig `mapstructure:"refactor" json:"refactor"`
+	Checks     ChecksConfig   `mapstructure:"checks" json:"checks"`
+	UI         UIConfig       `mapstructure:"ui" json:"ui"`
+	RepoRoot   string         `mapstructure:"repo_root" json:"repo_root"`
+	ConfigFile string         `mapstructure:"-" json:"-"`
 }
 
 // UIConfig holds presentation settings for the interactive terminal.
@@ -175,6 +176,12 @@ func Load(opts Options) (*Config, error) {
 // NewViper returns a Viper instance with defaults and environment bindings.
 func NewViper() *viper.Viper {
 	v := viper.New()
+	setDefaults(v)
+	bindEnv(v)
+	return v
+}
+
+func setDefaults(v *viper.Viper) {
 	v.SetDefault("provider", Gemini)
 	v.SetDefault("gemini.base_url", "")
 	v.SetDefault("gemini.model", DefaultModel)
@@ -190,13 +197,21 @@ func NewViper() *viper.Viper {
 	v.SetDefault("github.poll_checks", 60*time.Second)
 	v.SetDefault("github.default_merge", "squash")
 	v.SetDefault("github.require_confirm_merge", true)
+	v.SetDefault("refactor.limits.file", 400)
+	v.SetDefault("refactor.limits.function", 60)
+	v.SetDefault("refactor.limits.complexity", 15)
+	v.SetDefault("refactor.limits.nesting", 4)
+	v.SetDefault("refactor.limits.params", 5)
+	v.SetDefault("checks.timeout", defaultChecksTimeout)
 	v.SetDefault("ui.status_lang", "en")
 	v.SetDefault("ui.layout", "auto")
 	v.SetDefault("ui.watch", true)
 	v.SetDefault("ui.watch_debounce", defaultWatchDebounce)
 	v.SetDefault("ui.watch_poll", defaultWatchPoll)
 	v.SetDefault("repo_root", ".")
+}
 
+func bindEnv(v *viper.Viper) {
 	v.SetEnvPrefix("KOALA")
 	v.SetEnvKeyReplacer(strings.NewReplacer(".", "_"))
 	v.AutomaticEnv()
@@ -227,11 +242,14 @@ func NewViper() *viper.Viper {
 		"github.poll_checks":           {"KOALA_GITHUB_POLL_CHECKS"},
 		"github.default_merge":         {"KOALA_GITHUB_DEFAULT_MERGE"},
 		"github.require_confirm_merge": {"KOALA_GITHUB_REQUIRE_CONFIRM_MERGE"},
+		"checks.test":                  {"KOALA_CHECKS_TEST"},
+		"checks.lint":                  {"KOALA_CHECKS_LINT"},
+		"checks.build":                 {"KOALA_CHECKS_BUILD"},
+		"checks.timeout":               {"KOALA_CHECKS_TIMEOUT"},
 	} {
 		// BindEnv only fails for an empty key, which cannot happen here.
 		_ = v.BindEnv(append([]string{key}, names...)...)
 	}
-	return v
 }
 
 // DefaultPath returns the default config file location.
@@ -257,6 +275,9 @@ func (c *Config) Validate() error {
 		return err
 	}
 	if err := c.validateGitHub(); err != nil {
+		return err
+	}
+	if err := c.validateChecks(); err != nil {
 		return err
 	}
 	if _, ok := ProviderByID(c.Provider); !ok {
@@ -313,71 +334,4 @@ func (c *Config) ValidateForChat() error {
 		return fmt.Errorf("%s API key, model or address is not set: run 'koala auth'", c.Active().Name)
 	}
 	return nil
-}
-
-// Redacted returns a copy safe to print or log.
-func (c Config) Redacted() Config {
-	if c.Gemini.APIKey != "" {
-		c.Gemini.APIKey = "[REDACTED]"
-	}
-	return c
-}
-
-// JSON renders the redacted configuration as indented JSON with a
-// human-readable timeout.
-func (c Config) JSON() (string, error) {
-	redacted := c.Redacted()
-	view := struct {
-		Provider string `json:"provider"`
-		Model    string `json:"model"`
-		Gemini   struct {
-			APIKey  string `json:"api_key"`
-			Model   string `json:"model"`
-			BaseURL string `json:"base_url"`
-		} `json:"gemini"`
-		LLM struct {
-			Timeout         string  `json:"timeout"`
-			MaxRetries      int     `json:"max_retries"`
-			Temperature     float32 `json:"temperature"`
-			MaxOutputTokens int     `json:"max_output_tokens"`
-		} `json:"llm"`
-		HTTP    HTTPConfig    `json:"http"`
-		DB      DBConfig      `json:"db"`
-		Log     LogConfig     `json:"log"`
-		Prompts PromptsConfig `json:"prompts"`
-		Git     GitConfig     `json:"git"`
-		GitHub  struct {
-			Enabled             bool   `json:"enabled"`
-			PollChecks          string `json:"poll_checks"`
-			DefaultMerge        string `json:"default_merge"`
-			RequireConfirmMerge bool   `json:"require_confirm_merge"`
-		} `json:"github"`
-		UI       UIConfig `json:"ui"`
-		RepoRoot string   `json:"repo_root"`
-	}{}
-	view.Provider, view.Model = redacted.Provider, redacted.Active().Model
-	view.Gemini.APIKey = redacted.Gemini.APIKey
-	view.Gemini.Model = redacted.Gemini.Model
-	view.Gemini.BaseURL = redacted.Gemini.BaseURL
-	view.LLM.Timeout = redacted.LLM.Timeout.String()
-	view.LLM.MaxRetries = redacted.LLM.MaxRetries
-	view.LLM.Temperature = redacted.LLM.Temperature
-	view.LLM.MaxOutputTokens = redacted.LLM.MaxOutputTokens
-	view.HTTP = redacted.HTTP
-	view.DB = redacted.DB
-	view.Log = redacted.Log
-	view.Prompts = redacted.Prompts
-	view.Git = redacted.Git
-	view.GitHub.Enabled = redacted.GitHub.Enabled
-	view.GitHub.PollChecks = redacted.GitHub.PollChecks.String()
-	view.GitHub.DefaultMerge = redacted.GitHub.DefaultMerge
-	view.GitHub.RequireConfirmMerge = redacted.GitHub.RequireConfirmMerge
-	view.UI = redacted.UI
-	view.RepoRoot = redacted.RepoRoot
-
-	b, err := json.MarshalIndent(view, "", "  ")
-	if err != nil {
-		return "", fmt.Errorf("encode config: %w", err)
-	}
-	return string(b), nil
 }

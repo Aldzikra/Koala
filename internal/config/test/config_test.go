@@ -308,7 +308,7 @@ llm:
 	rendered, err := cfg.JSON()
 	require.NoError(t, err)
 	assert.Contains(t, rendered, `"llm"`)
-	assert.Equal(t, 1, strings.Count(rendered, `"timeout"`), "timeout is shown once, under llm")
+	assert.Equal(t, 2, strings.Count(rendered, `"timeout"`), "llm and checks each show their timeout")
 }
 
 func TestSetInFileWritesLLMKeys(t *testing.T) {
