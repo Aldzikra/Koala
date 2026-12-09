@@ -35,11 +35,20 @@ type (
 	filesMsg       []string
 	settingsMsg    struct{ err error }
 	gitSnapshotMsg struct{ snapshot gitSnapshot }
+	repoChangedMsg struct{}
+	highlightMsg   struct{}
 	turnMsg        struct {
 		events <-chan assistant.Event
 		err    error
 	}
 )
+
+// gitReload tracks the single snapshot load and at most one merged follow-up.
+type gitReload struct {
+	loaded   bool
+	inFlight bool
+	queued   bool
+}
 
 // editorState is the mutable input history and editing state.
 type editorState struct {
@@ -130,6 +139,8 @@ type model struct {
 	search        searchState
 	turn          turnState
 	git           gitSnapshot
+	reload        gitReload
+	watch         <-chan struct{}
 	split         splitState
 }
 
@@ -174,7 +185,9 @@ func newModel(ctx context.Context, application *app.App, opts Options, print fun
 	m.resize()
 	return m
 }
-func (m *model) Init() tea.Cmd { return tea.Batch(textarea.Blink, m.loadFiles, m.loadGit()) }
+func (m *model) Init() tea.Cmd {
+	return tea.Batch(textarea.Blink, m.loadFiles, m.loadGit(), waitRepo(m.watch))
+}
 
 func (m *model) loadFiles() tea.Msg {
 	tree, err := m.app.Repo.Tree(m.ctx, m.app.RepoRoot)

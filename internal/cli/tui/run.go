@@ -24,6 +24,14 @@ func Run(ctx context.Context, application *app.App, opts Options, options ...tea
 	m.split.enabled = layout == layoutSplit
 	m.resize()
 
+	watchCtx, stopWatch := context.WithCancel(ctx)
+	defer stopWatch()
+	watch, err := application.WatchRepo(watchCtx)
+	if err != nil {
+		fmt.Fprintln(os.Stderr, theme.Styles.Fur.Render("watch: "+err.Error()))
+	}
+	m.watch = watch
+
 	welcome, err := runWelcome(ctx, application, m)
 	if err != nil {
 		return err

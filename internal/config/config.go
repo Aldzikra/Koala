@@ -19,6 +19,9 @@ const (
 
 	defaultConfigDir  = ".koala"
 	defaultConfigName = "config.yaml"
+
+	defaultWatchDebounce = 300 * time.Millisecond
+	defaultWatchPoll     = 2 * time.Second
 )
 
 // APIKeyEnv lists the environment variables that can hold the API key, in
@@ -54,6 +57,12 @@ type UIConfig struct {
 	// Layout selects auto, split, or inline. Auto uses split on a terminal at
 	// least 100 columns wide.
 	Layout string `mapstructure:"layout" json:"layout"`
+	// Watch keeps the repository status live while the TUI is open.
+	Watch bool `mapstructure:"watch" json:"watch"`
+	// WatchDebounce is how long the watcher waits for the tree to settle.
+	WatchDebounce time.Duration `mapstructure:"watch_debounce" json:"watch_debounce"`
+	// WatchPoll is the polling interval used when fsnotify is unavailable.
+	WatchPoll time.Duration `mapstructure:"watch_poll" json:"watch_poll"`
 }
 
 // GitConfig controls what the advanced git tool may do. Destructive actions
@@ -178,6 +187,9 @@ func NewViper() *viper.Viper {
 	v.SetDefault("git.protected_branches", []string{"main", "master"})
 	v.SetDefault("ui.status_lang", "en")
 	v.SetDefault("ui.layout", "auto")
+	v.SetDefault("ui.watch", true)
+	v.SetDefault("ui.watch_debounce", defaultWatchDebounce)
+	v.SetDefault("ui.watch_poll", defaultWatchPoll)
 	v.SetDefault("repo_root", ".")
 
 	v.SetEnvPrefix("KOALA")

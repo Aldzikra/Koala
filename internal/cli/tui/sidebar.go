@@ -3,6 +3,7 @@ package tui
 import (
 	"regexp"
 	"strings"
+	"time"
 
 	"github.com/charmbracelet/x/ansi"
 
@@ -46,7 +47,11 @@ var splitCommitPattern = regexp.MustCompile(`^\d+\.\s+(.+)$`)
 // content width and height. Height includes the section padding, so callers
 // pass the visible text height. It only reads state.
 func renderSidebar(s sidebarState, git gitSnapshot, usage assistant.Usage, width, height int) string {
-	lines := sidebarSections(s, git, usage, width)
+	return renderSidebarAt(s, git, usage, width, height, time.Time{})
+}
+
+func renderSidebarAt(s sidebarState, git gitSnapshot, usage assistant.Usage, width, height int, now time.Time) string {
+	lines := sidebarSections(s, git, usage, width, now)
 	height = max(height, 0)
 
 	offset := clamp(s.offset, 0, max(len(lines)-height, 0))
@@ -63,7 +68,7 @@ func renderSidebar(s sidebarState, git gitSnapshot, usage assistant.Usage, width
 	return strings.Join(visible, "\n")
 }
 
-func sidebarSections(s sidebarState, git gitSnapshot, usage assistant.Usage, width int) []string {
+func sidebarSections(s sidebarState, git gitSnapshot, usage assistant.Usage, width int, now time.Time) []string {
 	var lines []string
 	add := func(line string) { lines = append(lines, line) }
 	// Sections are separated by a thin rule inside the sidebar box.
@@ -75,7 +80,7 @@ func sidebarSections(s sidebarState, git gitSnapshot, usage assistant.Usage, wid
 	}
 
 	sidebarBranch(add, git)
-	sidebarChanges(add, blank, git, width)
+	sidebarChanges(add, blank, git, width, now)
 	sidebarPlan(add, blank, s)
 	sidebarContext(add, blank, git, usage)
 	return lines
@@ -111,9 +116,12 @@ func sidebarBranch(add func(string), git gitSnapshot) {
 	}
 }
 
-func sidebarChanges(add func(string), blank func(), git gitSnapshot, width int) {
+func sidebarChanges(add func(string), blank func(), git gitSnapshot, width int, now time.Time) {
 	blank()
-	add(theme.Styles.EarBold.Render("CHANGES") + theme.Styles.Fur.Render("  staged "+itoa(git.staged)+" · work "+itoa(git.modified)))
+	changed := max(git.modified, 0)
+	header := "  " + itoa(git.staged) + " staged · " + itoa(changed) +
+		" changed · " + itoa(git.untracked) + " untracked"
+	add(theme.Styles.EarBold.Render("CHANGES") + theme.Styles.Fur.Render(header))
 	if !git.isRepo {
 		add(theme.Styles.Fur.Render("nothing to compare"))
 	} else if len(git.files) == 0 {
@@ -121,7 +129,7 @@ func sidebarChanges(add func(string), blank func(), git gitSnapshot, width int) 
 	} else {
 		show := min(len(git.files), sidebarMaxFiles)
 		for _, file := range git.files[:show] {
-			add(renderSidebarFile(file, width))
+			add(renderSidebarFile(file, width, now))
 		}
 		if rest := len(git.files) - show; rest > 0 {
 			add(theme.Styles.Fur.Render("… +" + itoa(rest) + " more"))
@@ -150,28 +158,35 @@ func sidebarContext(add func(string), blank func(), git gitSnapshot, usage assis
 	add(theme.Styles.Fur.Render("backups " + itoa(git.backups)))
 }
 
-func renderSidebarFile(file fileState, width int) string {
+func renderSidebarFile(file fileState, width int, now time.Time) string {
 	path := render.Sanitize(file.Path)
-	code, style := "  ", theme.Styles.Fur
-	switch {
-	case file.Index == "?" && file.Work == "?":
-		code = "??"
-	case file.Index != "." && file.Index != "" && file.Index != "?":
-		code = file.Index + " "
-		style = theme.Styles.DiffAdd
-	case file.Work == "D":
-		code = " D"
-		style = theme.Styles.DiffDel
-	case file.Work != "." && file.Work != "":
-		code = " " + file.Work
-		style = theme.Styles.DiffMod
+	letter, staged, conflict := render.FileStatus(statusByte(file.Index), statusByte(file.Work))
+	if letter == "" {
+		letter = "?"
 	}
-	if file.Index == "D" || file.Work == "D" {
-		style = theme.Styles.DiffDel
+	codeWidth := lipglossWidth(letter)
+	prefix := strings.Repeat(" ", max(2-codeWidth, 0))
+	pathStyle := theme.Styles.Text
+	if recentChange(file.ChangedAt, now) {
+		pathStyle = theme.Styles.EarBold
 	}
-	prefix := style.Render(code) + " "
-	path = truncateLeft(path, max(width-lipglossWidth(code)-1, 1))
-	return prefix + style.Render(path)
+	path = truncateLeft(path, max(width-3, 1))
+	return prefix + render.FileStatusStyle(letter, staged, conflict) + " " + pathStyle.Render(path)
+}
+
+func statusByte(code string) byte {
+	if code == "" {
+		return '.'
+	}
+	return code[0]
+}
+
+func recentChange(changedAt, now time.Time) bool {
+	if changedAt.IsZero() {
+		return false
+	}
+	elapsed := now.Sub(changedAt)
+	return elapsed >= 0 && elapsed < statusHighlight
 }
 
 func renderPlanItem(item planItem) string {

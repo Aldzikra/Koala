@@ -43,7 +43,7 @@ func (m *model) scrollEnd() {
 
 func (m *model) scrollSidebar(delta int) {
 	m.split.side.offset = max(m.split.side.offset+delta, 0)
-	maxOffset := max(len(sidebarSections(m.split.side, m.git, m.turn.usage, sidebarContentW))-(m.middleHeight()-2), 0)
+	maxOffset := max(len(sidebarSections(m.split.side, m.git, m.turn.usage, sidebarContentW, m.currentTime()))-(m.middleHeight()-2), 0)
 	if m.split.side.offset > maxOffset {
 		m.split.side.offset = maxOffset
 	}

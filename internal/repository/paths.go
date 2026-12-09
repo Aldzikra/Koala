@@ -169,6 +169,24 @@ func loadIgnore(dir string) *gitignore.GitIgnore {
 	return matcher
 }
 
+// Ignored reports whether a repository-relative path is excluded by the
+// built-in rules or by any .gitignore that applies to it. The root is expected
+// to be absolute, as returned by the CLI's repository resolver.
+func (s *Service) Ignored(root, rel string, isDir bool) bool {
+	rel = strings.TrimPrefix(filepath.ToSlash(strings.TrimSpace(rel)), "./")
+	if rel == "" || rel == "." {
+		return false
+	}
+	if builtinExcluded(rel, isDir) {
+		return true
+	}
+	dir := path.Dir(rel)
+	if dir == "." {
+		dir = ""
+	}
+	return isIgnored(loadIgnoreForPath(root, dir), rel, isDir)
+}
+
 func isIgnored(rules map[string]*gitignore.GitIgnore, rel string, isDir bool) bool {
 	dir := ""
 	if idx := strings.LastIndex(rel, "/"); idx >= 0 {

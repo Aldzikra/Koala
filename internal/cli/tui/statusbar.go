@@ -10,50 +10,114 @@ import (
 	"github.com/aldzikra/koala/internal/cli/theme"
 )
 
-func (m *model) splitStatusBar() string {
-	segments := []string{"koala"}
-	if m.git.isRepo {
-		branch := render.Sanitize(m.git.branch)
-		switch {
-		case m.git.noCommits:
-			branch = "(no commits)"
-		case branch == "":
-			branch = "detached"
+type barSegment struct {
+	plain  string
+	styled string
+}
+
+func barText(text string) barSegment {
+	return barSegment{plain: text, styled: theme.Styles.NoseBar.Render(text)}
+}
+
+func joinBar(segments []barSegment) (string, string) {
+	var plain, styled strings.Builder
+	for i, segment := range segments {
+		if i > 0 {
+			plain.WriteString(" │ ")
+			styled.WriteString(theme.Styles.NoseBar.Render(" │ "))
 		}
-		segments = append(segments, fmt.Sprintf("%s +%d ~%d -%d", branch, m.git.staged, m.git.modified, m.git.deleted))
+		plain.WriteString(segment.plain)
+		styled.WriteString(segment.styled)
+	}
+	return plain.String(), styled.String()
+}
+
+func (m *model) splitStatusBar() string {
+	segments := []barSegment{barText("koala")}
+	if m.git.isRepo {
+		segments = append(segments, m.branchSegment())
 	}
 	if m.width >= 60 {
 		if model := render.Sanitize(m.app.Cfg.Active().Model); model != "" {
-			segments = append(segments, model)
+			segments = append(segments, barText(model))
 		}
-		segments = append(segments, formatTokens(m.turn.usage.InputTokens+m.turn.usage.OutputTokens)+" tok")
+		segments = append(segments, barText(formatTokens(m.turn.usage.InputTokens+m.turn.usage.OutputTokens)+" tok"))
 	}
-	segments = append(segments, map[permissionMode]string{
+	segments = append(segments, barText(map[permissionMode]string{
 		modeAsk: "ask", modeEdits: "edits", modePlan: "plan", modeAll: "all",
-	}[m.perm.mode])
+	}[m.perm.mode]))
 
-	left := " " + strings.Join(segments, " │ ")
+	leftPlain, leftStyled := joinBar(segments)
+	leftPlain = " " + leftPlain
+	leftStyled = theme.Styles.NoseBar.Render(" ") + leftStyled
 	right := "ctrl+b sidebar · ctrl+o output "
 	if m.width < 90 {
 		right = ""
 	}
-	gap := m.width - ansi.StringWidth(left) - ansi.StringWidth(right)
+	gap := m.width - ansi.StringWidth(leftPlain) - ansi.StringWidth(right)
 	if gap < 1 {
 		right = ""
-		gap = max(m.width-ansi.StringWidth(left), 1)
+		gap = max(m.width-ansi.StringWidth(leftPlain), 1)
 	}
-	line := left + strings.Repeat(" ", gap) + right
-	line = ansi.Truncate(line, max(m.width, 1), "…")
-	if pad := m.width - ansi.StringWidth(line); pad > 0 {
-		line += strings.Repeat(" ", pad)
-	}
-	rendered := theme.Styles.NoseBar.Render(line)
+	bar := theme.Styles.NoseBar
+	out := leftStyled + bar.Render(strings.Repeat(" ", gap))
 	if right != "" {
-		// Keep the hint dim while the rest of the strip stays readable.
-		rendered = theme.Styles.NoseBar.Render(left+strings.Repeat(" ", gap)) +
-			theme.Styles.NoseBar.Foreground(theme.Fur).Render(right)
+		out += bar.Foreground(theme.Fur).Render(right)
 	}
-	return rendered
+	if pad := m.width - ansi.StringWidth(leftPlain) - gap - ansi.StringWidth(right); pad > 0 {
+		out += bar.Render(strings.Repeat(" ", pad))
+	}
+	return ansi.Truncate(out, max(m.width, 1), "…")
+}
+
+func (m *model) branchSegment() barSegment {
+	branch := render.Sanitize(m.git.branch)
+	switch {
+	case m.git.noCommits:
+		branch = "(no commits)"
+	case branch == "":
+		branch = "detached"
+	}
+	counts := countFileStatuses(m.git.files)
+	plain := branch + fmt.Sprintf("  A%d M%d U%d D%d", counts.added, counts.modified, counts.untracked, counts.deleted)
+
+	bar := theme.Styles.NoseBar
+	styled := bar.Render(branch + "  ")
+	styled += bar.Bold(true).Foreground(theme.Diff.Add).Render("A") + bar.Render(itoa(counts.added)+" ")
+	styled += bar.Bold(true).Foreground(theme.Diff.Mod).Render("M") + bar.Render(itoa(counts.modified)+" ")
+	styled += bar.Foreground(theme.Diff.Add).Render("U") + bar.Render(itoa(counts.untracked)+" ")
+	styled += bar.Bold(true).Foreground(theme.Diff.Del).Render("D") + bar.Render(itoa(counts.deleted))
+	return barSegment{plain: plain, styled: styled}
+}
+
+type fileCounts struct {
+	added     int
+	modified  int
+	untracked int
+	deleted   int
+}
+
+func countFileStatuses(files []fileState) fileCounts {
+	var counts fileCounts
+	for _, file := range files {
+		letter, _, conflict := render.FileStatus(statusByte(file.Index), statusByte(file.Work))
+		if conflict {
+			counts.modified++
+			continue
+		}
+		letter = strings.TrimPrefix(letter, "±")
+		switch letter {
+		case "A":
+			counts.added++
+		case "M", "R", "C":
+			counts.modified++
+		case "U":
+			counts.untracked++
+		case "D":
+			counts.deleted++
+		}
+	}
+	return counts
 }
 
 func (m *model) splitFooter() []string {

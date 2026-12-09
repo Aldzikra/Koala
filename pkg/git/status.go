@@ -18,6 +18,16 @@ func (c *Client) Status(ctx context.Context) (string, error) {
 	return out, nil
 }
 
+// StatusPorcelainZ returns the raw NUL-separated porcelain v2 status. It is
+// used for cheap change fingerprints by the repository watcher.
+func (c *Client) StatusPorcelainZ(ctx context.Context) (string, error) {
+	out, _, err := c.run(ctx, "status", "--porcelain=v2", "-z")
+	if err != nil {
+		return "", err
+	}
+	return out, nil
+}
+
 // StatusSnapshot returns the current branch, tracking information, and file
 // states from `git status --porcelain=v2 --branch`. It never mutates the
 // repository.

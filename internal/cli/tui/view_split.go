@@ -72,7 +72,7 @@ func (m *model) viewSplit() string {
 	}
 	body := box(convLines, convWidth, middle, "koala", theme.Rim)
 	if showSidebar {
-		side := strings.Split(renderSidebar(m.split.side, m.git, m.turn.usage, sidebarContentW, viewportHeight), "\n")
+		side := strings.Split(renderSidebarAt(m.split.side, m.git, m.turn.usage, sidebarContentW, viewportHeight, m.currentTime()), "\n")
 		body = lipgloss.JoinHorizontal(lipgloss.Top, body, box(side, sidebarWidth, middle, "repo", theme.Rim))
 	}
 	body = fitHeight(body, middle)
