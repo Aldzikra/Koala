@@ -45,6 +45,7 @@ type Config struct {
 	Log        LogConfig     `mapstructure:"log" json:"log"`
 	Prompts    PromptsConfig `mapstructure:"prompts" json:"prompts"`
 	Git        GitConfig     `mapstructure:"git" json:"git"`
+	GitHub     GitHubConfig  `mapstructure:"github" json:"github"`
 	UI         UIConfig      `mapstructure:"ui" json:"ui"`
 	RepoRoot   string        `mapstructure:"repo_root" json:"repo_root"`
 	ConfigFile string        `mapstructure:"-" json:"-"`
@@ -185,6 +186,10 @@ func NewViper() *viper.Viper {
 	v.SetDefault("prompts.dir", "")
 	v.SetDefault("git.allow_destructive", false)
 	v.SetDefault("git.protected_branches", []string{"main", "master"})
+	v.SetDefault("github.enabled", true)
+	v.SetDefault("github.poll_checks", 60*time.Second)
+	v.SetDefault("github.default_merge", "squash")
+	v.SetDefault("github.require_confirm_merge", true)
 	v.SetDefault("ui.status_lang", "en")
 	v.SetDefault("ui.layout", "auto")
 	v.SetDefault("ui.watch", true)
@@ -199,25 +204,29 @@ func NewViper() *viper.Viper {
 	// Accept the conventional Gemini env vars too, with KOALA_* taking
 	// precedence because it is listed first.
 	for key, names := range map[string][]string{
-		"provider":                 {"KOALA_PROVIDER"},
-		"model":                    {"KOALA_MODEL"},
-		"api_key":                  {"KOALA_API_KEY"},
-		"gemini.api_key":           APIKeyEnv,
-		"gemini.base_url":          {"KOALA_GEMINI_BASE_URL"},
-		"gemini.model":             {"KOALA_GEMINI_MODEL", "GEMINI_MODEL"},
-		"llm.timeout":              {"KOALA_LLM_TIMEOUT"},
-		"llm.max_retries":          {"KOALA_LLM_MAX_RETRIES"},
-		"llm.temperature":          {"KOALA_LLM_TEMPERATURE"},
-		"llm.max_output_tokens":    {"KOALA_LLM_MAX_OUTPUT_TOKENS"},
-		"gemini.timeout":           {"KOALA_GEMINI_TIMEOUT"},
-		"gemini.max_retries":       {"KOALA_GEMINI_MAX_RETRIES"},
-		"gemini.temperature":       {"KOALA_GEMINI_TEMPERATURE"},
-		"gemini.max_output_tokens": {"KOALA_GEMINI_MAX_OUTPUT_TOKENS"},
-		"http.addr":                {"KOALA_HTTP_ADDR"},
-		"db.path":                  {"KOALA_DB_PATH"},
-		"log.level":                {"KOALA_LOG_LEVEL"},
-		"prompts.dir":              {"KOALA_PROMPTS_DIR"},
-		"repo_root":                {"KOALA_REPO_ROOT"},
+		"provider":                     {"KOALA_PROVIDER"},
+		"model":                        {"KOALA_MODEL"},
+		"api_key":                      {"KOALA_API_KEY"},
+		"gemini.api_key":               APIKeyEnv,
+		"gemini.base_url":              {"KOALA_GEMINI_BASE_URL"},
+		"gemini.model":                 {"KOALA_GEMINI_MODEL", "GEMINI_MODEL"},
+		"llm.timeout":                  {"KOALA_LLM_TIMEOUT"},
+		"llm.max_retries":              {"KOALA_LLM_MAX_RETRIES"},
+		"llm.temperature":              {"KOALA_LLM_TEMPERATURE"},
+		"llm.max_output_tokens":        {"KOALA_LLM_MAX_OUTPUT_TOKENS"},
+		"gemini.timeout":               {"KOALA_GEMINI_TIMEOUT"},
+		"gemini.max_retries":           {"KOALA_GEMINI_MAX_RETRIES"},
+		"gemini.temperature":           {"KOALA_GEMINI_TEMPERATURE"},
+		"gemini.max_output_tokens":     {"KOALA_GEMINI_MAX_OUTPUT_TOKENS"},
+		"http.addr":                    {"KOALA_HTTP_ADDR"},
+		"db.path":                      {"KOALA_DB_PATH"},
+		"log.level":                    {"KOALA_LOG_LEVEL"},
+		"prompts.dir":                  {"KOALA_PROMPTS_DIR"},
+		"repo_root":                    {"KOALA_REPO_ROOT"},
+		"github.enabled":               {"KOALA_GITHUB_ENABLED"},
+		"github.poll_checks":           {"KOALA_GITHUB_POLL_CHECKS"},
+		"github.default_merge":         {"KOALA_GITHUB_DEFAULT_MERGE"},
+		"github.require_confirm_merge": {"KOALA_GITHUB_REQUIRE_CONFIRM_MERGE"},
 	} {
 		// BindEnv only fails for an empty key, which cannot happen here.
 		_ = v.BindEnv(append([]string{key}, names...)...)
@@ -245,6 +254,9 @@ func (c *Config) Validate() error {
 		}
 	}
 	if err := c.validateLLM(); err != nil {
+		return err
+	}
+	if err := c.validateGitHub(); err != nil {
 		return err
 	}
 	if _, ok := ProviderByID(c.Provider); !ok {
@@ -275,6 +287,10 @@ func (c *Config) Validate() error {
 	default:
 		return fmt.Errorf("log.format %q must be one of json, text", c.Log.Format)
 	}
+	return c.validateUI()
+}
+
+func (c *Config) validateUI() error {
 	switch c.UI.StatusLang {
 	case "en", "id", "mix":
 	default:
@@ -282,10 +298,10 @@ func (c *Config) Validate() error {
 	}
 	switch c.UI.Layout {
 	case "", "auto", "split", "inline":
+		return nil
 	default:
 		return fmt.Errorf("ui.layout %q must be one of auto, split, inline", c.UI.Layout)
 	}
-	return nil
 }
 
 // ValidateForChat additionally requires credentials for Gemini.
@@ -325,13 +341,19 @@ func (c Config) JSON() (string, error) {
 			Temperature     float32 `json:"temperature"`
 			MaxOutputTokens int     `json:"max_output_tokens"`
 		} `json:"llm"`
-		HTTP     HTTPConfig    `json:"http"`
-		DB       DBConfig      `json:"db"`
-		Log      LogConfig     `json:"log"`
-		Prompts  PromptsConfig `json:"prompts"`
-		Git      GitConfig     `json:"git"`
-		UI       UIConfig      `json:"ui"`
-		RepoRoot string        `json:"repo_root"`
+		HTTP    HTTPConfig    `json:"http"`
+		DB      DBConfig      `json:"db"`
+		Log     LogConfig     `json:"log"`
+		Prompts PromptsConfig `json:"prompts"`
+		Git     GitConfig     `json:"git"`
+		GitHub  struct {
+			Enabled             bool   `json:"enabled"`
+			PollChecks          string `json:"poll_checks"`
+			DefaultMerge        string `json:"default_merge"`
+			RequireConfirmMerge bool   `json:"require_confirm_merge"`
+		} `json:"github"`
+		UI       UIConfig `json:"ui"`
+		RepoRoot string   `json:"repo_root"`
 	}{}
 	view.Provider, view.Model = redacted.Provider, redacted.Active().Model
 	view.Gemini.APIKey = redacted.Gemini.APIKey
@@ -346,6 +368,10 @@ func (c Config) JSON() (string, error) {
 	view.Log = redacted.Log
 	view.Prompts = redacted.Prompts
 	view.Git = redacted.Git
+	view.GitHub.Enabled = redacted.GitHub.Enabled
+	view.GitHub.PollChecks = redacted.GitHub.PollChecks.String()
+	view.GitHub.DefaultMerge = redacted.GitHub.DefaultMerge
+	view.GitHub.RequireConfirmMerge = redacted.GitHub.RequireConfirmMerge
 	view.UI = redacted.UI
 	view.RepoRoot = redacted.RepoRoot
 

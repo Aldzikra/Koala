@@ -1,0 +1,23 @@
+# Go workflow skeleton. {{version}} is filled from the go directive in go.mod.
+language: go
+setup:
+  - uses: actions/checkout@v4
+  - uses: actions/setup-go@v5
+    with:
+      go-version: "{{version}}"
+      cache: true
+release:
+  - uses: actions/checkout@v4
+    with:
+      fetch-depth: 0
+  - uses: actions/setup-go@v5
+    with:
+      go-version: "{{version}}"
+      cache: true
+  - uses: goreleaser/goreleaser-action@v6
+    with:
+      distribution: goreleaser
+      version: "~> v2"
+      args: release --clean
+    env:
+      GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

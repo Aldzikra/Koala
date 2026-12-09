@@ -56,6 +56,12 @@ var statusPhrases = map[string]map[phase][]string{
 			"Surveying the forest…",
 			"Writing the field guide…",
 		},
+		phaseGitHub: {
+			"Waving at GitHub…",
+			"Watching the checks grow…",
+			"Polishing the pull request…",
+			"Climbing the Actions tree…",
+		},
 		phaseWaiting: {
 			"Waiting for your nod…",
 			"Paws off until you say so…",
@@ -117,6 +123,12 @@ var statusPhrases = map[string]map[phase][]string{
 			"Melukis papan penunjuk…",
 			"Mendata isi hutan…",
 			"Menulis buku panduan…",
+		},
+		phaseGitHub: {
+			"Menyapa GitHub…",
+			"Menunggu checks tumbuh…",
+			"Merapikan pull request…",
+			"Memanjat pohon Actions…",
 		},
 		phaseWaiting: {
 			"Menunggu restumu…",

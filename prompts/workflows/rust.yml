@@ -1,0 +1,7 @@
+# Rust workflow skeleton. dtolnay/rust-toolchain publishes channels, not
+# version tags, so the official stable channel is used.
+language: rust
+setup:
+  - uses: actions/checkout@v4
+  - uses: dtolnay/rust-toolchain@stable
+  - uses: Swatinem/rust-cache@v2

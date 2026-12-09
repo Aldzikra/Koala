@@ -25,6 +25,10 @@ func TestPhaseForTool(t *testing.T) {
 		"write file":        {"write_file", raw(`{"path":"a.go"}`), phaseWriting},
 		"readme scan":       {"readme_generate", raw(`{"mode":"scan"}`), phaseReadme},
 		"readme write":      {"readme_generate", raw(`{"mode":"write"}`), phaseReadme},
+		"github pr status":  {"github_ops", raw(`{"action":"pr_status"}`), phaseGitHub},
+		"github run rerun":  {"github_ops", raw(`{"action":"run_rerun"}`), phaseGitHub},
+		"workflow scan":     {"workflow_generate", raw(`{"mode":"scan"}`), phaseGitHub},
+		"workflow write":    {"workflow_generate", raw(`{"mode":"write"}`), phaseGitHub},
 		"git status":        {"git_status", nil, phaseGitRead},
 		"git diff":          {"git_diff", nil, phaseGitRead},
 		"git log":           {"git_log", nil, phaseGitRead},
@@ -50,6 +54,12 @@ func TestPhaseForTool(t *testing.T) {
 		t.Run(name, func(t *testing.T) {
 			assert.Equal(t, tc.want, phaseForTool(tc.tool, tc.args))
 		})
+	}
+}
+
+func TestGitHubPhasePhrases(t *testing.T) {
+	for _, lang := range []string{"en", "id"} {
+		assert.NotEmpty(t, statusPhrases[lang][phaseGitHub], lang)
 	}
 }
 

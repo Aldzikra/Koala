@@ -64,6 +64,8 @@ func normalize(c *Config) error {
 		}
 	}
 	c.Git.ProtectedBranches = protected
+
+	normalizeGitHub(c)
 	return nil
 }
 

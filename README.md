@@ -30,13 +30,14 @@
 - **Commit messages from your diff:** conventional commits, ready to approve or edit.
 - **Smarter Git:** reviews a diff for risky files and leaked secrets, splits mixed changes into atomic commits, stages single hunks, inspects merge conflicts, and drafts PR summaries.
 - **README from your code:** `/readme` scans the repository and writes a README from what it actually finds, with a diff preview first.
+- **Pull requests and CI:** open, inspect, and merge pull requests, watch checks, read failing Actions logs, and generate GitHub Actions workflows through your own `gh` login.
 - **Any provider:** Gemini, OpenAI, Claude, OpenRouter, Groq, DeepSeek, Mistral, Grok, local Ollama, or any OpenAI-compatible server.
 - **Set up once:** enter an API key one time and use it in every project; switch provider or model mid-chat.
 - **Knows your repo:** lists, reads and searches files for context, respects `.gitignore`, and stays inside the repository.
 - **You stay in control:** approve once, per tool, or everything; plan mode is read-only. Force push, rebase and arbitrary shell commands are not available.
 - **Remembers:** one conversation per repository, stored locally and resumed automatically, even after a provider error.
 - **Small file edits:** can write files too, with a diff preview first.
-- **Split interface:** conversation on the left, a live sidebar with branch, changes, the current plan and context use on the right; falls back to a plain inline view on narrow terminals.
+- **Split interface:** conversation on the left, a live sidebar with branch, pull request, changes, the current plan and context use on the right; falls back to a plain inline view on narrow terminals.
 - **Comfortable terminal:** streaming Markdown, history search, multi-line editing, and Tab completion for commands and files.
 
 ## Tech stack
@@ -85,6 +86,7 @@ The backend modules follow the same layering: **handler** (HTTP) → **service**
 - Go 1.27+
 - Git
 - An API key from any supported provider, or [Ollama](https://ollama.com/) running locally
+- Optional: the [GitHub CLI](https://cli.github.com/) (`gh auth login`) for pull requests and Actions
 
 ### 1. Install
 
@@ -234,7 +236,7 @@ On a terminal at least 100 columns wide, Koala opens a full-screen split layout:
 
 - **Status bar:** branch with `A` added, `M` modified, `U` untracked and `D` deleted counts, the model, tokens used and the permission mode. The letters keep the same colours as the sidebar.
 - **Conversation:** your messages after `you ›`, answers after `koala ›`, and every tool call as a branch of a tree, with its result underneath. The thinking line names what Koala is doing, such as reading files, committing or pushing.
-- **Sidebar:** `BRANCH` (upstream, ahead and behind), `CHANGES` (files with their display letter), `PLAN` (the steps of the current task, ticked off as they finish) and `CONTEXT` (token use and the number of safety backups Koala made before risky Git actions). `ctrl+b` hides it.
+- **Sidebar:** `BRANCH` (upstream, ahead and behind), `PR` (the pull request for this branch and its check counts), `CHANGES` (files with their display letter), `PLAN` (the steps of the current task, ticked off as they finish) and `CONTEXT` (token use and the number of safety backups Koala made before risky Git actions). `ctrl+b` hides it.
 - **File status:** `U` untracked, `M` modified, `A` added, `D` deleted, `R`/`C` renamed or copied, and `!` a merge conflict. `±` marks a file that is only partly staged, and a fully staged file has its letter underlined. A file whose status just changed is highlighted for two seconds. The sidebar, `git_status` and `analyze_diff` all use these letters.
 - **Permission card:** anything that changes files or Git state opens a card with a preview or diff. Answer with `y` (allow), `t` (always for this tool), `a` (allow all) or `n` (no, and tell Koala what to do instead).
 
@@ -257,6 +259,9 @@ The split layout uses the terminal's alternate screen, so scroll the conversatio
 | `koala config [show\|get\|set]` | – | View or change settings |
 | – | `/permissions [reset]` | Show or reset what is allowed |
 | – | `/readme [template]` | Generate or refresh `README.md` from the repository |
+| – | `/pr [hint]` | Show the pull request for this branch, or open one |
+| – | `/checks [branch]` | Summarize the latest workflow runs and explain failures |
+| – | `/ci [hint]` | Scan, then generate GitHub Actions workflows |
 | – | `/copy` | Copy the last answer to the clipboard |
 | – | `/clear` | Archive the conversation and start fresh |
 | – | `/help`, `/exit` | Help, leave |
@@ -275,6 +280,8 @@ Reading never asks. Anything that changes a file or Git shows a preview first:
 | No | Refuse and stop, so you can redirect Koala |
 
 `shift+tab` cycles between **ask**, **accept edits** and **plan** (read-only).
+
+GitHub merges, workflow reruns and pull request comments always ask once more, even after **allow all**, unless `github.require_confirm_merge` is turned off. Koala uses the `gh` login already on your machine and never stores a GitHub token.
 
 ## Keyboard
 
@@ -320,10 +327,16 @@ Priority, highest first: flags → environment → `~/.koala/config.yaml` → de
 | `KOALA_UI_WATCH` | `true` | Watch the repository and refresh the sidebar live |
 | `KOALA_UI_WATCH_DEBOUNCE` | `300ms` | Debounce window for filesystem events |
 | `KOALA_UI_WATCH_POLL` | `2s` | Polling interval when filesystem watching is unavailable |
+| `KOALA_GITHUB_ENABLED` | `true` | Register `github_ops` and poll pull request checks |
+| `KOALA_GITHUB_POLL_CHECKS` | `60s` | How often the sidebar refreshes running checks |
+| `KOALA_GITHUB_DEFAULT_MERGE` | `squash` | Default merge method: `squash`, `merge`, or `rebase` |
+| `KOALA_GITHUB_REQUIRE_CONFIRM_MERGE` | `true` | Always confirm merge, rerun and comment, even in allow-all mode |
 | `KOALA_ENV_FILE` | – | Env file to load, for development |
 
 For Gemini, `GEMINI_API_KEY` and `GOOGLE_API_KEY` also override the saved key.
 The same settings are available in the config file as `ui.status_lang`, `ui.layout`, `ui.watch`, `ui.watch_debounce` and `ui.watch_poll`.
+
+GitHub settings live under `github.*`: `enabled` (default `true`), `poll_checks` (default `60s`), `default_merge` (`squash`, `merge`, or `rebase`) and `require_confirm_merge` (default `true`). With `github.enabled: false`, Koala does not register the GitHub tools or poll the sidebar; the rest of Git still works. GitHub calls fail with a clear hint when `gh` is missing, not logged in, or the remote is not GitHub.
 
 Shared model settings live under `llm.*` (or the `KOALA_LLM_*` variables above). Configs written before `llm.*` existed keep working: `gemini.timeout`, `gemini.max_retries`, `gemini.temperature` and `gemini.max_output_tokens` (and their `KOALA_GEMINI_*` variables) are used when the matching `llm.*` value is unset. Koala prints one `config: gemini.<key> is deprecated, use llm.<key>` warning per process. `koala config set` writes the new `llm.*` keys.
 
@@ -334,6 +347,7 @@ Shared model settings live under `llm.*` (or the `KOALA_LLM_*` variables above).
 ## Security and privacy
 
 - Keys are stored in `~/.koala/config.yaml`, readable only by your user.
+- GitHub access goes through your own `gh` CLI login; Koala never asks for or stores a GitHub token.
 - Your messages, file context and tool results are sent to the active provider. History stays on your machine.
 - Secret files such as `.env`, `*.pem` and `*.key` are refused by the file tools. Secrets already tracked by Git can still appear in a diff.
 - A project's `.env` is never loaded, so a repository cannot redirect your key or change what Git runs.

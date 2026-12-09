@@ -9,19 +9,13 @@ import (
 )
 
 func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
+	if handled, cmd := m.handleSnapshotMsg(msg); handled {
+		return m, cmd
+	}
 	switch msg := msg.(type) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.resize()
-		return m, nil
-	case filesMsg:
-		m.menu.files = msg
-		return m, nil
-	case gitSnapshotMsg:
-		return m, m.finishGitSnapshot(msg.snapshot)
-	case repoChangedMsg:
-		return m, tea.Batch(m.loadGit(), waitRepo(m.watch))
-	case highlightMsg:
 		return m, nil
 	case tickMsg:
 		return m, m.handleTick()
@@ -74,6 +68,33 @@ func (m *model) handleTick() tea.Cmd {
 		m.syncViewport()
 	}
 	return tick()
+}
+
+// handleSnapshotMsg applies asynchronous sidebar and file-list refreshes so the
+// main Update switch stays focused on user input.
+func (m *model) handleSnapshotMsg(msg tea.Msg) (bool, tea.Cmd) {
+	switch msg := msg.(type) {
+	case filesMsg:
+		m.menu.files = msg
+		return true, nil
+	case gitSnapshotMsg:
+		return true, m.finishGitSnapshot(msg.snapshot)
+	case repoChangedMsg:
+		return true, tea.Batch(m.loadGit(), waitRepo(m.watch))
+	case highlightMsg:
+		return true, nil
+	case githubSnapshotMsg:
+		m.split.side.github = msg.snapshot
+		if m.wantsGitHubPoll(msg.snapshot) {
+			return true, m.pollGitHub()
+		}
+		m.githubPolling = false
+		return true, nil
+	case githubPollMsg:
+		m.githubPolling = false
+		return true, m.loadGitHub()
+	}
+	return false, nil
 }
 
 func (m *model) applySettings(msg settingsMsg) tea.Cmd {

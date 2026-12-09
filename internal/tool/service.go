@@ -32,14 +32,27 @@ func NewService(repoRoot string, tools ...Tool) *Service {
 
 // NewDefaultService registers every built-in tool. An optional GitOpsPolicy
 // controls the advanced git tool; without one, destructive actions stay off and
-// main/master are protected.
+// main/master are protected. GitHub support is enabled against the local gh CLI.
 func NewDefaultService(repoRoot string, repoSvc *repository.Service, policies ...GitOpsPolicy) *Service {
-	gitClient := git.New(repoRoot)
 	policy := DefaultGitOpsPolicy()
 	if len(policies) > 0 {
 		policy = policies[0]
 	}
-	return NewService(repoRoot,
+	return NewDefaultServiceWithConfig(repoRoot, repoSvc, Config{
+		GitOps: policy,
+		GitHub: DefaultGitHubConfig(repoRoot),
+	})
+}
+
+// NewDefaultServiceWithConfig registers every built-in tool using cfg. A nil
+// GitHub client disables github_ops.
+func NewDefaultServiceWithConfig(repoRoot string, repoSvc *repository.Service, cfg Config) *Service {
+	gitClient := git.New(repoRoot)
+	policy := cfg.GitOps
+	if policy.ProtectedBranches == nil {
+		policy.ProtectedBranches = DefaultGitOpsPolicy().ProtectedBranches
+	}
+	tools := []Tool{
 		NewReadFile(repoRoot, repoSvc),
 		NewWriteFile(repoRoot, repoSvc),
 		NewListDir(repoRoot, repoSvc),
@@ -57,7 +70,16 @@ func NewDefaultService(repoRoot string, repoSvc *repository.Service, policies ..
 		NewGitPull(gitClient),
 		NewGitOps(gitClient, policy),
 		NewReadme(repoRoot, repoSvc, gitClient, prompts.FS),
-	)
+		NewWorkflowGenerate(repoRoot, repoSvc, gitClient, prompts.FS),
+	}
+	if cfg.GitHub.Client != nil {
+		tools = append(tools, NewGitHubOps(cfg.GitHub.Client, gitClient, GitHubOptions{
+			DefaultMerge:        cfg.GitHub.DefaultMerge,
+			RequireConfirmMerge: cfg.GitHub.RequireConfirmMerge,
+			ProtectedBranches:   cfg.GitHub.ProtectedBranches,
+		}))
+	}
+	return NewService(repoRoot, tools...)
 }
 
 // Declarations returns Gemini tool declarations for all registered tools.

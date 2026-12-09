@@ -38,6 +38,7 @@ type planItem struct {
 // when it is taller than the panel.
 type sidebarState struct {
 	plan   []planItem
+	github githubSnapshot
 	offset int
 }
 
@@ -80,6 +81,7 @@ func sidebarSections(s sidebarState, git gitSnapshot, usage assistant.Usage, wid
 	}
 
 	sidebarBranch(add, git)
+	sidebarGitHub(add, blank, s.github)
 	sidebarChanges(add, blank, git, width, now)
 	sidebarPlan(add, blank, s)
 	sidebarContext(add, blank, git, usage)
@@ -113,6 +115,56 @@ func sidebarBranch(add func(string), git gitSnapshot) {
 			tail += theme.Styles.Fur.Render(" · base " + render.Sanitize(git.base))
 		}
 		add(ahead + tail)
+	}
+}
+
+func sidebarGitHub(add func(string), blank func(), snapshot githubSnapshot) {
+	blank()
+	add(theme.Styles.EarBold.Render("PR"))
+	if !snapshot.available {
+		add(theme.Styles.Fur.Render("gh not available"))
+		return
+	}
+	if snapshot.number == 0 {
+		add(theme.Styles.Fur.Render("no open pull request"))
+		return
+	}
+	state := strings.ToLower(snapshot.state)
+	stateStyle := theme.Styles.Fur
+	switch state {
+	case "open":
+		stateStyle = theme.Styles.Sprout
+	case "merged":
+		stateStyle = theme.Styles.ToolLavBold
+	case "closed":
+		stateStyle = theme.Styles.Ember
+	}
+	if snapshot.draft {
+		stateStyle = theme.Styles.Shade
+	}
+	line := theme.Styles.ToolGitHubBold.Render("#"+itoa(snapshot.number)) + " " + stateStyle.Render(state)
+	if review := strings.ReplaceAll(strings.ToLower(snapshot.review), "_", " "); review != "" {
+		line += theme.Styles.Fur.Render(" · review: " + render.Sanitize(review))
+	}
+	add(line)
+	if len(snapshot.checks) == 0 {
+		add(theme.Styles.Fur.Render("checks -"))
+		return
+	}
+	ok, failed, running, skipped := githubCheckCounts(snapshot.checks)
+	parts := []string{
+		theme.Styles.Sprout.Render("✓" + itoa(ok)),
+		theme.Styles.Ember.Render("✗" + itoa(failed)),
+		theme.Styles.Honey.Render("●" + itoa(running)),
+	}
+	if skipped > 0 {
+		parts = append(parts, theme.Styles.Fur.Render("-"+itoa(skipped)))
+	}
+	add(theme.Styles.Fur.Render("checks ") + strings.Join(parts, " "))
+	for _, check := range snapshot.checks {
+		if checkState(check) == checkFailed {
+			add(theme.Styles.Ember.Render("✗ " + render.Sanitize(check.Name)))
+		}
 	}
 }
 

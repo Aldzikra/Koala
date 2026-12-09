@@ -23,15 +23,16 @@ var (
 
 // Tool palette: brighter colours for everything a tool prints.
 var Tool = struct {
-	Meta, Dim, Bark, Sky, Lav, Write, Git lipgloss.Color
+	Meta, Dim, Bark, Sky, Lav, Write, Git, GitHub lipgloss.Color
 }{
-	Meta:  lipgloss.Color("#C8D1DB"),
-	Dim:   lipgloss.Color("#B0BAC5"),
-	Bark:  lipgloss.Color("#FFB86B"),
-	Sky:   lipgloss.Color("#4FC3FF"),
-	Lav:   lipgloss.Color("#C792EA"),
-	Write: lipgloss.Color("#FFD54A"),
-	Git:   lipgloss.Color("#FF8A3D"),
+	Meta:   lipgloss.Color("#C8D1DB"),
+	Dim:    lipgloss.Color("#B0BAC5"),
+	Bark:   lipgloss.Color("#FFB86B"),
+	Sky:    lipgloss.Color("#4FC3FF"),
+	Lav:    lipgloss.Color("#C792EA"),
+	Write:  lipgloss.Color("#FFD54A"),
+	Git:    lipgloss.Color("#FF8A3D"),
+	GitHub: lipgloss.Color("#A371F7"),
 }
 
 // Diff palette: vivid colours so changes stand out from prose.
@@ -110,6 +111,7 @@ var Styles = struct {
 	ToolLav, ToolLavBold   lipgloss.Style
 	ToolOK, ToolWarn       lipgloss.Style
 	ToolError, ToolGitBold lipgloss.Style
+	ToolGitHubBold         lipgloss.Style
 
 	DiffAdd, DiffDel, DiffMod, DiffHunk lipgloss.Style
 	DiffAddLine, DiffDelLine            lipgloss.Style
@@ -143,23 +145,24 @@ var Styles = struct {
 	LineDiffAdd: lipgloss.NewStyle().Background(Diff.LineAddBg).Foreground(Sprout),
 	LineDiffDel: lipgloss.NewStyle().Background(Diff.LineDelBg).Foreground(Ember),
 
-	ToolMeta:      lipgloss.NewStyle().Foreground(Tool.Meta),
-	ToolMetaBold:  lipgloss.NewStyle().Bold(true).Foreground(Tool.Meta),
-	ToolDim:       lipgloss.NewStyle().Foreground(Tool.Dim),
-	ToolDimItalic: lipgloss.NewStyle().Foreground(Tool.Dim).Italic(true),
-	ToolBark:      lipgloss.NewStyle().Foreground(Tool.Bark),
-	ToolSky:       lipgloss.NewStyle().Foreground(Tool.Sky),
-	ToolSkyBold:   lipgloss.NewStyle().Bold(true).Foreground(Tool.Sky),
-	ToolLav:       lipgloss.NewStyle().Foreground(Tool.Lav),
-	ToolLavBold:   lipgloss.NewStyle().Bold(true).Foreground(Tool.Lav),
-	ToolOK:        lipgloss.NewStyle().Foreground(Diff.Add),
-	ToolWarn:      lipgloss.NewStyle().Foreground(Diff.Mod),
-	ToolError:     lipgloss.NewStyle().Foreground(Diff.Del),
-	ToolGitBold:   lipgloss.NewStyle().Bold(true).Foreground(Tool.Git),
-	DiffAdd:       lipgloss.NewStyle().Bold(true).Foreground(Diff.Add),
-	DiffDel:       lipgloss.NewStyle().Bold(true).Foreground(Diff.Del),
-	DiffMod:       lipgloss.NewStyle().Bold(true).Foreground(Diff.Mod),
-	DiffHunk:      lipgloss.NewStyle().Bold(true).Foreground(Diff.Hunk),
-	DiffAddLine:   lipgloss.NewStyle().Foreground(Diff.Add).Background(Diff.AddBg),
-	DiffDelLine:   lipgloss.NewStyle().Foreground(Diff.Del).Background(Diff.DelBg),
+	ToolMeta:       lipgloss.NewStyle().Foreground(Tool.Meta),
+	ToolMetaBold:   lipgloss.NewStyle().Bold(true).Foreground(Tool.Meta),
+	ToolDim:        lipgloss.NewStyle().Foreground(Tool.Dim),
+	ToolDimItalic:  lipgloss.NewStyle().Foreground(Tool.Dim).Italic(true),
+	ToolBark:       lipgloss.NewStyle().Foreground(Tool.Bark),
+	ToolSky:        lipgloss.NewStyle().Foreground(Tool.Sky),
+	ToolSkyBold:    lipgloss.NewStyle().Bold(true).Foreground(Tool.Sky),
+	ToolLav:        lipgloss.NewStyle().Foreground(Tool.Lav),
+	ToolLavBold:    lipgloss.NewStyle().Bold(true).Foreground(Tool.Lav),
+	ToolOK:         lipgloss.NewStyle().Foreground(Diff.Add),
+	ToolWarn:       lipgloss.NewStyle().Foreground(Diff.Mod),
+	ToolError:      lipgloss.NewStyle().Foreground(Diff.Del),
+	ToolGitBold:    lipgloss.NewStyle().Bold(true).Foreground(Tool.Git),
+	ToolGitHubBold: lipgloss.NewStyle().Bold(true).Foreground(Tool.GitHub),
+	DiffAdd:        lipgloss.NewStyle().Bold(true).Foreground(Diff.Add),
+	DiffDel:        lipgloss.NewStyle().Bold(true).Foreground(Diff.Del),
+	DiffMod:        lipgloss.NewStyle().Bold(true).Foreground(Diff.Mod),
+	DiffHunk:       lipgloss.NewStyle().Bold(true).Foreground(Diff.Hunk),
+	DiffAddLine:    lipgloss.NewStyle().Foreground(Diff.Add).Background(Diff.AddBg),
+	DiffDelLine:    lipgloss.NewStyle().Foreground(Diff.Del).Background(Diff.DelBg),
 }

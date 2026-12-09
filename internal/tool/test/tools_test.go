@@ -53,7 +53,7 @@ func TestRegistry(t *testing.T) {
 		"git_status": true, "git_diff": true, "git_log": true, "git_branches": true,
 	}
 	decls := svc.Declarations()
-	require.Len(t, decls, 17)
+	require.Len(t, decls, 19)
 	for _, decl := range decls {
 		registered, ok := svc.Get(decl.Name)
 		require.True(t, ok)

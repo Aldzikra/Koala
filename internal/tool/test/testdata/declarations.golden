@@ -444,6 +444,227 @@
     }
   },
   {
+    "Name": "github_ops",
+    "Description": "Work with GitHub pull requests and Actions through the gh CLI: read status, checks and comments, open or merge pull requests, and inspect or rerun workflows",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": {
+        "action": {
+          "Type": "STRING",
+          "Description": "The GitHub workflow to run",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "pr_status",
+            "pr_list",
+            "pr_create",
+            "pr_comments",
+            "pr_comment",
+            "pr_ready",
+            "pr_merge",
+            "runs_list",
+            "run_view",
+            "run_rerun",
+            "run_wait"
+          ],
+          "Required": null
+        },
+        "author": {
+          "Type": "STRING",
+          "Description": "Filter pull requests by author, for example @me",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "base": {
+          "Type": "STRING",
+          "Description": "Base branch (default: the branch git would target)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "body": {
+          "Type": "STRING",
+          "Description": "Pull request body; empty means derive it from git_ops pr_summary",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "branch": {
+          "Type": "STRING",
+          "Description": "Filter runs by branch (runs_list)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "comment": {
+          "Type": "STRING",
+          "Description": "Discussion comment body (pr_comment)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "confirm_text": {
+          "Type": "STRING",
+          "Description": "Exact pull request number required to force a merge",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "delete_branch": {
+          "Type": "BOOLEAN",
+          "Description": "Delete the remote head branch after merging",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "draft": {
+          "Type": "BOOLEAN",
+          "Description": "Open the pull request as a draft",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "failed_only": {
+          "Type": "BOOLEAN",
+          "Description": "Rerun only the failed jobs",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "force_checks": {
+          "Type": "BOOLEAN",
+          "Description": "Merge even when checks are failing or the review is not approved",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "head": {
+          "Type": "STRING",
+          "Description": "Head branch (default: current branch)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "labels": {
+          "Type": "ARRAY",
+          "Description": "Labels to add",
+          "Properties": null,
+          "Items": {
+            "Type": "STRING",
+            "Description": "",
+            "Properties": null,
+            "Items": null,
+            "Enum": null,
+            "Required": null
+          },
+          "Enum": null,
+          "Required": null
+        },
+        "limit": {
+          "Type": "INTEGER",
+          "Description": "Maximum pull requests or runs to return",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "method": {
+          "Type": "STRING",
+          "Description": "Merge method (default from github.default_merge)",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "squash",
+            "merge",
+            "rebase"
+          ],
+          "Required": null
+        },
+        "number": {
+          "Type": "INTEGER",
+          "Description": "Pull request number",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "reviewers": {
+          "Type": "ARRAY",
+          "Description": "Reviewer logins to request",
+          "Properties": null,
+          "Items": {
+            "Type": "STRING",
+            "Description": "",
+            "Properties": null,
+            "Items": null,
+            "Enum": null,
+            "Required": null
+          },
+          "Enum": null,
+          "Required": null
+        },
+        "run_id": {
+          "Type": "INTEGER",
+          "Description": "Workflow run database id",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "state": {
+          "Type": "STRING",
+          "Description": "Pull request state for pr_list: open, closed, merged, or all",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "timeout": {
+          "Type": "INTEGER",
+          "Description": "Minutes to wait for a run (default 10, maximum 30)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "title": {
+          "Type": "STRING",
+          "Description": "Pull request title (pr_create)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "workflow": {
+          "Type": "STRING",
+          "Description": "Filter runs by workflow name or file (runs_list)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": [
+        "action"
+      ]
+    }
+  },
+  {
     "Name": "grep",
     "Description": "Search text in repository files using regular expressions",
     "Parameters": {
@@ -566,6 +787,68 @@
           "Properties": null,
           "Items": null,
           "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": [
+        "mode"
+      ]
+    }
+  },
+  {
+    "Name": "workflow_generate",
+    "Description": "Generate GitHub Actions workflows from repository facts: scan plans ci, pr-checks, and release files, then write validates YAML and previews the diff (write requires confirmation)",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": {
+        "matrix_os": {
+          "Type": "ARRAY",
+          "Description": "Run jobs on this OS matrix, for example ubuntu-latest, windows-latest (default: ubuntu-latest only)",
+          "Properties": null,
+          "Items": {
+            "Type": "STRING",
+            "Description": "",
+            "Properties": null,
+            "Items": null,
+            "Enum": null,
+            "Required": null
+          },
+          "Enum": null,
+          "Required": null
+        },
+        "mode": {
+          "Type": "STRING",
+          "Description": "scan plans the files; write saves them",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "scan",
+            "write"
+          ],
+          "Required": null
+        },
+        "overwrite": {
+          "Type": "BOOLEAN",
+          "Description": "Replace an existing workflow file (default false)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "workflow": {
+          "Type": "STRING",
+          "Description": "Workflow to write: ci (default), pr-checks, release, or all",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "ci",
+            "pr-checks",
+            "release",
+            "all"
+          ],
           "Required": null
         }
       },
