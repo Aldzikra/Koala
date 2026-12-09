@@ -2,8 +2,11 @@ package config
 
 import (
 	"fmt"
+	"strings"
 	"time"
 )
+
+const defaultGitHubPoll = 60 * time.Second
 
 // GitHubConfig controls the GitHub CLI integration. Koala never stores a
 // GitHub token; gh owns authentication.
@@ -17,6 +20,16 @@ type GitHubConfig struct {
 	// RequireConfirmMerge keeps merge, rerun, and comment behind an explicit
 	// confirmation even in "allow all" mode.
 	RequireConfirmMerge bool `mapstructure:"require_confirm_merge" json:"require_confirm_merge"`
+}
+
+func normalizeGitHub(c *Config) {
+	c.GitHub.DefaultMerge = strings.ToLower(strings.TrimSpace(c.GitHub.DefaultMerge))
+	if c.GitHub.DefaultMerge == "" {
+		c.GitHub.DefaultMerge = "squash"
+	}
+	if c.GitHub.PollChecks <= 0 {
+		c.GitHub.PollChecks = defaultGitHubPoll
+	}
 }
 
 func (c *Config) validateGitHub() error {
