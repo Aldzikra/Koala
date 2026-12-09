@@ -1,0 +1,374 @@
+{
+  "files": [
+    {
+      "path": "a.go",
+      "language": "go",
+      "lines": 52,
+      "code_lines": 46,
+      "longest_function": 16,
+      "functions_over_limit": 3
+    },
+    {
+      "path": "b.go",
+      "language": "go",
+      "lines": 17,
+      "code_lines": 16,
+      "longest_function": 15,
+      "functions_over_limit": 1
+    },
+    {
+      "path": "sample.js",
+      "language": "javascript",
+      "lines": 12,
+      "code_lines": 12,
+      "longest_function": 12,
+      "functions_over_limit": 1,
+      "approx": true
+    },
+    {
+      "path": "sample.py",
+      "language": "python",
+      "lines": 12,
+      "code_lines": 10,
+      "longest_function": 10,
+      "functions_over_limit": 0,
+      "approx": true
+    },
+    {
+      "path": "sample.rs",
+      "language": "rust",
+      "lines": 14,
+      "code_lines": 12,
+      "longest_function": 9,
+      "functions_over_limit": 0,
+      "approx": true
+    }
+  ],
+  "functions": [
+    {
+      "path": "a.go",
+      "name": "Documented",
+      "start_line": 4,
+      "end_line": 4,
+      "lines": 1,
+      "complexity": 1,
+      "params": 0,
+      "nesting": 0
+    },
+    {
+      "path": "a.go",
+      "name": "Process",
+      "start_line": 6,
+      "end_line": 21,
+      "lines": 16,
+      "complexity": 5,
+      "params": 4,
+      "nesting": 1
+    },
+    {
+      "path": "a.go",
+      "name": "Nested",
+      "start_line": 23,
+      "end_line": 35,
+      "lines": 13,
+      "complexity": 5,
+      "params": 1,
+      "nesting": 4
+    },
+    {
+      "path": "a.go",
+      "name": "SumA",
+      "start_line": 38,
+      "end_line": 52,
+      "lines": 15,
+      "complexity": 4,
+      "params": 1,
+      "nesting": 2
+    },
+    {
+      "path": "b.go",
+      "name": "SumB",
+      "start_line": 3,
+      "end_line": 17,
+      "lines": 15,
+      "complexity": 4,
+      "params": 1,
+      "nesting": 2
+    },
+    {
+      "path": "sample.js",
+      "name": "process",
+      "start_line": 1,
+      "end_line": 12,
+      "lines": 12,
+      "complexity": 4,
+      "params": 1,
+      "nesting": 3,
+      "approx": true
+    },
+    {
+      "path": "sample.py",
+      "name": "process",
+      "start_line": 1,
+      "end_line": 10,
+      "lines": 10,
+      "complexity": 3,
+      "params": 1,
+      "nesting": 3,
+      "approx": true
+    },
+    {
+      "path": "sample.py",
+      "name": "undocumented",
+      "start_line": 11,
+      "end_line": 13,
+      "lines": 3,
+      "complexity": 1,
+      "params": 0,
+      "nesting": 1,
+      "approx": true
+    },
+    {
+      "path": "sample.rs",
+      "name": "process",
+      "start_line": 2,
+      "end_line": 10,
+      "lines": 9,
+      "complexity": 3,
+      "params": 1,
+      "nesting": 3,
+      "approx": true
+    },
+    {
+      "path": "sample.rs",
+      "name": "undocumented",
+      "start_line": 12,
+      "end_line": 14,
+      "lines": 3,
+      "complexity": 1,
+      "params": 1,
+      "nesting": 1,
+      "approx": true
+    }
+  ],
+  "duplicates": [
+    {
+      "path_a": "b.go",
+      "line_a": 4,
+      "path_b": "a.go",
+      "line_b": 39,
+      "lines": 14
+    }
+  ],
+  "findings": [
+    {
+      "kind": "complex_func",
+      "severity": "high",
+      "path": "a.go",
+      "line": 6,
+      "message": "function Process has cyclomatic complexity 5 (limit 3)",
+      "suggestion": "Flatten branches with guard clauses, split decisions, and extract helpers."
+    },
+    {
+      "kind": "complex_func",
+      "severity": "high",
+      "path": "a.go",
+      "line": 23,
+      "message": "function Nested has cyclomatic complexity 5 (limit 3)",
+      "suggestion": "Flatten branches with guard clauses, split decisions, and extract helpers."
+    },
+    {
+      "kind": "complex_func",
+      "severity": "high",
+      "path": "a.go",
+      "line": 38,
+      "message": "function SumA has cyclomatic complexity 4 (limit 3)",
+      "suggestion": "Flatten branches with guard clauses, split decisions, and extract helpers."
+    },
+    {
+      "kind": "complex_func",
+      "severity": "high",
+      "path": "b.go",
+      "line": 3,
+      "message": "function SumB has cyclomatic complexity 4 (limit 3)",
+      "suggestion": "Flatten branches with guard clauses, split decisions, and extract helpers."
+    },
+    {
+      "kind": "complex_func",
+      "severity": "high",
+      "path": "sample.js",
+      "line": 1,
+      "message": "function process has estimated complexity 4 (limit 3)",
+      "suggestion": "Flatten branches with guard clauses, split decisions, and extract helpers.",
+      "approx": true
+    },
+    {
+      "kind": "long_file",
+      "severity": "medium",
+      "path": "a.go",
+      "line": 1,
+      "message": "file has 52 lines (limit 50)",
+      "suggestion": "Split the file by responsibility into smaller, focused files."
+    },
+    {
+      "kind": "long_func",
+      "severity": "medium",
+      "path": "a.go",
+      "line": 6,
+      "message": "function Process has 16 lines (limit 10)",
+      "suggestion": "Extract cohesive steps into helper functions and prefer early returns."
+    },
+    {
+      "kind": "deep_nesting",
+      "severity": "medium",
+      "path": "a.go",
+      "line": 23,
+      "message": "function Nested nests 4 levels (limit 2)",
+      "suggestion": "Use early returns or guard clauses to reduce nesting."
+    },
+    {
+      "kind": "long_func",
+      "severity": "medium",
+      "path": "a.go",
+      "line": 23,
+      "message": "function Nested has 13 lines (limit 10)",
+      "suggestion": "Extract cohesive steps into helper functions and prefer early returns."
+    },
+    {
+      "kind": "long_func",
+      "severity": "medium",
+      "path": "a.go",
+      "line": 38,
+      "message": "function SumA has 15 lines (limit 10)",
+      "suggestion": "Extract cohesive steps into helper functions and prefer early returns."
+    },
+    {
+      "kind": "duplicate",
+      "severity": "medium",
+      "path": "a.go",
+      "line": 39,
+      "message": "14 lines duplicate b.go:4",
+      "suggestion": "Extract the shared block into one helper and call it from both places."
+    },
+    {
+      "kind": "long_func",
+      "severity": "medium",
+      "path": "b.go",
+      "line": 3,
+      "message": "function SumB has 15 lines (limit 10)",
+      "suggestion": "Extract cohesive steps into helper functions and prefer early returns."
+    },
+    {
+      "kind": "deep_nesting",
+      "severity": "medium",
+      "path": "sample.js",
+      "line": 1,
+      "message": "function process nests about 3 levels (limit 2)",
+      "suggestion": "Use early returns or guard clauses to reduce nesting.",
+      "approx": true
+    },
+    {
+      "kind": "long_func",
+      "severity": "medium",
+      "path": "sample.js",
+      "line": 1,
+      "message": "function process has 12 lines (limit 10)",
+      "suggestion": "Extract cohesive steps into helper functions and prefer early returns.",
+      "approx": true
+    },
+    {
+      "kind": "deep_nesting",
+      "severity": "medium",
+      "path": "sample.py",
+      "line": 1,
+      "message": "function process nests about 3 levels (limit 2)",
+      "suggestion": "Use early returns or guard clauses to reduce nesting.",
+      "approx": true
+    },
+    {
+      "kind": "deep_nesting",
+      "severity": "medium",
+      "path": "sample.rs",
+      "line": 2,
+      "message": "function process nests about 3 levels (limit 2)",
+      "suggestion": "Use early returns or guard clauses to reduce nesting.",
+      "approx": true
+    },
+    {
+      "kind": "many_params",
+      "severity": "low",
+      "path": "a.go",
+      "line": 6,
+      "message": "function Process has 4 parameters (limit 2)",
+      "suggestion": "Group related parameters into a parameter object."
+    },
+    {
+      "kind": "missing_doc",
+      "severity": "low",
+      "path": "a.go",
+      "line": 6,
+      "message": "exported func Process has no doc comment",
+      "suggestion": "Add a doc comment that starts with \"Process\"."
+    },
+    {
+      "kind": "missing_doc",
+      "severity": "low",
+      "path": "a.go",
+      "line": 23,
+      "message": "exported func Nested has no doc comment",
+      "suggestion": "Add a doc comment that starts with \"Nested\"."
+    },
+    {
+      "kind": "todo",
+      "severity": "low",
+      "path": "a.go",
+      "line": 37,
+      "message": "unresolved marker: // TODO: drop this helper once callers move to SumB.",
+      "suggestion": "Resolve the marker or link it to a tracked issue."
+    },
+    {
+      "kind": "missing_doc",
+      "severity": "low",
+      "path": "b.go",
+      "line": 3,
+      "message": "exported func SumB has no doc comment",
+      "suggestion": "Add a doc comment that starts with \"SumB\"."
+    },
+    {
+      "kind": "missing_doc",
+      "severity": "low",
+      "path": "sample.js",
+      "line": 1,
+      "message": "exported javascript process has no documentation",
+      "suggestion": "Add a doc comment above process that starts with its name.",
+      "approx": true
+    },
+    {
+      "kind": "missing_doc",
+      "severity": "low",
+      "path": "sample.py",
+      "line": 1,
+      "message": "exported python process has no documentation",
+      "suggestion": "Add a doc comment above process that starts with its name.",
+      "approx": true
+    },
+    {
+      "kind": "missing_doc",
+      "severity": "low",
+      "path": "sample.py",
+      "line": 11,
+      "message": "exported python undocumented has no documentation",
+      "suggestion": "Add a doc comment above undocumented that starts with its name.",
+      "approx": true
+    },
+    {
+      "kind": "missing_doc",
+      "severity": "low",
+      "path": "sample.rs",
+      "line": 12,
+      "message": "exported rust undocumented has no documentation",
+      "suggestion": "Add a doc comment above undocumented that starts with its name.",
+      "approx": true
+    }
+  ]
+}
