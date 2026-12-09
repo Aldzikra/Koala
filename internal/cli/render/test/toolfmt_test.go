@@ -97,6 +97,7 @@ type toolFormatCase struct {
 	tool   string
 	args   string
 	input  string
+	plain  string
 	checks [][]string
 }
 
@@ -108,12 +109,13 @@ func TestFormatToolOutput(t *testing.T) {
 			name:  "porcelain status",
 			tool:  "git_status",
 			input: " M internal/cli/tui.go\nMM cmd/main.go\nUU merge.go\nR  old.go -> new.go\n?? new.txt\nworking tree clean",
+			plain: "M internal/cli/tui.go\n±M cmd/main.go\n! merge.go\nR old.go -> new.go\nU new.txt\nworking tree clean",
 			checks: [][]string{
 				{ansiMod},
-				{ansiAdd, ansiMod},
+				{ansiTDim, ansiMod},
 				{ansiDel},
-				{ansiTDim, ansiText, ansiTMeta},
-				{ansiTMeta},
+				{ansiTSky, ansiTDim, ansiText, ansiTMeta},
+				{ansiTOk},
 				{ansiAdd},
 			},
 		},
@@ -398,10 +400,17 @@ func TestFormatToolOutput(t *testing.T) {
 					assert.Contains(t, output[i], marker, "line %d: %q", i, ansi.Strip(output[i]))
 				}
 			}
-			assert.Equal(t, render.Sanitize(testCase.input), ansi.Strip(strings.Join(output, "\n")),
+			assert.Equal(t, toolFormatPlain(testCase), ansi.Strip(strings.Join(output, "\n")),
 				"colouring must not change the text")
 		})
 	}
+}
+
+func toolFormatPlain(tc toolFormatCase) string {
+	if tc.plain != "" {
+		return tc.plain
+	}
+	return render.Sanitize(tc.input)
 }
 
 func TestFormatToolOutputSanitizes(t *testing.T) {

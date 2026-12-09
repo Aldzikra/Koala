@@ -4,10 +4,98 @@ import (
 	"regexp"
 	"strings"
 
+	"github.com/charmbracelet/lipgloss"
+
 	"github.com/aldzikra/koala/internal/cli/theme"
 )
 
 // --- status ---------------------------------------------------------------
+
+// FileStatus turns porcelain index/worktree codes into one display letter.
+// staged reports a fully staged file; conflict reports an unmerged pair.
+func FileStatus(index, work byte) (letter string, staged bool, conflict bool) {
+	index, work = normalizeStatusCode(index), normalizeStatusCode(work)
+	if index == '?' && work == '?' {
+		return "U", false, false
+	}
+	if isConflictCode(index, work) {
+		return "!", false, true
+	}
+	indexDirty := dirtyStatus(index)
+	workDirty := dirtyStatus(work)
+	switch {
+	case indexDirty && workDirty:
+		return "±" + statusLetter(work), false, false
+	case workDirty:
+		return statusLetter(work), false, false
+	case indexDirty:
+		return statusLetter(index), true, false
+	}
+	return "", false, false
+}
+
+func normalizeStatusCode(code byte) byte {
+	if code == 0 || code == ' ' {
+		return '.'
+	}
+	return code
+}
+
+func dirtyStatus(code byte) bool {
+	return statusLetter(code) != ""
+}
+
+func statusLetter(code byte) string {
+	switch code {
+	case 'A', 'M', 'D', 'R', 'C', 'T':
+		return string(code)
+	}
+	return ""
+}
+
+func isConflictCode(index, work byte) bool {
+	switch string([]byte{index, work}) {
+	case "UU", "AA", "DD", "AU", "UA", "DU", "UD":
+		return true
+	}
+	return false
+}
+
+// FileStatusStyle renders a letter returned by FileStatus with its colour,
+// underline for fully staged changes, and the ± marker for partial staging.
+func FileStatusStyle(letter string, staged, conflict bool) string {
+	prefix, body := "", letter
+	if strings.HasPrefix(body, "±") && len(body) > len("±") {
+		prefix, body = "±", body[len("±"):]
+	}
+	style := statusStyle(body, conflict)
+	if staged {
+		style = style.Underline(true)
+	}
+	if prefix == "" {
+		return style.Render(body)
+	}
+	return theme.Styles.ToolDim.Render(prefix) + style.Render(body)
+}
+
+func statusStyle(letter string, conflict bool) lipgloss.Style {
+	if conflict {
+		return theme.Styles.DiffDel.Background(theme.Diff.DelBg)
+	}
+	switch letter {
+	case "U":
+		return theme.Styles.ToolOK
+	case "A":
+		return theme.Styles.DiffAdd
+	case "M":
+		return theme.Styles.DiffMod
+	case "D":
+		return theme.Styles.DiffDel
+	case "R", "C":
+		return theme.Styles.ToolSky
+	}
+	return theme.Styles.Text
+}
 
 func formatStatusLine(line string) string {
 	if strings.TrimSpace(line) == "working tree clean" {
@@ -16,57 +104,11 @@ func formatStatusLine(line string) string {
 	if len(line) < 3 || line[2] != ' ' {
 		return formatFallbackLine(line)
 	}
-	code, path := line[:2], line[3:]
-	return styleStatusCode(code) + " " + styleStatusPath(path)
-}
-
-func styleStatusCode(code string) string {
-	if len(code) < 2 {
-		return theme.Styles.ToolMeta.Render(code)
+	letter, staged, conflict := FileStatus(line[0], line[1])
+	if letter == "" {
+		return formatFallbackLine(line)
 	}
-	x, y := code[0], code[1]
-	if x == '?' && y == '?' {
-		return theme.Styles.ToolMeta.Render(code)
-	}
-	if isConflictCode(x, y) {
-		return theme.Styles.DiffDel.Render(code)
-	}
-	var out strings.Builder
-	out.WriteString(styleStatusIndex(x))
-	out.WriteString(styleStatusWork(y))
-	return out.String()
-}
-
-func isConflictCode(x, y byte) bool {
-	switch string([]byte{x, y}) {
-	case "UU", "AA", "DD", "AU", "UA", "DU", "UD":
-		return true
-	}
-	return false
-}
-
-func styleStatusIndex(c byte) string {
-	switch c {
-	case ' ', '.':
-		return string(c)
-	case '?':
-		return theme.Styles.ToolMeta.Render("?")
-	}
-	return theme.Styles.DiffAdd.Render(string(c))
-}
-
-func styleStatusWork(c byte) string {
-	switch c {
-	case ' ', '.':
-		return string(c)
-	case '?':
-		return theme.Styles.ToolMeta.Render("?")
-	case 'M':
-		return theme.Styles.DiffMod.Render("M")
-	case 'D':
-		return theme.Styles.DiffDel.Render("D")
-	}
-	return theme.Styles.DiffMod.Render(string(c))
+	return FileStatusStyle(letter, staged, conflict) + " " + styleStatusPath(line[3:])
 }
 
 func styleStatusPath(path string) string {
@@ -77,17 +119,18 @@ func styleStatusPath(path string) string {
 }
 
 func styleSingleStatus(code string) string {
-	switch code {
-	case "A":
-		return theme.Styles.DiffAdd.Render(code)
-	case "M", "R", "C":
-		return theme.Styles.DiffMod.Render(code)
-	case "D", "U":
-		return theme.Styles.DiffDel.Render(code)
-	case "?":
+	if code == "" {
+		return ""
+	}
+	if code[0] == '?' {
 		return theme.Styles.ToolMeta.Render(code)
 	}
-	return theme.Styles.Text.Render(code)
+	letter, _, conflict := FileStatus(code[0], '.')
+	if letter == "" {
+		return theme.Styles.Text.Render(code)
+	}
+	// A single diff status has no index/worktree pair, so it is not underlined.
+	return FileStatusStyle(letter, false, conflict)
 }
 
 // --- analyze_diff and pr_summary -----------------------------------------
