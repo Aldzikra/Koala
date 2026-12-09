@@ -18,6 +18,7 @@ import (
 	"github.com/aldzikra/koala/internal/repository"
 	"github.com/aldzikra/koala/internal/session"
 	"github.com/aldzikra/koala/internal/tool"
+	"github.com/aldzikra/koala/pkg/gh"
 	"github.com/aldzikra/koala/pkg/logger"
 )
 
@@ -33,6 +34,7 @@ type App struct {
 	Provider  *provider.Switch
 	Repo      *repository.Service
 	Tools     *tool.Service
+	GitHub    *gh.Client
 
 	// watch holds the active repository watcher mode; see WatchMode.
 	watch atomic.Int32
@@ -81,9 +83,13 @@ func buildApp(ctx context.Context, cfg *config.Config, db *sql.DB, log *slog.Log
 
 	repoRoot := ResolveRepoRoot(cfg)
 	repoSvc := repository.NewService(repository.Options{})
-	toolSvc := tool.NewDefaultService(repoRoot, repoSvc, tool.GitOpsPolicy{
-		AllowDestructive:  cfg.Git.AllowDestructive,
-		ProtectedBranches: cfg.Git.ProtectedBranches,
+	gitHubClient, gitHubCfg := gitHubToolConfig(cfg, repoRoot)
+	toolSvc := tool.NewDefaultServiceWithConfig(repoRoot, repoSvc, tool.Config{
+		GitOps: tool.GitOpsPolicy{
+			AllowDestructive:  cfg.Git.AllowDestructive,
+			ProtectedBranches: cfg.Git.ProtectedBranches,
+		},
+		GitHub: gitHubCfg,
 	})
 	render.SetProtectedBranches(cfg.Git.ProtectedBranches)
 
@@ -115,9 +121,26 @@ func buildApp(ctx context.Context, cfg *config.Config, db *sql.DB, log *slog.Log
 		Repo:      repoSvc,
 		Tools:     toolSvc,
 		Provider:  clientSwitch,
+		GitHub:    gitHubClient,
 		Files:     append([]string(nil), files...),
 		log:       log,
 	}, nil
+}
+
+// gitHubToolConfig maps GitHub settings onto the tool registry and returns the
+// shared client the TUI polls with. A disabled integration leaves it nil.
+func gitHubToolConfig(cfg *config.Config, repoRoot string) (*gh.Client, tool.GitHubConfig) {
+	gitHubCfg := tool.GitHubConfig{
+		DefaultMerge:        cfg.GitHub.DefaultMerge,
+		RequireConfirmMerge: cfg.GitHub.RequireConfirmMerge,
+		ProtectedBranches:   cfg.Git.ProtectedBranches,
+	}
+	if !cfg.GitHub.Enabled {
+		return nil, gitHubCfg
+	}
+	client := gh.New(repoRoot)
+	gitHubCfg.Client = client
+	return client, gitHubCfg
 }
 
 // ResolveRepoRoot returns the absolute repository root used as chat context.

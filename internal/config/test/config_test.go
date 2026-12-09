@@ -26,6 +26,7 @@ func isolateHome(t *testing.T) string {
 		"KOALA_GEMINI_TIMEOUT", "KOALA_GEMINI_MAX_RETRIES", "KOALA_GEMINI_TEMPERATURE", "KOALA_GEMINI_MAX_OUTPUT_TOKENS",
 		"KOALA_LLM_TIMEOUT", "KOALA_LLM_MAX_RETRIES", "KOALA_LLM_TEMPERATURE", "KOALA_LLM_MAX_OUTPUT_TOKENS",
 		"KOALA_LOG_LEVEL", "KOALA_HTTP_ADDR", "KOALA_REPO_ROOT", "KOALA_PROMPTS_DIR", "KOALA_DB_PATH",
+		"KOALA_GITHUB_ENABLED", "KOALA_GITHUB_POLL_CHECKS", "KOALA_GITHUB_DEFAULT_MERGE", "KOALA_GITHUB_REQUIRE_CONFIRM_MERGE",
 	} {
 		t.Setenv(key, "")
 	}
@@ -58,6 +59,10 @@ func TestLoadDefaults(t *testing.T) {
 	assert.True(t, filepath.IsAbs(cfg.RepoRoot))
 	assert.False(t, cfg.Git.AllowDestructive)
 	assert.Equal(t, []string{"main", "master"}, cfg.Git.ProtectedBranches)
+	assert.True(t, cfg.GitHub.Enabled)
+	assert.Equal(t, 60*time.Second, cfg.GitHub.PollChecks)
+	assert.Equal(t, "squash", cfg.GitHub.DefaultMerge)
+	assert.True(t, cfg.GitHub.RequireConfirmMerge)
 	assert.Equal(t, "en", cfg.UI.StatusLang)
 	assert.True(t, cfg.UI.Watch)
 	assert.Equal(t, 300*time.Millisecond, cfg.UI.WatchDebounce)
@@ -222,6 +227,32 @@ func TestUIWatchSettings(t *testing.T) {
 	assert.False(t, cfg.UI.Watch)
 	assert.Equal(t, 150*time.Millisecond, cfg.UI.WatchDebounce)
 	assert.Equal(t, 5*time.Second, cfg.UI.WatchPoll)
+}
+
+func TestGitHubConfig(t *testing.T) {
+	isolateHome(t)
+	t.Setenv("KOALA_GITHUB_ENABLED", "false")
+	t.Setenv("KOALA_GITHUB_POLL_CHECKS", "15s")
+	t.Setenv("KOALA_GITHUB_DEFAULT_MERGE", "rebase")
+
+	cfg := load(t, config.Options{})
+	assert.False(t, cfg.GitHub.Enabled)
+	assert.Equal(t, 15*time.Second, cfg.GitHub.PollChecks)
+	assert.Equal(t, "rebase", cfg.GitHub.DefaultMerge)
+
+	value, ok := cfg.Value("github.poll_checks")
+	require.True(t, ok)
+	assert.Equal(t, "15s", value)
+
+	rendered, err := cfg.JSON()
+	require.NoError(t, err)
+	assert.Contains(t, rendered, `"github"`)
+	assert.Contains(t, rendered, `"default_merge": "rebase"`)
+
+	t.Setenv("KOALA_GITHUB_DEFAULT_MERGE", "octopus")
+	_, err = config.Load(config.Options{EnvFiles: []string{}})
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "github.default_merge")
 }
 
 // captureStderr runs fn while os.Stderr is redirected to a pipe.

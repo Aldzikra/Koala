@@ -1,0 +1,83 @@
+#!/bin/sh
+set -eu
+
+mode="${FAKE_GH_MODE:-ok}"
+case "$mode" in
+  unauth)
+    echo "You are not logged into any GitHub hosts. Run gh auth login to authenticate." >&2
+    exit 1
+    ;;
+  noremote)
+    echo "no git remotes found" >&2
+    exit 1
+    ;;
+  notgithub)
+    echo "none of the git remotes configured for this repository point to a known GitHub host" >&2
+    exit 1
+    ;;
+esac
+
+review="APPROVED"
+checks='[{"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"SUCCESS","detailsUrl":"https://github.com/acme/demo/runs/1"}]'
+case "$mode" in
+  unapproved)
+    review="REVIEW_REQUIRED"
+    ;;
+  checkfail)
+    checks='[{"__typename":"CheckRun","name":"test","status":"COMPLETED","conclusion":"FAILURE","detailsUrl":"https://github.com/acme/demo/runs/1"}]'
+    ;;
+esac
+
+join="$*"
+case "$join" in
+  "auth status"*)
+    echo "github.com"
+    echo "  ✓ Logged in to github.com account octocat"
+    ;;
+  "repo view"*)
+    echo '{"nameWithOwner":"acme/demo","defaultBranchRef":{"name":"main"}}'
+    ;;
+  "pr view"*--json*)
+    printf '{"number":42,"title":"Add GitHub integration","state":"OPEN","isDraft":false,"url":"https://github.com/acme/demo/pull/42","headRefName":"feat/pr-github-actions","baseRefName":"main","reviewDecision":"%s","mergeable":"MERGEABLE","author":{"login":"octocat"},"statusCheckRollup":%s}\n' "$review" "$checks"
+    ;;
+  "pr list"*)
+    printf '[{"number":42,"title":"Add GitHub integration","state":"OPEN","isDraft":false,"url":"https://github.com/acme/demo/pull/42","headRefName":"feat/pr-github-actions","baseRefName":"main","reviewDecision":"%s","mergeable":"MERGEABLE","author":{"login":"octocat"}}]\n' "$review"
+    ;;
+  "pr checks"*)
+    echo '[{"name":"test","state":"SUCCESS","bucket":"pass","link":"https://github.com/acme/demo/runs/1"}]'
+    ;;
+  "pr create"*)
+    echo "https://github.com/acme/demo/pull/42"
+    ;;
+  "pr merge"*|"pr comment"*|"pr ready"*|"run rerun"*|"run watch"*)
+    ;;
+  "pr diff"*)
+    echo "diff --git a/a b/a"
+    ;;
+  "run list"*)
+    echo '[{"databaseId":123,"displayTitle":"CI","workflowName":"ci","event":"push","status":"completed","conclusion":"failure","headBranch":"feat/pr-github-actions","createdAt":"2026-12-09T09:00:00Z","url":"https://github.com/acme/demo/actions/runs/123"}]'
+    ;;
+  "run view"*--log-failed*)
+    printf 'test\tRun tests\t2026-12-09T09:01:00Z FAIL demo\n'
+    printf 'test\tRun tests\t2026-12-09T09:01:01Z token sk-abcdefghijklmnopqrstuvwxyz\n'
+    printf 'lint\tLint\t2026-12-09T09:01:02Z ok\n'
+    ;;
+  "run view"*)
+    cat <<'JSON'
+{"databaseId":123,"displayTitle":"CI","workflowName":"ci","event":"push","status":"completed","conclusion":"failure","headBranch":"feat/pr-github-actions","createdAt":"2026-12-09T09:00:00Z","url":"https://github.com/acme/demo/actions/runs/123","jobs":[{"name":"test","conclusion":"failure","steps":[{"name":"Run tests","status":"completed","conclusion":"failure"}]},{"name":"lint","conclusion":"success","steps":[]}]}
+JSON
+    ;;
+  "workflow list"*)
+    echo '[{"id":7,"name":"ci","path":".github/workflows/ci.yml","state":"active"}]'
+    ;;
+  "api "*pulls*comments*)
+    echo '[{"user":{"login":"octocat"},"path":"pkg/gh/pr.go","line":12,"body":"rename this","html_url":"https://github.com/acme/demo/pull/42#discussion_r1"}]'
+    ;;
+  "api "*issues*comments*)
+    echo '[{"user":{"login":"hubot"},"body":"LGTM","html_url":"https://github.com/acme/demo/pull/42#issuecomment-1"}]'
+    ;;
+  *)
+    echo "unexpected gh args: $join" >&2
+    exit 2
+    ;;
+esac

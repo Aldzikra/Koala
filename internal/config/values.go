@@ -10,34 +10,38 @@ import (
 )
 
 var knownKeys = map[string]bool{
-	"provider":                 true,
-	"model":                    true,
-	"api_key":                  true,
-	"gemini.api_key":           true,
-	"gemini.base_url":          true,
-	"gemini.model":             true,
-	"gemini.timeout":           true,
-	"gemini.max_retries":       true,
-	"gemini.temperature":       true,
-	"gemini.max_output_tokens": true,
-	"llm.timeout":              true,
-	"llm.max_retries":          true,
-	"llm.temperature":          true,
-	"llm.max_output_tokens":    true,
-	"http.addr":                true,
-	"http.mode":                true,
-	"db.path":                  true,
-	"log.level":                true,
-	"log.format":               true,
-	"prompts.dir":              true,
-	"git.allow_destructive":    true,
-	"git.protected_branches":   true,
-	"ui.status_lang":           true,
-	"ui.layout":                true,
-	"ui.watch":                 true,
-	"ui.watch_debounce":        true,
-	"ui.watch_poll":            true,
-	"repo_root":                true,
+	"provider":                     true,
+	"model":                        true,
+	"api_key":                      true,
+	"gemini.api_key":               true,
+	"gemini.base_url":              true,
+	"gemini.model":                 true,
+	"gemini.timeout":               true,
+	"gemini.max_retries":           true,
+	"gemini.temperature":           true,
+	"gemini.max_output_tokens":     true,
+	"llm.timeout":                  true,
+	"llm.max_retries":              true,
+	"llm.temperature":              true,
+	"llm.max_output_tokens":        true,
+	"http.addr":                    true,
+	"http.mode":                    true,
+	"db.path":                      true,
+	"log.level":                    true,
+	"log.format":                   true,
+	"prompts.dir":                  true,
+	"git.allow_destructive":        true,
+	"git.protected_branches":       true,
+	"github.enabled":               true,
+	"github.poll_checks":           true,
+	"github.default_merge":         true,
+	"github.require_confirm_merge": true,
+	"ui.status_lang":               true,
+	"ui.layout":                    true,
+	"ui.watch":                     true,
+	"ui.watch_debounce":            true,
+	"ui.watch_poll":                true,
+	"repo_root":                    true,
 }
 
 // IsKnownKey reports whether key is a supported configuration key.
@@ -150,6 +154,14 @@ func (c Config) workspaceValue(key string) (any, bool) {
 		return c.Git.AllowDestructive, true
 	case "git.protected_branches":
 		return c.Git.ProtectedBranches, true
+	case "github.enabled":
+		return c.GitHub.Enabled, true
+	case "github.poll_checks":
+		return c.GitHub.PollChecks.String(), true
+	case "github.default_merge":
+		return c.GitHub.DefaultMerge, true
+	case "github.require_confirm_merge":
+		return c.GitHub.RequireConfirmMerge, true
 	case "ui.status_lang":
 		return c.UI.StatusLang, true
 	case "ui.layout":

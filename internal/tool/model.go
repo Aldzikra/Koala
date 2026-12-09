@@ -29,12 +29,27 @@ type ArgsConfirmer interface {
 	NeedsConfirmation(args json.RawMessage) bool
 }
 
+// ExplicitApprover is implemented by tools with actions that must be confirmed
+// even after the user has allowed every tool for this process.
+type ExplicitApprover interface {
+	RequiresExplicitApproval(args json.RawMessage) bool
+}
+
 // NeedsConfirmation reports whether running t with args needs user approval.
 func NeedsConfirmation(t Tool, args json.RawMessage) bool {
 	if c, ok := t.(ArgsConfirmer); ok {
 		return c.NeedsConfirmation(args)
 	}
 	return t.RequiresConfirmation()
+}
+
+// RequiresExplicitApproval reports whether t and args demand a fresh
+// confirmation regardless of the current permission mode.
+func RequiresExplicitApproval(t Tool, args json.RawMessage) bool {
+	if a, ok := t.(ExplicitApprover); ok {
+		return a.RequiresExplicitApproval(args)
+	}
+	return false
 }
 
 // spec holds the static description of a tool.

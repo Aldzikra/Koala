@@ -6,6 +6,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"time"
 
 	"github.com/spf13/viper"
 )
@@ -64,6 +65,14 @@ func normalize(c *Config) error {
 		}
 	}
 	c.Git.ProtectedBranches = protected
+
+	c.GitHub.DefaultMerge = strings.ToLower(strings.TrimSpace(c.GitHub.DefaultMerge))
+	if c.GitHub.DefaultMerge == "" {
+		c.GitHub.DefaultMerge = "squash"
+	}
+	if c.GitHub.PollChecks <= 0 {
+		c.GitHub.PollChecks = 60 * time.Second
+	}
 	return nil
 }
 
