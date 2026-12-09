@@ -33,6 +33,14 @@ git:
     - main
     - master
 
+# GitHub uses your own `gh auth login`; Koala never stores a GitHub token.
+# enabled=false skips the github_ops tool and the sidebar PR polling.
+github:
+  enabled: true
+  poll_checks: 60s
+  default_merge: squash
+  require_confirm_merge: true
+
 log:
   level: info
 

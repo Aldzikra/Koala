@@ -56,11 +56,12 @@ Di MVP, CLI dan API bisa berjalan dalam satu proses (CLI memanggil service secar
 | **Prompt** | `internal/prompt` | Memuat dan merender template system prompt dari `prompts/` |
 | **Session** | `internal/session` | Satu sesi aktif per repo: riwayat, lanjut, clear |
 | **Git** | `pkg/git` | Wrapper perintah git (read, write, pull/push) dengan whitelist |
+| **GitHub** | `pkg/gh` | Wrapper `gh` CLI dengan whitelist subcommand, timeout, error terklasifikasi, dan output JSON; tidak menyimpan token |
 | **CLI** | `internal/cli` | Perintah Cobra dan alur CLI: root, auth/connect, picker, git, chat inline, settings |
 | **App wiring** | `internal/cli/app` | Membangun `App`, turn git, commit message, welcome, preview, dan helper terminal; tidak tahu Cobra atau Bubble Tea |
 | **TUI** | `internal/cli/tui` | Chat interaktif inline dan split, status bar, dialog izin, frasa status per fase, sidebar |
 | **Split TUI** | `internal/cli/tui/view_split.go`, `layout.go`, `transcript.go` | Layout split: viewport percakapan, transcript yang di-wrap ulang, auto-scroll, kartu izin di viewport, output saat keluar |
-| **Sidebar** | `internal/cli/tui/sidebar.go` | Panel BRANCH, CHANGES, PLAN, CONTEXT; transisi rencana dari event tool |
+| **Sidebar** | `internal/cli/tui/sidebar.go` | Panel BRANCH, PR, CHANGES, PLAN, CONTEXT; transisi rencana dari event tool |
 | **Config** | `internal/config` | Memuat konfigurasi dari env, file, flag (viper) |
 | **Logger** | `pkg/logger` | Structured logging (slog), redaksi secret |
 
@@ -80,6 +81,13 @@ Di MVP, CLI dan API bisa berjalan dalam satu proses (CLI memanggil service secar
   `internal/tool/readme_source.go` membaca repository sekali, lalu
   `projectscan.Scan` mengembalikan `Facts`. Tipe fakta tetap diekspor dari
   package `tool` sebagai alias agar API publik tidak berubah.
+- `github_ops` memakai tabel `handlers()` per action dan hanya memanggil
+  `pkg/gh`, yang menjalankan binary `gh` milik user di root repository. Merge,
+  rerun, dan komentar mengimplementasikan `ExplicitApprover` supaya TUI tetap
+  meminta konfirmasi meski mode izin sudah `allow all`.
+- `workflow_generate` memakai fakta `projectscan` lalu template di
+  `prompts/workflows/*.yml`; hasilnya divalidasi dengan `yaml.v3` sebelum
+  ditulis, dan file yang sudah ada hanya diganti dengan `overwrite: true`.
 
 ## Provider Layer Patterns
 
