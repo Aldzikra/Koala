@@ -52,6 +52,9 @@ Di MVP, CLI dan API bisa berjalan dalam satu proses (CLI memanggil service secar
 | **Provider factory** | `internal/provider` | `provider.New(ctx, cfg)` memilih adapter dari config dan menyediakan `Switch` yang bisa diganti saat runtime |
 | **Tool** | `internal/tool` | Registry tools, validasi argumen, sandbox path, eksekusi, kebijakan konfirmasi |
 | **Project scanner** | `internal/projectscan` | Deteksi deterministik fakta proyek (manifest, task, env, route, lisensi, aset, tree, README) untuk `readme_generate`; hanya stdlib dan `pkg/` netral |
+| **Code inspector** | `internal/codeinspect` | Metrik file/fungsi, kompleksitas Go via AST, heuristik bahasa lain, duplikasi, dan temuan dengan saran; package murni tanpa impor internal |
+| **Edit planner** | `internal/editplan` | Penerapan edit unik, unified diff, dan statistik; dipakai tool dan app untuk preview |
+| **Check runner** | `internal/checkrun` | Memecah perintah config menjadi argv dan menolak sintaks shell/interpreter; dipakai config dan `run_checks` |
 | **Repository** | `internal/repository` | Konteks repository: tree, file, git status/diff (fitur domain, bukan data-access layer) |
 | **Prompt** | `internal/prompt` | Memuat dan merender template system prompt dari `prompts/` |
 | **Session** | `internal/session` | Satu sesi aktif per repo: riwayat, lanjut, clear |
@@ -88,6 +91,26 @@ Di MVP, CLI dan API bisa berjalan dalam satu proses (CLI memanggil service secar
 - `workflow_generate` memakai fakta `projectscan` lalu template di
   `prompts/workflows/*.yml`; hasilnya divalidasi dengan `yaml.v3` sebelum
   ditulis, dan file yang sudah ada hanya diganti dengan `overwrite: true`.
+- `code_inspect` memakai `internal/codeinspect`. Go memakai `go/parser` dan
+  `go/ast` untuk fungsi, method, kompleksitas siklomatik, nesting, parameter,
+  dan doc comment; bahasa lain memakai heuristik yang ditandai `approx`.
+  Duplikasi dihitung dari baris ternormalisasi (trim, komentar dibuang,
+  literal disamakan) dan rolling hash.
+- `edit_file` dan `apply_changes` berbagi `changeRunner`: semua operasi
+  divalidasi di memori lebih dulu, ditulis atomik lewat `repository.Service`,
+  dan disnapshot untuk rollback. `apply_changes` menerima `rollback: <token>`
+  dan tidak pernah menulis sebagian. Rename memakai `git mv`.
+- `docs_generate` memakai `changeRunner` yang sama dengan guard khusus:
+  perubahan Go dibandingkan setelah di-parse tanpa komentar, perubahan bahasa
+  lain dibandingkan tanpa baris komentar, dan hanya `.md` di `docs/` atau
+  README yang boleh dibuat.
+- `run_checks` hanya menerima perintah dari config `checks`, dipecah oleh
+  `internal/checkrun` menjadi argv tanpa `sh -c`, dijalankan di root repo
+  dengan environment warisan, dan output dipotong ke 200 baris terakhir.
+- `github_ops pr_create` menolak head yang sama dengan base atau branch
+  terlindungi dan mengembalikan nama branch `<type>/<slug>` deterministik dari
+  conventional commit dominan, status commit lokal/perubahan belum di-commit,
+  dan langkah yang disarankan tanpa menjalankannya.
 
 ## Provider Layer Patterns
 

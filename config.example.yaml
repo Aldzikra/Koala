@@ -41,6 +41,23 @@ github:
   default_merge: squash
   require_confirm_merge: true
 
+# refactor.limits controls code_inspect. Defaults shown.
+refactor:
+  limits:
+    file: 400
+    function: 60
+    complexity: 15
+    nesting: 4
+    params: 5
+
+# checks names the only commands run_checks may execute. Empty means nothing
+# runs; Koala never falls back to a shell command. Commands are split as argv.
+# checks:
+#   test: make test
+#   lint: make lint
+#   build: go build ./...
+#   timeout: 10m
+
 log:
   level: info
 

@@ -30,6 +30,8 @@
 - **Commit messages from your diff:** conventional commits, ready to approve or edit.
 - **Smarter Git:** reviews a diff for risky files and leaked secrets, splits mixed changes into atomic commits, stages single hunks, inspects merge conflicts, and drafts PR summaries.
 - **README from your code:** `/readme` scans the repository and writes a README from what it actually finds, with a diff preview first.
+- **Refactor with a safety net:** `/refactor` measures file and function size, complexity, nesting, parameters and duplication, proposes a numbered plan, edits in small steps, and runs only the test/lint commands you saved.
+- **Docs without code changes:** `/docs` finds undocumented exported symbols and related docs, then writes doc comments or `docs/*.md` and rejects any change that touches code.
 - **Pull requests and CI:** open, inspect, and merge pull requests, watch checks, read failing Actions logs, and generate GitHub Actions workflows through your own `gh` login.
 - **Any provider:** Gemini, OpenAI, Claude, OpenRouter, Groq, DeepSeek, Mistral, Grok, local Ollama, or any OpenAI-compatible server.
 - **Set up once:** enter an API key one time and use it in every project; switch provider or model mid-chat.
@@ -259,6 +261,8 @@ The split layout uses the terminal's alternate screen, so scroll the conversatio
 | `koala config [show\|get\|set]` | – | View or change settings |
 | – | `/permissions [reset]` | Show or reset what is allowed |
 | – | `/readme [template]` | Generate or refresh `README.md` from the repository |
+| – | `/refactor [path]` | Inspect, plan, edit in small steps, then run checks after each step |
+| – | `/docs [path]` | Scan documentation gaps, then write doc comments or `docs/*.md` |
 | – | `/pr [hint]` | Show the pull request for this branch, or open one |
 | – | `/checks [branch]` | Summarize the latest workflow runs and explain failures |
 | – | `/ci [hint]` | Scan, then generate GitHub Actions workflows |
@@ -331,6 +335,10 @@ Priority, highest first: flags → environment → `~/.koala/config.yaml` → de
 | `KOALA_GITHUB_POLL_CHECKS` | `60s` | How often the sidebar refreshes running checks |
 | `KOALA_GITHUB_DEFAULT_MERGE` | `squash` | Default merge method: `squash`, `merge`, or `rebase` |
 | `KOALA_GITHUB_REQUIRE_CONFIRM_MERGE` | `true` | Always confirm merge, rerun and comment, even in allow-all mode |
+| `KOALA_CHECKS_TEST` | – | Test command `run_checks` may run, split as argv; no shell |
+| `KOALA_CHECKS_LINT` | – | Lint command `run_checks` may run |
+| `KOALA_CHECKS_BUILD` | – | Build command `run_checks` may run |
+| `KOALA_CHECKS_TIMEOUT` | `10m` | Timeout for one verification command |
 | `KOALA_ENV_FILE` | – | Env file to load, for development |
 
 For Gemini, `GEMINI_API_KEY` and `GOOGLE_API_KEY` also override the saved key.
@@ -343,6 +351,28 @@ Shared model settings live under `llm.*` (or the `KOALA_LLM_*` variables above).
 `ui.layout: auto` uses the split layout on a terminal at least 100 columns wide and the inline layout otherwise. `split` always uses the alternate screen, and `inline` keeps the conversation in your normal scrollback. One-shot runs (`koala "message"`) are always inline. If `split` is requested without a terminal, Koala falls back to inline with one warning. Narrowing a split terminal below 100 columns hides the sidebar but keeps the alternate screen.
 
 `ui.watch: true` keeps the sidebar live: Koala watches the working tree and the Git index, so edits, external `git add` calls and branch switches show up without waiting for the next turn. Events are debounced by `ui.watch_debounce`. If the operating system runs out of file watches, Koala falls back to polling status every `ui.watch_poll` and logs one info line. Set `ui.watch: false` to refresh only at startup and after Git tools. One-shot runs do not start a watcher.
+
+### Refactor and docs
+
+`/refactor [path]` runs `code_inspect` first. Go files are parsed with `go/parser` for exact functions, methods, cyclomatic complexity, nesting, parameters and missing doc comments; JS/TS, Python, Rust, Java, Kotlin, C#, PHP and Ruby use conservative heuristics marked `approx`. Duplicate blocks are normalised lines (comments removed, literals equalised) repeated across or within files. Limits default to 400 lines per file, 60 per function, complexity 15, nesting 4 and 5 parameters, and can be overridden:
+
+```yaml
+refactor:
+  limits:
+    file: 400
+    function: 60
+    complexity: 15
+    nesting: 4
+    params: 5
+```
+
+`code_inspect` returns findings sorted by severity with a concrete suggestion, such as extracting a function, splitting a file per responsibility, using early returns, grouping parameters, or removing duplication. The model then proposes a numbered plan in the sidebar and applies one small step at a time with `edit_file` or `apply_changes`. `edit_file` replaces unique text only and reports how many times the old text occurred when it is ambiguous; `apply_changes` handles edits, creates, `git mv` renames and deletes as one all-or-nothing transaction, with an in-memory snapshot for rollback.
+
+`run_checks` never uses a shell. It splits the saved command into argv, rejects `; | & > < $ \`` and shell interpreters, runs in the repository root with the inherited environment, reports the exit code, and keeps the last 200 output lines. With no `checks` configured it runs nothing and prints the commands `koala config set` can save. After a failed check the TUI offers `[r] rollback`, `[f] let koala fix` and `[k] keep`.
+
+`/docs [path]` scans undocumented exported symbols plus related README/`docs/` files, then `docs_generate` in `mode=write` accepts only doc-comment edits and `.md` files under `docs/` or README. A Go edit is compared after parsing without comments, and non-Go edits are compared without comment lines, so any code change is rejected.
+
+When `pr_create` is asked to open a pull request from a protected branch or from its own base, it refuses and returns a deterministic `<type>/<slug>` branch name derived from the dominant conventional commit (`feat`, `fix`, `docs`, `chore`, `refactor`) and the 3–5 word title, plus the unpushed local commits and uncommitted changes. Koala then offers to create and switch to that branch, commit pending work, move unpushed local commits onto it (a local reset of the protected branch is destructive and needs `git.allow_destructive` and explicit permission), push, and open the PR. Nothing runs until the developer agrees to the name.
 
 ## Security and privacy
 
