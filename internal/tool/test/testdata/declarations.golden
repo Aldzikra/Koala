@@ -1,5 +1,345 @@
 [
   {
+    "Name": "apply_changes",
+    "Description": "Apply edits, creates, renames, and deletes as one all-or-nothing transaction with a rollback token (requires confirmation)",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "Parameters for apply_changes",
+      "Properties": {
+        "changes": {
+          "Type": "ARRAY",
+          "Description": "Operations applied together",
+          "Properties": null,
+          "Items": {
+            "Type": "OBJECT",
+            "Description": "",
+            "Properties": {
+              "content": {
+                "Type": "STRING",
+                "Description": "Complete content for op=create",
+                "Properties": null,
+                "Items": null,
+                "Enum": null,
+                "Required": null
+              },
+              "edits": {
+                "Type": "ARRAY",
+                "Description": "Exact replacements for op=edit; each old text must be unique",
+                "Properties": null,
+                "Items": {
+                  "Type": "OBJECT",
+                  "Description": "",
+                  "Properties": {
+                    "new": {
+                      "Type": "STRING",
+                      "Description": "",
+                      "Properties": null,
+                      "Items": null,
+                      "Enum": null,
+                      "Required": null
+                    },
+                    "old": {
+                      "Type": "STRING",
+                      "Description": "",
+                      "Properties": null,
+                      "Items": null,
+                      "Enum": null,
+                      "Required": null
+                    }
+                  },
+                  "Items": null,
+                  "Enum": null,
+                  "Required": [
+                    "old",
+                    "new"
+                  ]
+                },
+                "Enum": null,
+                "Required": null
+              },
+              "op": {
+                "Type": "STRING",
+                "Description": "Transaction operation",
+                "Properties": null,
+                "Items": null,
+                "Enum": [
+                  "edit",
+                  "create",
+                  "delete",
+                  "rename"
+                ],
+                "Required": null
+              },
+              "path": {
+                "Type": "STRING",
+                "Description": "Repository-relative source path",
+                "Properties": null,
+                "Items": null,
+                "Enum": null,
+                "Required": null
+              },
+              "to": {
+                "Type": "STRING",
+                "Description": "New path for op=rename",
+                "Properties": null,
+                "Items": null,
+                "Enum": null,
+                "Required": null
+              }
+            },
+            "Items": null,
+            "Enum": null,
+            "Required": [
+              "op",
+              "path"
+            ]
+          },
+          "Enum": null,
+          "Required": null
+        },
+        "rollback": {
+          "Type": "STRING",
+          "Description": "Rollback token from a previous change; when set, changes must be empty",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": null
+    }
+  },
+  {
+    "Name": "code_inspect",
+    "Description": "Measure files, functions, duplication, and missing docs, then list refactor findings with suggestions",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "Parameters for code_inspect",
+      "Properties": {
+        "limit_findings": {
+          "Type": "INTEGER",
+          "Description": "Maximum findings to print (default 30)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "path": {
+          "Type": "STRING",
+          "Description": "Repository-relative file or directory to inspect (default: the whole repository)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": null
+    }
+  },
+  {
+    "Name": "docs_generate",
+    "Description": "Scan undocumented exported symbols and related docs, or write documentation-only changes (write requires confirmation)",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "Parameters for docs_generate",
+      "Properties": {
+        "changes": {
+          "Type": "ARRAY",
+          "Description": "Documentation changes; edits may only touch comments or .md files under docs/ and README",
+          "Properties": null,
+          "Items": {
+            "Type": "OBJECT",
+            "Description": "",
+            "Properties": {
+              "content": {
+                "Type": "STRING",
+                "Description": "Complete content for op=create",
+                "Properties": null,
+                "Items": null,
+                "Enum": null,
+                "Required": null
+              },
+              "edits": {
+                "Type": "ARRAY",
+                "Description": "Exact replacements for op=edit; each old text must be unique",
+                "Properties": null,
+                "Items": {
+                  "Type": "OBJECT",
+                  "Description": "",
+                  "Properties": {
+                    "new": {
+                      "Type": "STRING",
+                      "Description": "",
+                      "Properties": null,
+                      "Items": null,
+                      "Enum": null,
+                      "Required": null
+                    },
+                    "old": {
+                      "Type": "STRING",
+                      "Description": "",
+                      "Properties": null,
+                      "Items": null,
+                      "Enum": null,
+                      "Required": null
+                    }
+                  },
+                  "Items": null,
+                  "Enum": null,
+                  "Required": [
+                    "old",
+                    "new"
+                  ]
+                },
+                "Enum": null,
+                "Required": null
+              },
+              "op": {
+                "Type": "STRING",
+                "Description": "Transaction operation",
+                "Properties": null,
+                "Items": null,
+                "Enum": [
+                  "edit",
+                  "create",
+                  "delete",
+                  "rename"
+                ],
+                "Required": null
+              },
+              "path": {
+                "Type": "STRING",
+                "Description": "Repository-relative source path",
+                "Properties": null,
+                "Items": null,
+                "Enum": null,
+                "Required": null
+              },
+              "to": {
+                "Type": "STRING",
+                "Description": "New path for op=rename",
+                "Properties": null,
+                "Items": null,
+                "Enum": null,
+                "Required": null
+              }
+            },
+            "Items": null,
+            "Enum": null,
+            "Required": [
+              "op",
+              "path"
+            ]
+          },
+          "Enum": null,
+          "Required": null
+        },
+        "mode": {
+          "Type": "STRING",
+          "Description": "scan reports gaps; write applies documentation-only changes",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "scan",
+            "write"
+          ],
+          "Required": null
+        },
+        "path": {
+          "Type": "STRING",
+          "Description": "Repository-relative file or directory to document",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": [
+        "mode"
+      ]
+    }
+  },
+  {
+    "Name": "edit_file",
+    "Description": "Replace unique text blocks in one file, or create a new file, with a unified diff preview (requires confirmation)",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "Parameters for edit_file",
+      "Properties": {
+        "content": {
+          "Type": "STRING",
+          "Description": "Complete content when create=true",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "create": {
+          "Type": "BOOLEAN",
+          "Description": "Create a new file instead of editing an existing one",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "edits": {
+          "Type": "ARRAY",
+          "Description": "Exact replacements; each old text must occur exactly once",
+          "Properties": null,
+          "Items": {
+            "Type": "OBJECT",
+            "Description": "",
+            "Properties": {
+              "new": {
+                "Type": "STRING",
+                "Description": "Replacement text",
+                "Properties": null,
+                "Items": null,
+                "Enum": null,
+                "Required": null
+              },
+              "old": {
+                "Type": "STRING",
+                "Description": "Existing text, unique in the file",
+                "Properties": null,
+                "Items": null,
+                "Enum": null,
+                "Required": null
+              }
+            },
+            "Items": null,
+            "Enum": null,
+            "Required": [
+              "old",
+              "new"
+            ]
+          },
+          "Enum": null,
+          "Required": null
+        },
+        "path": {
+          "Type": "STRING",
+          "Description": "Repository-relative file to edit",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": [
+        "path"
+      ]
+    }
+  },
+  {
     "Name": "git_add",
     "Description": "Stage files, including new ones, for the next commit",
     "Parameters": {
@@ -795,6 +1135,32 @@
       "Required": [
         "mode"
       ]
+    }
+  },
+  {
+    "Name": "run_checks",
+    "Description": "Run the test, lint, or build command saved in checks (requires confirmation; never a shell)",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "Parameters for run_checks",
+      "Properties": {
+        "which": {
+          "Type": "STRING",
+          "Description": "Which saved check to run (default all)",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "test",
+            "lint",
+            "build",
+            "all"
+          ],
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": null
     }
   },
   {
