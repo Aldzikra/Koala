@@ -19,7 +19,8 @@ import (
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/stretchr/testify/require"
 
-	"github.com/aldzikra/koala/internal/cli"
+	"github.com/aldzikra/koala/internal/cli/app"
+	"github.com/aldzikra/koala/internal/cli/tui"
 	"github.com/aldzikra/koala/internal/config"
 )
 
@@ -105,14 +106,14 @@ func TestEndToEnd(t *testing.T) {
 
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	defer cancel()
-	application, err := cli.BuildApp(ctx, cfg)
+	application, err := app.Build(ctx, cfg)
 	require.NoError(t, err)
 	defer func() { _ = application.Close() }()
 
 	input, keyboard := io.Pipe()
 	out := &screen{}
 	done := make(chan error, 1)
-	go func() { done <- cli.RunTUI(ctx, application, tea.WithInput(input), tea.WithOutput(out)) }()
+	go func() { done <- tui.Run(ctx, application, tui.Options{}, tea.WithInput(input), tea.WithOutput(out)) }()
 
 	seen := 0
 	waitFor := func(text string) {
@@ -133,7 +134,7 @@ func TestEndToEnd(t *testing.T) {
 		require.NoError(t, writeErr)
 	}
 	choose := func(keys string) {
-		time.Sleep(cli.DialogGuard + 50*time.Millisecond)
+		time.Sleep(tui.DialogGuard + 50*time.Millisecond)
 		write(keys)
 	}
 

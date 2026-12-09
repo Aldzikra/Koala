@@ -1,10 +1,12 @@
 package config_test
 
 import (
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -21,6 +23,8 @@ func isolateHome(t *testing.T) string {
 	for _, key := range []string{
 		"KOALA_GEMINI_API_KEY", "GEMINI_API_KEY", "GOOGLE_API_KEY",
 		"KOALA_GEMINI_MODEL", "GEMINI_MODEL", "KOALA_GEMINI_BASE_URL",
+		"KOALA_GEMINI_TIMEOUT", "KOALA_GEMINI_MAX_RETRIES", "KOALA_GEMINI_TEMPERATURE", "KOALA_GEMINI_MAX_OUTPUT_TOKENS",
+		"KOALA_LLM_TIMEOUT", "KOALA_LLM_MAX_RETRIES", "KOALA_LLM_TEMPERATURE", "KOALA_LLM_MAX_OUTPUT_TOKENS",
 		"KOALA_LOG_LEVEL", "KOALA_HTTP_ADDR", "KOALA_REPO_ROOT", "KOALA_PROMPTS_DIR", "KOALA_DB_PATH",
 	} {
 		t.Setenv(key, "")
@@ -42,6 +46,10 @@ func TestLoadDefaults(t *testing.T) {
 	cfg := load(t, config.Options{})
 
 	assert.Equal(t, config.DefaultModel, cfg.Gemini.Model)
+	assert.Equal(t, 60*time.Second, cfg.LLM.Timeout)
+	assert.Equal(t, 3, cfg.LLM.MaxRetries)
+	assert.InDelta(t, 0.7, cfg.LLM.Temperature, 0.0001)
+	assert.Equal(t, 8192, cfg.LLM.MaxOutputTokens)
 	assert.Equal(t, "127.0.0.1:8080", cfg.HTTP.Addr)
 	assert.Equal(t, "release", cfg.HTTP.Mode)
 	assert.Equal(t, "info", cfg.Log.Level)
@@ -60,6 +68,7 @@ func TestLoadPrecedence(t *testing.T) {
 	require.NoError(t, os.WriteFile(configFile, []byte(`
 gemini:
   model: file-model
+llm:
   max_retries: 1
 log:
   level: warn
@@ -70,13 +79,13 @@ log:
 
 	cfg := load(t, config.Options{
 		Flags: map[string]string{
-			"gemini.model":       "flag-model",
-			"gemini.max_retries": "7",
+			"gemini.model":    "flag-model",
+			"llm.max_retries": "7",
 		},
 	})
 
 	assert.Equal(t, "flag-model", cfg.Gemini.Model, "flag beats env and file")
-	assert.Equal(t, 7, cfg.Gemini.MaxRetries, "flag beats file")
+	assert.Equal(t, 7, cfg.LLM.MaxRetries, "flag beats file")
 	assert.Equal(t, "debug", cfg.Log.Level, "env beats file")
 }
 
@@ -198,4 +207,150 @@ func TestUILayoutDefaultsAndValidation(t *testing.T) {
 	_, err := config.Load(config.Options{EnvFiles: []string{}})
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "ui.layout")
+}
+
+// captureStderr runs fn while os.Stderr is redirected to a pipe.
+func captureStderr(t *testing.T, fn func()) string {
+	t.Helper()
+	old := os.Stderr
+	r, w, err := os.Pipe()
+	require.NoError(t, err)
+	os.Stderr = w
+	defer func() { os.Stderr = old }()
+
+	fn()
+
+	require.NoError(t, w.Close())
+	out, err := io.ReadAll(r)
+	require.NoError(t, err)
+	require.NoError(t, r.Close())
+	return string(out)
+}
+
+func writeConfig(t *testing.T, home, body string) string {
+	t.Helper()
+	require.NoError(t, os.MkdirAll(filepath.Join(home, ".koala"), 0o700))
+	path := filepath.Join(home, ".koala", "config.yaml")
+	require.NoError(t, os.WriteFile(path, []byte(body), 0o600))
+	return path
+}
+
+func TestLLMConfigFileAndAccessors(t *testing.T) {
+	home := isolateHome(t)
+	writeConfig(t, home, `
+llm:
+  timeout: 45s
+  max_retries: 2
+  temperature: 0.3
+  max_output_tokens: 2048
+`)
+
+	cfg := load(t, config.Options{})
+
+	assert.Equal(t, 45*time.Second, cfg.LLM.Timeout)
+	assert.Equal(t, 2, cfg.LLM.MaxRetries)
+	assert.InDelta(t, 0.3, cfg.LLM.Temperature, 0.0001)
+	assert.Equal(t, 2048, cfg.LLM.MaxOutputTokens)
+
+	value, ok := cfg.Value("llm.timeout")
+	require.True(t, ok)
+	assert.Equal(t, "45s", value)
+	alias, ok := cfg.Value("gemini.timeout")
+	require.True(t, ok)
+	assert.Equal(t, "45s", alias, "old key reads the effective llm value")
+
+	rendered, err := cfg.JSON()
+	require.NoError(t, err)
+	assert.Contains(t, rendered, `"llm"`)
+	assert.Equal(t, 1, strings.Count(rendered, `"timeout"`), "timeout is shown once, under llm")
+}
+
+func TestSetInFileWritesLLMKeys(t *testing.T) {
+	isolateHome(t)
+	path := filepath.Join(t.TempDir(), "config.yaml")
+
+	require.NoError(t, config.SetInFile(path, "llm.timeout", "30s"))
+	require.NoError(t, config.SetInFile(path, "gemini.max_retries", "8"))
+
+	raw, err := os.ReadFile(path)
+	require.NoError(t, err)
+	assert.Contains(t, string(raw), "llm:")
+	assert.NotContains(t, string(raw), "gemini:")
+
+	cfg := load(t, config.Options{ConfigPath: path})
+	assert.Equal(t, 30*time.Second, cfg.LLM.Timeout)
+	assert.Equal(t, 8, cfg.LLM.MaxRetries, "deprecated key is written as llm.max_retries")
+}
+
+func TestGeminiTimeoutFallbackWarnsOnce(t *testing.T) {
+	home := isolateHome(t)
+	writeConfig(t, home, `
+gemini:
+  timeout: 12s
+`)
+
+	var out string
+	var cfg *config.Config
+	out = captureStderr(t, func() {
+		cfg = load(t, config.Options{})
+		again := load(t, config.Options{})
+		assert.Equal(t, cfg.LLM.Timeout, again.LLM.Timeout)
+	})
+
+	assert.Equal(t, 12*time.Second, cfg.LLM.Timeout)
+	assert.Equal(t, 1, strings.Count(out, "config: gemini.timeout is deprecated, use llm.timeout"), "warning must print once per process")
+}
+
+func TestLLMWinsOverGemini(t *testing.T) {
+	home := isolateHome(t)
+	writeConfig(t, home, `
+gemini:
+  max_retries: 1
+llm:
+  max_retries: 9
+`)
+
+	var cfg *config.Config
+	out := captureStderr(t, func() { cfg = load(t, config.Options{}) })
+
+	assert.Equal(t, 9, cfg.LLM.MaxRetries)
+	assert.Empty(t, out, "no deprecation warning when llm.* is set")
+}
+
+func TestGeminiEnvFallbackWarns(t *testing.T) {
+	isolateHome(t)
+	t.Setenv("KOALA_GEMINI_TEMPERATURE", "1.25")
+
+	var cfg *config.Config
+	out := captureStderr(t, func() { cfg = load(t, config.Options{}) })
+
+	assert.InDelta(t, 1.25, cfg.LLM.Temperature, 0.0001)
+	assert.Contains(t, out, "config: gemini.temperature is deprecated, use llm.temperature")
+}
+
+func TestLLMEnvOverrides(t *testing.T) {
+	isolateHome(t)
+	t.Setenv("KOALA_LLM_TIMEOUT", "5s")
+	t.Setenv("KOALA_LLM_MAX_RETRIES", "0")
+	t.Setenv("KOALA_LLM_TEMPERATURE", "0.1")
+	t.Setenv("KOALA_LLM_MAX_OUTPUT_TOKENS", "100")
+
+	var cfg *config.Config
+	out := captureStderr(t, func() { cfg = load(t, config.Options{}) })
+
+	assert.Equal(t, 5*time.Second, cfg.LLM.Timeout)
+	assert.Equal(t, 0, cfg.LLM.MaxRetries, "an explicit zero is preserved")
+	assert.InDelta(t, 0.1, cfg.LLM.Temperature, 0.0001)
+	assert.Equal(t, 100, cfg.LLM.MaxOutputTokens)
+	assert.Empty(t, out)
+}
+
+func TestLLMValidationMessages(t *testing.T) {
+	isolateHome(t)
+	t.Setenv("KOALA_LLM_TIMEOUT", "0s")
+
+	_, err := config.Load(config.Options{EnvFiles: []string{}})
+
+	require.Error(t, err)
+	assert.Contains(t, err.Error(), "llm.timeout")
 }

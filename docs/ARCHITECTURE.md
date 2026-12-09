@@ -5,7 +5,7 @@
 Koala memakai arsitektur client–server sederhana:
 
 - **CLI** adalah klien tipis: mengambil input, menampilkan output streaming, meminta konfirmasi user.
-- **Core API** (`cmd/api`) berisi semua logika: orkestrasi assistant, session, prompt, tool calling, dan integrasi Gemini.
+- **Core API** (`cmd/api`) berisi semua logika: orkestrasi assistant, session, prompt, tool calling, dan integrasi provider LLM.
 
 Di MVP, CLI dan API bisa berjalan dalam satu proses (CLI memanggil service secara langsung) atau terpisah (CLI → HTTP API). Desain service dibuat agnostik terhadap transport sehingga keduanya bisa didukung.
 
@@ -28,7 +28,8 @@ Di MVP, CLI dan API bisa berjalan dalam satu proses (CLI memanggil service secar
      │
      ▼
 ┌────────────────────┐
-│  Gemini Provider   │  pkg/gemini
+│  Provider adapters │  internal/provider → pkg/{gemini,openai,anthropic}
+│  over pkg/llm      │  tipe & error netral, tanpa SDK di kontrak
 └────┬───────────────┘
      │ function call
      ▼
@@ -46,17 +47,54 @@ Di MVP, CLI dan API bisa berjalan dalam satu proses (CLI memanggil service secar
 | Komponen | Lokasi | Tanggung jawab |
 |---|---|---|
 | **Assistant** | `internal/assistant` | Menerima pesan user, membangun konteks, menjalankan loop LLM ↔ tool, menyimpan hasil ke session |
-| **Gemini** | `pkg/gemini` | Wrapper client Google AI Studio: chat, stream, function calling, retry, mapping error |
+| **LLM contract** | `pkg/llm` | Tipe netral (`Role`, `Message`, `ChatRequest`, `StreamChunk`), error terklasifikasi, dan interface `Client`; hanya standard library |
+| **Provider adapters** | `pkg/gemini`, `pkg/openai`, `pkg/anthropic` | Menerjemahkan `pkg/llm` ke wire/SDK masing-masing lewat `convert.go`; tidak saling import |
+| **Provider factory** | `internal/provider` | `provider.New(ctx, cfg)` memilih adapter dari config dan menyediakan `Switch` yang bisa diganti saat runtime |
 | **Tool** | `internal/tool` | Registry tools, validasi argumen, sandbox path, eksekusi, kebijakan konfirmasi |
+| **Project scanner** | `internal/projectscan` | Deteksi deterministik fakta proyek (manifest, task, env, route, lisensi, aset, tree, README) untuk `readme_generate`; hanya stdlib dan `pkg/` netral |
 | **Repository** | `internal/repository` | Konteks repository: tree, file, git status/diff (fitur domain, bukan data-access layer) |
 | **Prompt** | `internal/prompt` | Memuat dan merender template system prompt dari `prompts/` |
 | **Session** | `internal/session` | Satu sesi aktif per repo: riwayat, lanjut, clear |
 | **Git** | `pkg/git` | Wrapper perintah git (read, write, pull/push) dengan whitelist |
-| **CLI/TUI** | `internal/cli` | Chat interaktif inline dan split, status bar, dialog izin, frasa status per fase |
-| **Split TUI** | `internal/cli/tui_split.go` | Layout split: viewport percakapan, transcript yang di-wrap ulang, auto-scroll, kartu izin di viewport, output saat keluar |
-| **Sidebar** | `internal/cli/sidebar.go` | Panel BRANCH, CHANGES, PLAN, CONTEXT; transisi rencana dari event tool |
+| **CLI** | `internal/cli` | Perintah Cobra dan alur CLI: root, auth/connect, picker, git, chat inline, settings |
+| **App wiring** | `internal/cli/app` | Membangun `App`, turn git, commit message, welcome, preview, dan helper terminal; tidak tahu Cobra atau Bubble Tea |
+| **TUI** | `internal/cli/tui` | Chat interaktif inline dan split, status bar, dialog izin, frasa status per fase, sidebar |
+| **Split TUI** | `internal/cli/tui/view_split.go`, `layout.go`, `transcript.go` | Layout split: viewport percakapan, transcript yang di-wrap ulang, auto-scroll, kartu izin di viewport, output saat keluar |
+| **Sidebar** | `internal/cli/tui/sidebar.go` | Panel BRANCH, CHANGES, PLAN, CONTEXT; transisi rencana dari event tool |
 | **Config** | `internal/config` | Memuat konfigurasi dari env, file, flag (viper) |
 | **Logger** | `pkg/logger` | Structured logging (slog), redaksi secret |
+
+## Tool Layer Patterns
+
+- Setiap tool meng-embed `spec` (nama, deskripsi, konfirmasi, schema) dari
+  `internal/tool/model.go`. Struct tool hanya mengimplementasikan `Run`, dan
+  `NeedsConfirmation` bila konfirmasi bergantung pada argumen.
+- Argumen didekode lewat `decodeArgs[T]` untuk tool strict, atau
+  `decodeArgsLenient[T]` untuk tool yang sejak awal toleran terhadap argumen
+  kosong/tidak valid. Perilaku per tool tidak berubah.
+- `git_ops` memakai tabel `handlers()` yang memetakan action ke handler.
+  Action tak dikenal mengembalikan error yang sama seperti switch sebelumnya.
+  Implementasinya dipecah per area: diff, commit, branch, stash, inspect,
+  format, dan policy.
+- `readme_generate` adalah pembungkus tipis. Adapter `Source` di
+  `internal/tool/readme_source.go` membaca repository sekali, lalu
+  `projectscan.Scan` mengembalikan `Facts`. Tipe fakta tetap diekspor dari
+  package `tool` sebagai alias agar API publik tidak berubah.
+
+## Provider Layer Patterns
+
+- `pkg/llm` adalah kontrak netral: hanya standard library, tanpa SDK provider.
+  Semua service (`internal/assistant`, `internal/tool`, `internal/cli`) memakai
+  tipe ini, bukan tipe SDK.
+- `pkg/gemini`, `pkg/openai`, dan `pkg/anthropic` adalah adapter. Masing-masing
+  punya `convert.go` yang menerjemahkan `pkg/llm.*` ke format wire/SDK dan
+  sebaliknya; request body harus tetap identik (dijaga golden test per provider).
+- Adapter tidak boleh saling import. `pkg/llm/test/imports_test.go` menegakkan
+  aturan ini dan memastikan `pkg/llm` tetap stdlib-only.
+- `internal/provider.New(ctx, cfg)` adalah satu-satunya tempat memilih adapter.
+  `provider.Switch` membungkus `llm.Client` agar bisa diganti tanpa me-restart.
+- `llm.RoleAssistant` sengaja bernilai `"model"` untuk kompatibilitas wire dan
+  history lama; role yang disimpan di SQLite tetap `"assistant"`.
 
 ## Request Flow
 
@@ -71,7 +109,7 @@ Assistant Handler
  ↓  validasi DTO
 Assistant Service
  ↓  load session + render system prompt
-Gemini Provider
+Provider Adapter (pkg/llm.Client)
  ↓  stream tokens
 Assistant Service
  ↓  simpan pesan user & assistant
@@ -88,16 +126,16 @@ User
 CLI
  ↓
 Assistant
- ↓  kirim pesan + deklarasi tools
-Gemini
- ↓  respons: functionCall{name, args}
+ ↓  kirim pesan + deklarasi tools ke llm.Client
+Provider
+ ↓  respons: tool call {name, args}
 Tool Executor
  ↓  validasi args, cek sandbox, (konfirmasi user jika write)
 Git / File System
  ↓  hasil
 Tool Executor
  ↓  functionResponse
-Gemini
+Provider
  ↓  (bisa memanggil tool lagi → ulangi loop)
 Response
  ↓
@@ -121,15 +159,15 @@ Aturan loop:
 
 | Sumber | Strategi |
 |---|---|
-| Gemini 429 / 5xx | Retry exponential backoff (maks 3x) |
-| Gemini 4xx lain | Kembalikan error ke user dengan pesan jelas |
-| Tool error | Dikirim ke Gemini sebagai functionResponse berisi error, agar model bisa memperbaiki |
+| Provider 429 / 5xx | Retry exponential backoff (maks `llm.max_retries`, default 3x) |
+| Provider 4xx lain | Kembalikan error ke user dengan pesan jelas |
+| Tool error | Dikirim ke provider sebagai tool result berisi error, agar model bisa memperbaiki |
 | Path di luar sandbox | Ditolak, dicatat di log level warn |
 | Timeout | Context cancellation dipropagasi ke semua layer |
 
 ## Future Architecture
 
-- **Provider abstraction**: `LLMProvider` interface dengan implementasi Gemini, OpenAI, Anthropic, Ollama.
+- **Provider abstraction**: sudah ada (`pkg/llm` + adapter); provider baru cukup menambah package adapter dan entri config.
 - **Vector index**: embedding repository untuk semantic search.
 - **Agent layer**: planner/coder/reviewer di atas assistant service.
 - **Plugin tools**: tools eksternal via MCP atau binary plugin.

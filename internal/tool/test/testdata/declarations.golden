@@ -1,0 +1,611 @@
+[
+  {
+    "Name": "git_add",
+    "Description": "Stage files, including new ones, for the next commit",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": {
+        "paths": {
+          "Type": "ARRAY",
+          "Description": "Repository-relative paths to stage; use [\".\"] for everything",
+          "Properties": null,
+          "Items": {
+            "Type": "STRING",
+            "Description": "",
+            "Properties": null,
+            "Items": null,
+            "Enum": null,
+            "Required": null
+          },
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": [
+        "paths"
+      ]
+    }
+  },
+  {
+    "Name": "git_branches",
+    "Description": "List local branches; * marks the current one",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": null,
+      "Items": null,
+      "Enum": null,
+      "Required": null
+    }
+  },
+  {
+    "Name": "git_commit",
+    "Description": "Commit staged changes. Call git_add first to stage files",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": {
+        "all": {
+          "Type": "BOOLEAN",
+          "Description": "Stage all tracked modified/deleted files (-a)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "message": {
+          "Type": "STRING",
+          "Description": "Commit message",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": [
+        "message"
+      ]
+    }
+  },
+  {
+    "Name": "git_diff",
+    "Description": "Get git diff (staged or unstaged)",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": {
+        "staged": {
+          "Type": "BOOLEAN",
+          "Description": "Show staged diff if true",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": null
+    }
+  },
+  {
+    "Name": "git_fetch",
+    "Description": "Fetch from remote without merging",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": {
+        "remote": {
+          "Type": "STRING",
+          "Description": "Remote name (default 'origin')",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": null
+    }
+  },
+  {
+    "Name": "git_log",
+    "Description": "Get recent git commit log",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": {
+        "limit": {
+          "Type": "INTEGER",
+          "Description": "Number of commits to show (default 10)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": null
+    }
+  },
+  {
+    "Name": "git_ops",
+    "Description": "Advanced git workflows: inspect diffs and hunks, stage per hunk, manage branches and stashes, resolve conflicts, summarize pull requests, read blame and list backups",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": {
+        "action": {
+          "Type": "STRING",
+          "Description": "The advanced git workflow to run",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "analyze_diff",
+            "hunks",
+            "stage_hunks",
+            "unstage",
+            "split_commits",
+            "semantic_commit",
+            "branch",
+            "stash",
+            "conflicts",
+            "pr_summary",
+            "blame_context",
+            "backups"
+          ],
+          "Required": null
+        },
+        "base": {
+          "Type": "STRING",
+          "Description": "Base branch or ref for pr_summary; defaults to the upstream branch, then main, then master",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "confirm_text": {
+          "Type": "STRING",
+          "Description": "Exact branch name required to force-delete an unmerged branch with destructive actions enabled",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "end_line": {
+          "Type": "INTEGER",
+          "Description": "Last line for blame_context (at most 200 lines)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "hunk_indexes": {
+          "Type": "ARRAY",
+          "Description": "Zero-based hunk indexes to stage or unstage; empty means the whole file",
+          "Properties": null,
+          "Items": {
+            "Type": "INTEGER",
+            "Description": "",
+            "Properties": null,
+            "Items": null,
+            "Enum": null,
+            "Required": null
+          },
+          "Enum": null,
+          "Required": null
+        },
+        "message": {
+          "Type": "STRING",
+          "Description": "Commit message (semantic_commit)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "name": {
+          "Type": "STRING",
+          "Description": "Branch name, or stash message when pushing a stash",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "new_name": {
+          "Type": "STRING",
+          "Description": "New branch name (branch rename)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "path": {
+          "Type": "STRING",
+          "Description": "Repository-relative file path (hunks, conflicts, blame_context, stage_hunks, unstage)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "paths": {
+          "Type": "ARRAY",
+          "Description": "Repository-relative paths to stage or unstage entirely",
+          "Properties": null,
+          "Items": {
+            "Type": "STRING",
+            "Description": "",
+            "Properties": null,
+            "Items": null,
+            "Enum": null,
+            "Required": null
+          },
+          "Enum": null,
+          "Required": null
+        },
+        "ref": {
+          "Type": "STRING",
+          "Description": "Stash reference, for example stash@{0}",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "staged": {
+          "Type": "BOOLEAN",
+          "Description": "Use the index instead of the working tree (analyze_diff, hunks)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "start_line": {
+          "Type": "INTEGER",
+          "Description": "First line for blame_context",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "sub": {
+          "Type": "STRING",
+          "Description": "Sub-action for branch and stash",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "list",
+            "create",
+            "switch",
+            "rename",
+            "delete",
+            "show",
+            "push",
+            "apply",
+            "pop",
+            "drop"
+          ],
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": [
+        "action"
+      ]
+    }
+  },
+  {
+    "Name": "git_pull",
+    "Description": "Pull from remote (requires confirmation)",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": {
+        "branch": {
+          "Type": "STRING",
+          "Description": "Branch name (default: current branch)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "remote": {
+          "Type": "STRING",
+          "Description": "Remote name (default 'origin')",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": null
+    }
+  },
+  {
+    "Name": "git_push",
+    "Description": "Push branch to remote (requires confirmation)",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": {
+        "branch": {
+          "Type": "STRING",
+          "Description": "Branch name (default: current branch)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "remote": {
+          "Type": "STRING",
+          "Description": "Remote name (default 'origin')",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "set_upstream": {
+          "Type": "BOOLEAN",
+          "Description": "Set upstream (-u)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": null
+    }
+  },
+  {
+    "Name": "git_stash",
+    "Description": "Stash changes (push) or restore them (pop)",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": {
+        "action": {
+          "Type": "STRING",
+          "Description": "",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "push",
+            "pop"
+          ],
+          "Required": null
+        },
+        "message": {
+          "Type": "STRING",
+          "Description": "Stash message (push only)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": [
+        "action"
+      ]
+    }
+  },
+  {
+    "Name": "git_status",
+    "Description": "Get working tree status",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "No parameters required",
+      "Properties": null,
+      "Items": null,
+      "Enum": null,
+      "Required": null
+    }
+  },
+  {
+    "Name": "git_switch",
+    "Description": "Switch branch, optionally creating it first",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": {
+        "branch": {
+          "Type": "STRING",
+          "Description": "Branch name",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "create": {
+          "Type": "BOOLEAN",
+          "Description": "Create the branch first",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": [
+        "branch"
+      ]
+    }
+  },
+  {
+    "Name": "grep",
+    "Description": "Search text in repository files using regular expressions",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "Parameters for grep",
+      "Properties": {
+        "case_insensitive": {
+          "Type": "BOOLEAN",
+          "Description": "Case insensitive search",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "pattern": {
+          "Type": "STRING",
+          "Description": "Regular expression pattern to search",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": [
+        "pattern"
+      ]
+    }
+  },
+  {
+    "Name": "list_dir",
+    "Description": "List directory entries honoring .gitignore",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "Parameters for list_dir",
+      "Properties": {
+        "path": {
+          "Type": "STRING",
+          "Description": "Relative path of the directory (default '.')",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": null
+    }
+  },
+  {
+    "Name": "read_file",
+    "Description": "Read file content from the repository sandbox",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "Parameters for read_file",
+      "Properties": {
+        "path": {
+          "Type": "STRING",
+          "Description": "Relative path of the file to read",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": [
+        "path"
+      ]
+    }
+  },
+  {
+    "Name": "readme_generate",
+    "Description": "Scan the repository for project facts, then write a README.md from a template (write requires confirmation)",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": {
+        "content": {
+          "Type": "STRING",
+          "Description": "Complete README content (mode=write)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "mode": {
+          "Type": "STRING",
+          "Description": "scan returns ProjectFacts; write saves the README",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "scan",
+            "write"
+          ],
+          "Required": null
+        },
+        "output_path": {
+          "Type": "STRING",
+          "Description": "Repository-relative .md path (default README.md)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "preserve_custom": {
+          "Type": "BOOLEAN",
+          "Description": "Keep koala:keep blocks from the old README (default true)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "template": {
+          "Type": "STRING",
+          "Description": "Template name under prompts/readme without .md (default \"default\")",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": [
+        "mode"
+      ]
+    }
+  },
+  {
+    "Name": "write_file",
+    "Description": "Write file content to the repository sandbox (requires confirmation)",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "Parameters for write_file",
+      "Properties": {
+        "content": {
+          "Type": "STRING",
+          "Description": "Content to write into the file",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "path": {
+          "Type": "STRING",
+          "Description": "Relative path of the file to write",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": [
+        "path",
+        "content"
+      ]
+    }
+  }
+]

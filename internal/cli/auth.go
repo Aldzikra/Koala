@@ -12,9 +12,11 @@ import (
 	"github.com/charmbracelet/x/term"
 	"github.com/spf13/cobra"
 
+	"github.com/aldzikra/koala/internal/cli/render"
+	"github.com/aldzikra/koala/internal/cli/theme"
 	"github.com/aldzikra/koala/internal/config"
-	"github.com/aldzikra/koala/internal/llm"
-	"github.com/aldzikra/koala/pkg/gemini"
+	"github.com/aldzikra/koala/internal/provider"
+	"github.com/aldzikra/koala/pkg/llm"
 )
 
 const checkTimeout = 20 * time.Second
@@ -103,7 +105,7 @@ func printAuthStatus(cfg *config.Config) {
 		if provider.ID == cfg.Provider {
 			model = cfg.Active().Model
 		}
-		fmt.Println(mark + provider.Name + furS.Render("  "+model+" · "+source))
+		fmt.Println(mark + provider.Name + theme.Styles.Fur.Render("  "+model+" · "+source))
 	}
 }
 
@@ -111,99 +113,25 @@ func printAuthStatus(cfg *config.Config) {
 // rejects is not saved, so a typo cannot replace a working one.
 func connect(ctx context.Context, cfg *config.Config, o authOptions) error {
 	interactive := isInteractive()
-	if o.provider == "" {
-		o.provider = cfg.Provider
-		if interactive {
-			id, err := pickProvider("Choose an AI provider", cfg)
-			if err != nil {
-				return err
-			}
-			o.provider = id
-		}
-	}
-	provider, ok := config.ProviderByID(o.provider)
-	if !ok {
-		return unknownProvider(o.provider)
-	}
-	saved := cfg.Saved(provider.ID)
-
-	if o.baseURL == "" {
-		o.baseURL = saved.BaseURL
-		if provider.AskURL && interactive {
-			suggested := saved.BaseURL
-			if suggested == "" {
-				suggested = provider.BaseURL
-			}
-			var choices []choice
-			if suggested != "" {
-				choices = []choice{{suggested, suggested}}
-			}
-			// The picker, not readLine: readLine keeps reading stdin in the
-			// background and would swallow the key and the chat that follow.
-			var err error
-			if o.baseURL, err = pick("Server URL (type to change)", choices, suggested, true); err != nil {
-				return err
-			}
-			o.baseURL = strings.TrimSpace(o.baseURL)
-		}
-	}
-	if o.baseURL != "" {
-		if err := config.CheckBaseURL(o.baseURL); err != nil {
-			return err
-		}
-	} else if provider.BaseURL == "" && provider.ID != config.Gemini {
-		return errors.New("a server URL is required")
-	}
-
-	key := ""
-	if provider.ID != "ollama" {
-		if name := config.KeyFromEnv(provider.ID); name != "" {
-			printSystem("Note: " + name + " is set and overrides the saved key. Unset it to use this one.")
-		}
-		var err error
-		if key, err = readSecret(ctx, provider); err != nil {
-			return err
-		}
-		if strings.ContainsAny(key, " \t") || (key == "" && !provider.KeyOptional) {
-			return errors.New("no valid API key entered; nothing was changed")
-		}
-	}
-
-	candidate := *cfg
-	candidate.Provider, candidate.APIKeyOverride, candidate.ModelOverride = provider.ID, "", o.model
-	candidate.Gemini.MaxRetries = 0
-	candidate.Gemini.Timeout = checkTimeout
-	settings := config.ProviderConfig{APIKey: key, Model: saved.Model, BaseURL: o.baseURL}
-	if provider.ID == config.Gemini {
-		candidate.Gemini.APIKey, candidate.Gemini.BaseURL = key, o.baseURL
-	} else {
-		candidate.Providers = map[string]config.ProviderConfig{provider.ID: settings}
-	}
-
-	model, err := checkAndPickModel(ctx, &candidate, o.model, interactive)
+	provider, err := chooseProvider(cfg, &o, interactive)
 	if err != nil {
 		return err
 	}
-	values := [][2]string{
-		{config.ProviderKey(provider.ID, "api_key"), key},
-		{config.ProviderKey(provider.ID, "model"), model},
-		{"provider", provider.ID},
-	}
-	if o.baseURL != saved.BaseURL {
-		values = append(values, [2]string{config.ProviderKey(provider.ID, "base_url"), o.baseURL})
-	}
-	if err := saveValues(cfg, values); err != nil {
+	saved := cfg.Saved(provider.ID)
+	if err := chooseBaseURL(&o, provider, saved, interactive); err != nil {
 		return err
 	}
-	printSuccess(fmt.Sprintf("connected to %s with %s", provider.Name, model))
-	printSystem("Saved for every project in " + cfg.ConfigFile + ". You will not be asked again.")
-	return nil
+	key, err := chooseKey(ctx, provider)
+	if err != nil {
+		return err
+	}
+	return saveConnection(ctx, cfg, provider, o, key, saved, interactive)
 }
 
 // checkAndPickModel lists the models, lets the user choose, and tries the choice.
 func checkAndPickModel(ctx context.Context, cfg *config.Config, model string, interactive bool) (string, error) {
 	current := cfg.Active().Model
-	client, err := llm.New(ctx, cfg)
+	client, err := provider.New(ctx, cfg)
 	if err != nil {
 		return "", err
 	}
@@ -218,7 +146,7 @@ func checkAndPickModel(ctx context.Context, cfg *config.Config, model string, in
 	}
 	if model == "" {
 		if listErr != nil {
-			printSystem("Could not list models (" + sanitize(listErr.Error()) + "); type a model name.")
+			printSystem("Could not list models (" + render.Sanitize(listErr.Error()) + "); type a model name.")
 		}
 		if model, err = pickModel(models, current); err != nil {
 			return "", err
@@ -229,14 +157,14 @@ func checkAndPickModel(ctx context.Context, cfg *config.Config, model string, in
 	}
 
 	cfg.ModelOverride = model
-	if client, err = llm.New(ctx, cfg); err != nil {
+	if client, err = provider.New(ctx, cfg); err != nil {
 		return "", err
 	}
 	// Some providers list models without checking the key, so ask for a word.
 	pingCtx, cancelPing := context.WithTimeout(ctx, checkTimeout)
 	defer cancelPing()
-	_, err = client.Chat(pingCtx, gemini.ChatRequest{
-		Messages: []gemini.Message{{Role: gemini.RoleUser, Content: "Reply with: ok"}},
+	_, err = client.Chat(pingCtx, llm.ChatRequest{
+		Messages: []llm.Message{{Role: llm.RoleUser, Content: "Reply with: ok"}},
 	})
 	switch {
 	case err == nil:
@@ -244,7 +172,7 @@ func checkAndPickModel(ctx context.Context, cfg *config.Config, model string, in
 	case rejectsKey(err):
 		return "", fmt.Errorf("%s rejected this key, nothing was changed: %w", cfg.Active().Name, err)
 	default:
-		printSystem("Saved without a successful test: " + sanitize(err.Error()))
+		printSystem("Saved without a successful test: " + render.Sanitize(err.Error()))
 	}
 	return model, nil
 }
@@ -295,34 +223,49 @@ func newModelCmd() *cobra.Command {
 				return err
 			}
 			active := cfg.Active()
-			model := ""
-			if len(args) == 1 {
-				model = args[0]
-			} else if !isInteractive() {
-				fmt.Println(active.Model)
+			model, printed, err := resolveModel(cmd, cfg, active, args)
+			if err != nil {
+				return err
+			}
+			if printed {
 				return nil
-			} else {
-				client, err := llm.New(cmd.Context(), cfg)
-				if err != nil {
-					return err
-				}
-				listCtx, cancel := context.WithTimeout(cmd.Context(), checkTimeout)
-				defer cancel()
-				models, err := client.Models(listCtx)
-				if err != nil {
-					printSystem("Could not list models (" + sanitize(err.Error()) + "); type a model name.")
-				}
-				if model, err = pickModel(models, active.Model); err != nil {
-					return err
-				}
 			}
 			if err := saveValues(cfg, [][2]string{{config.ProviderKey(active.ID, "model"), model}}); err != nil {
 				return err
 			}
-			printSuccess(fmt.Sprintf("using %s with %s", active.Name, sanitize(model)))
+			printSuccess(fmt.Sprintf("using %s with %s", active.Name, render.Sanitize(model)))
 			return nil
 		},
 	}
+}
+
+// resolveModel picks the requested model name, prints the current one when
+// non-interactive, or prompts for a choice. printed reports that the current
+// model was printed and the command is done.
+func resolveModel(cmd *cobra.Command, cfg *config.Config, active config.ActiveProvider, args []string) (model string, printed bool, err error) {
+	if len(args) == 1 {
+		return args[0], false, nil
+	}
+	if !isInteractive() {
+		fmt.Println(active.Model)
+		return "", true, nil
+	}
+
+	client, err := provider.New(cmd.Context(), cfg)
+	if err != nil {
+		return "", false, err
+	}
+	listCtx, cancel := context.WithTimeout(cmd.Context(), checkTimeout)
+	defer cancel()
+	models, err := client.Models(listCtx)
+	if err != nil {
+		printSystem("Could not list models (" + render.Sanitize(err.Error()) + "); type a model name.")
+	}
+	model, err = pickModel(models, active.Model)
+	if err != nil {
+		return "", false, err
+	}
+	return model, false, nil
 }
 
 func pickProvider(title string, cfg *config.Config) (string, error) {
@@ -364,19 +307,14 @@ func unknownProvider(id string) error {
 }
 
 func rejectsKey(err error) bool {
-	var apiErr *gemini.Error
+	var apiErr *llm.Error
 	return errors.As(err, &apiErr) &&
 		(apiErr.StatusCode == 401 || apiErr.StatusCode == 403 || apiErr.StatusCode == 400 && mentionsKey(apiErr.Message))
 }
 
-func mentionsKey(message string) bool {
-	lower := strings.ToLower(message)
-	return strings.Contains(lower, "api key") || strings.Contains(lower, "x-api-key")
-}
-
 func readSecret(ctx context.Context, provider config.Provider) (string, error) {
 	if provider.KeyURL != "" {
-		fmt.Fprintln(os.Stderr, furS.Render("Create a key at "+provider.KeyURL))
+		fmt.Fprintln(os.Stderr, theme.Styles.Fur.Render("Create a key at "+provider.KeyURL))
 	}
 	if !term.IsTerminal(os.Stdin.Fd()) {
 		line, err := readLine(ctx)
@@ -386,7 +324,7 @@ func readSecret(ctx context.Context, provider config.Provider) (string, error) {
 	if provider.KeyOptional {
 		note = "(hidden, enter for none) "
 	}
-	fmt.Fprint(os.Stderr, earB.Render(provider.Name+" API key › ")+furS.Render(note))
+	fmt.Fprint(os.Stderr, theme.Styles.EarBold.Render(provider.Name+" API key › ")+theme.Styles.Fur.Render(note))
 	secret, err := term.ReadPassword(os.Stdin.Fd())
 	fmt.Fprintln(os.Stderr)
 	return strings.TrimSpace(string(secret)), err

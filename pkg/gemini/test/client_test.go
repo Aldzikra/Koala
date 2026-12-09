@@ -15,6 +15,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/aldzikra/koala/pkg/gemini"
+	"github.com/aldzikra/koala/pkg/llm"
 )
 
 func newTestClient(t *testing.T, handler http.Handler, maxRetries int) *gemini.Client {
@@ -53,14 +54,14 @@ func TestChatSuccess(t *testing.T) {
 	})
 
 	client := newTestClient(t, handler, 0)
-	resp, err := client.Chat(context.Background(), gemini.ChatRequest{
-		Messages: []gemini.Message{{Role: gemini.RoleUser, Content: "halo"}},
+	resp, err := client.Chat(context.Background(), llm.ChatRequest{
+		Messages: []llm.Message{{Role: llm.RoleUser, Content: "halo"}},
 	})
 
 	require.NoError(t, err)
 	assert.Equal(t, "Halo!", resp.Content)
 	assert.Equal(t, "STOP", resp.FinishReason)
-	assert.Equal(t, gemini.Usage{InputTokens: 7, OutputTokens: 2, TotalTokens: 9}, resp.Usage)
+	assert.Equal(t, llm.Usage{InputTokens: 7, OutputTokens: 2, TotalTokens: 9}, resp.Usage)
 	require.Contains(t, gotBody, "contents")
 }
 
@@ -78,13 +79,13 @@ func TestStreamSuccess(t *testing.T) {
 	})
 
 	client := newTestClient(t, handler, 0)
-	chunks, err := client.Stream(context.Background(), gemini.ChatRequest{
-		Messages: []gemini.Message{{Role: gemini.RoleUser, Content: "halo"}},
+	chunks, err := client.Stream(context.Background(), llm.ChatRequest{
+		Messages: []llm.Message{{Role: llm.RoleUser, Content: "halo"}},
 	})
 	require.NoError(t, err)
 
 	var text strings.Builder
-	var usage *gemini.Usage
+	var usage *llm.Usage
 	var finish string
 	for chunk := range chunks {
 		require.NoError(t, chunk.Err)
@@ -117,8 +118,8 @@ func TestChatRetriesOnRateLimit(t *testing.T) {
 	})
 
 	client := newTestClient(t, handler, 2)
-	resp, err := client.Chat(context.Background(), gemini.ChatRequest{
-		Messages: []gemini.Message{{Role: gemini.RoleUser, Content: "halo"}},
+	resp, err := client.Chat(context.Background(), llm.ChatRequest{
+		Messages: []llm.Message{{Role: llm.RoleUser, Content: "halo"}},
 	})
 
 	require.NoError(t, err)
@@ -140,8 +141,8 @@ func TestStreamRetriesBeforeFirstToken(t *testing.T) {
 	})
 
 	client := newTestClient(t, handler, 2)
-	chunks, err := client.Stream(context.Background(), gemini.ChatRequest{
-		Messages: []gemini.Message{{Role: gemini.RoleUser, Content: "halo"}},
+	chunks, err := client.Stream(context.Background(), llm.ChatRequest{
+		Messages: []llm.Message{{Role: llm.RoleUser, Content: "halo"}},
 	})
 	require.NoError(t, err)
 
@@ -165,15 +166,15 @@ func TestChatDoesNotRetryBadRequest(t *testing.T) {
 	})
 
 	client := newTestClient(t, handler, 3)
-	_, err := client.Chat(context.Background(), gemini.ChatRequest{
-		Messages: []gemini.Message{{Role: gemini.RoleUser, Content: "halo"}},
+	_, err := client.Chat(context.Background(), llm.ChatRequest{
+		Messages: []llm.Message{{Role: llm.RoleUser, Content: "halo"}},
 	})
 
 	require.Error(t, err)
-	var geminiErr *gemini.Error
+	var geminiErr *llm.Error
 	require.ErrorAs(t, err, &geminiErr)
 	assert.Equal(t, 400, geminiErr.StatusCode)
-	assert.Equal(t, gemini.CodeProvider, geminiErr.Code)
+	assert.Equal(t, llm.CodeProvider, geminiErr.Code)
 	assert.False(t, geminiErr.Retryable)
 	assert.Equal(t, int32(1), attempts.Load())
 }
@@ -188,8 +189,8 @@ func TestStreamErrorAfterTokenIsReported(t *testing.T) {
 	})
 
 	client := newTestClient(t, handler, 2)
-	chunks, err := client.Stream(context.Background(), gemini.ChatRequest{
-		Messages: []gemini.Message{{Role: gemini.RoleUser, Content: "halo"}},
+	chunks, err := client.Stream(context.Background(), llm.ChatRequest{
+		Messages: []llm.Message{{Role: llm.RoleUser, Content: "halo"}},
 	})
 	require.NoError(t, err)
 
@@ -209,6 +210,6 @@ func TestStreamErrorAfterTokenIsReported(t *testing.T) {
 
 func TestChatRejectsEmptyMessages(t *testing.T) {
 	client := newTestClient(t, http.NotFoundHandler(), 0)
-	_, err := client.Chat(context.Background(), gemini.ChatRequest{})
+	_, err := client.Chat(context.Background(), llm.ChatRequest{})
 	require.Error(t, err)
 }

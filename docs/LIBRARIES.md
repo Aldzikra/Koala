@@ -9,6 +9,7 @@ Versi tidak dikunci di dokumen ini; gunakan versi stabil terbaru saat `go get`, 
 | Area | Library | Import path | Milestone |
 |---|---|---|---|
 | Go | Go 1.23+ | — | M1 |
+| LLM | Kontrak netral | `pkg/llm` (stdlib) | M1 |
 | LLM | Google Gen AI SDK | `google.golang.org/genai` | M1 |
 | LLM | Anthropic SDK | `github.com/anthropics/anthropic-sdk-go/v2` | v1 |
 | LLM | API kompatibel OpenAI | `net/http` (stdlib), `pkg/openai` | v1 |
@@ -38,9 +39,24 @@ Versi tidak dikunci di dokumen ini; gunakan versi stabil terbaru saat `go get`, 
 
 ## Detail & Alasan
 
-### LLM — `google.golang.org/genai`
-SDK resmi Google untuk Gemini (Google AI Studio & Vertex AI). Mendukung chat, streaming, dan function calling. SDK lama `github.com/google/generative-ai-go` sudah tidak direkomendasikan, jangan dipakai.
-Dibungkus di `pkg/gemini` sehingga service hanya mengenal interface `LLMProvider`.
+### LLM — `pkg/llm` + adapter provider
+
+`pkg/llm` adalah kontrak netral (tipe pesan, tool declaration, request/response,
+error, dan interface `Client`) yang hanya memakai standard library. Semua
+service bergantung pada kontrak ini, bukan pada SDK provider.
+
+Setiap provider adalah adapter tipis di atas kontrak tersebut:
+
+- `pkg/gemini` — `google.golang.org/genai`. SDK resmi Google untuk Gemini
+  (Google AI Studio & Vertex AI). Mendukung chat, streaming, dan function
+  calling. SDK lama `github.com/google/generative-ai-go` sudah tidak
+  direkomendasikan, jangan dipakai.
+- `pkg/openai` — `net/http` untuk server dengan API chat kompatibel OpenAI.
+- `pkg/anthropic` — `github.com/anthropics/anthropic-sdk-go/v2`.
+
+Adapter tidak boleh saling import, dan `pkg/llm` tidak boleh import SDK
+provider. Aturan ini ditegakkan oleh `pkg/llm/test/imports_test.go`. Pemilihan
+adapter hanya terjadi di `internal/provider`.
 
 ### CLI — Cobra + Viper
 Standar de-facto CLI Go (dipakai kubectl, gh, hugo). Cobra untuk command & flag (`koala`, `koala commit`, `koala push`), Viper untuk konfigurasi berlapis: flag > env > file (`~/.koala/config.yaml`) > default. godotenv hanya untuk development (`.env`).

@@ -10,14 +10,14 @@ import (
 
 	"github.com/aldzikra/koala/internal/assistant"
 	"github.com/aldzikra/koala/internal/tool"
-	"github.com/aldzikra/koala/pkg/gemini"
+	"github.com/aldzikra/koala/pkg/llm"
 )
 
 type writeTool struct{ runs int }
 
 func (w *writeTool) Name() string               { return "danger" }
 func (w *writeTool) Description() string        { return "changes state" }
-func (w *writeTool) Schema() *gemini.Schema     { return nil }
+func (w *writeTool) Schema() *llm.Schema        { return nil }
 func (w *writeTool) RequiresConfirmation() bool { return true }
 func (w *writeTool) Run(context.Context, json.RawMessage) (tool.Result, error) {
 	w.runs++
@@ -38,13 +38,13 @@ func TestStreamToolLoop(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			provider := &mockProvider{}
-			provider.streamFn = func(_ context.Context, req gemini.ChatRequest) (<-chan gemini.StreamChunk, error) {
-				ch := make(chan gemini.StreamChunk, 1)
+			provider.streamFn = func(_ context.Context, _ llm.ChatRequest) (<-chan llm.StreamChunk, error) {
+				ch := make(chan llm.StreamChunk, 1)
 				defer close(ch)
 				if provider.streamCalls == 1 {
-					ch <- gemini.StreamChunk{FunctionCalls: []gemini.FunctionCall{{ID: "c1", Name: "danger", ThoughtSignature: []byte("sig")}}}
+					ch <- llm.StreamChunk{FunctionCalls: []llm.ToolCall{{ID: "c1", Name: "danger", ThoughtSignature: []byte("sig")}}}
 				} else {
-					ch <- gemini.StreamChunk{Text: "done"}
+					ch <- llm.StreamChunk{Text: "done"}
 				}
 				return ch, nil
 			}

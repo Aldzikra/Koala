@@ -1,25 +1,16 @@
 package cli
 
 import (
-	"context"
-	"database/sql"
-	"encoding/json"
 	"fmt"
-	"os"
-	"path/filepath"
 	"strings"
 
 	"github.com/spf13/cobra"
 
-	"github.com/aldzikra/koala/internal/assistant"
+	"github.com/aldzikra/koala/internal/cli/app"
+	"github.com/aldzikra/koala/internal/cli/theme"
+	"github.com/aldzikra/koala/internal/cli/tui"
 	"github.com/aldzikra/koala/internal/config"
-	"github.com/aldzikra/koala/internal/llm"
-	"github.com/aldzikra/koala/internal/prompt"
-	"github.com/aldzikra/koala/internal/repository"
-	"github.com/aldzikra/koala/internal/session"
-	"github.com/aldzikra/koala/internal/tool"
 	"github.com/aldzikra/koala/internal/version"
-	"github.com/aldzikra/koala/pkg/logger"
 )
 
 type globalOptions struct {
@@ -36,37 +27,6 @@ type globalOptions struct {
 
 var opts globalOptions
 
-// app bundles the long-lived dependencies of one CLI invocation.
-type app struct {
-	// Cfg and Confirms are exported so tests can build a bare App.
-	Cfg       *config.Config
-	assistant *assistant.Service
-	sessions  *session.Service
-	db        *sql.DB
-	files     []string
-	repoRoot  string
-	Confirms  chan confirmRequest
-	provider  *llm.Switch
-	repo      *repository.Service
-	tools     *tool.Service
-}
-
-// confirmRequest asks the UI goroutine to approve a tool call.
-type confirmRequest struct {
-	tool  string
-	args  json.RawMessage
-	reply chan bool
-	slash string // the command that asked, when it was not the model
-}
-
-// Close releases the database handle.
-func (a *app) Close() error {
-	if a == nil || a.db == nil {
-		return nil
-	}
-	return a.db.Close()
-}
-
 func newRootCmd() *cobra.Command {
 	cmd := &cobra.Command{
 		Use:           "koala [message]",
@@ -76,42 +36,7 @@ func newRootCmd() *cobra.Command {
 		Version:       version.Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := loadConfig(cmd)
-			if err != nil {
-				return err
-			}
-			if !cfg.Ready() && isInteractive() {
-				printSystem("Welcome to Koala. Connect an AI provider; you only need to do this once.")
-				if err := connect(cmd.Context(), cfg, authOptions{provider: opts.provider, model: opts.model}); err != nil {
-					return err
-				}
-				if cfg, err = loadConfig(cmd); err != nil {
-					return err
-				}
-			}
-			application, err := buildApp(cmd.Context(), cfg)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = application.Close() }()
-
-			if len(args) > 0 {
-				return runOnce(cmd.Context(), application, strings.Join(args, " "))
-			}
-			if !isInteractive() && strings.EqualFold(cfg.UI.Layout, "split") {
-				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), furS.Render("split layout needs a terminal; using inline"))
-			}
-			if isInteractive() {
-				clearTerminal()
-				if err := runTUI(cmd.Context(), application); err != nil {
-					return err
-				}
-				printSystem("bye ʕ•ᴥ•ʔ")
-				return nil
-			}
-			return runREPL(cmd.Context(), application)
-		},
+		RunE:          runRoot,
 	}
 	cmd.SetVersionTemplate("koala {{.Version}}\n")
 
@@ -128,6 +53,43 @@ func newRootCmd() *cobra.Command {
 
 	cmd.AddCommand(newAuthCmd(), newProviderCmd(), newModelCmd(), newConfigCmd(), newVersionCmd(), newCommitCmd(), newPushCmd(), newPullCmd())
 	return cmd
+}
+
+func runRoot(cmd *cobra.Command, args []string) error {
+	cfg, err := loadConfig(cmd)
+	if err != nil {
+		return err
+	}
+	if !cfg.Ready() && isInteractive() {
+		printSystem("Welcome to Koala. Connect an AI provider; you only need to do this once.")
+		if err := connect(cmd.Context(), cfg, authOptions{provider: opts.provider, model: opts.model}); err != nil {
+			return err
+		}
+		if cfg, err = loadConfig(cmd); err != nil {
+			return err
+		}
+	}
+	application, err := app.Build(cmd.Context(), cfg, opts.files...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = application.Close() }()
+
+	if len(args) > 0 {
+		return runOnce(cmd.Context(), application, strings.Join(args, " "))
+	}
+	if !isInteractive() && strings.EqualFold(cfg.UI.Layout, "split") {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), theme.Styles.Fur.Render("split layout needs a terminal; using inline"))
+	}
+	if isInteractive() {
+		clearTerminal()
+		if err := tui.Run(cmd.Context(), application, tui.Options{Settings: settingsRunner(application)}); err != nil {
+			return err
+		}
+		printSystem("bye ʕ•ᴥ•ʔ")
+		return nil
+	}
+	return runREPL(cmd.Context(), application)
 }
 
 func loadConfig(cmd *cobra.Command) (*config.Config, error) {
@@ -151,115 +113,99 @@ func loadConfig(cmd *cobra.Command) (*config.Config, error) {
 	return cfg, nil
 }
 
-func buildApp(ctx context.Context, cfg *config.Config) (*app, error) {
-	if err := cfg.ValidateForChat(); err != nil {
-		return nil, err
-	}
-
-	log := logger.New(cfg.Log.Level, cfg.Log.Format)
-
-	db, err := session.Open(cfg.DB.Path)
-	if err != nil {
-		return nil, err
-	}
-
-	promptSvc, err := prompt.NewService(cfg.Prompts.Dir)
-	if err != nil {
-		_ = db.Close()
-		return nil, err
-	}
-
-	client, err := llm.New(ctx, cfg)
-	if err != nil {
-		_ = db.Close()
-		return nil, err
-	}
-
-	repoRoot := resolveRepoRoot(cfg)
-	repoSvc := repository.NewService(repository.Options{})
-	toolSvc := tool.NewDefaultService(repoRoot, repoSvc, tool.GitOpsPolicy{
-		AllowDestructive:  cfg.Git.AllowDestructive,
-		ProtectedBranches: cfg.Git.ProtectedBranches,
-	})
-	setProtectedBranches(cfg.Git.ProtectedBranches)
-
-	provider := llm.NewSwitch(client)
-	confirms := make(chan confirmRequest)
-	sessionSvc := session.NewService(session.NewRepository(db))
-	assistantSvc := assistant.NewService(
-		provider,
-		sessionSvc,
-		promptSvc,
-		repoSvc,
-		assistant.Options{
-			Tools:    toolSvc,
-			ToolRoot: repoRoot,
-			ConfirmationPrompt: func(ctx context.Context, toolName string, args json.RawMessage) bool {
-				return askUser(ctx, confirms, confirmRequest{tool: toolName, args: args})
-			},
+func newVersionCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "version",
+		Short: "Print the Koala version",
+		Args:  cobra.NoArgs,
+		Run: func(_ *cobra.Command, _ []string) {
+			fmt.Printf("koala %s\n", version.Version)
 		},
-		log,
-	)
-
-	return &app{
-		Cfg:       cfg,
-		assistant: assistantSvc,
-		sessions:  sessionSvc,
-		db:        db,
-		repoRoot:  repoRoot,
-		Confirms:  confirms,
-		repo:      repoSvc,
-		tools:     toolSvc,
-		provider:  provider,
-		files:     append([]string(nil), opts.files...),
-	}, nil
-}
-
-// askUser hands a permission request to the UI and waits for the answer.
-func askUser(ctx context.Context, confirms chan<- confirmRequest, req confirmRequest) bool {
-	req.reply = make(chan bool, 1)
-	select {
-	case confirms <- req:
-	case <-ctx.Done():
-		return false
-	}
-	select {
-	case ok := <-req.reply:
-		return ok
-	case <-ctx.Done():
-		return false
 	}
 }
 
-func resolveRepoRoot(cfg *config.Config) string {
-	root := cfg.RepoRoot
-	if root == "" {
-		root, _ = os.Getwd()
+func newConfigCmd() *cobra.Command {
+	return &cobra.Command{
+		Use:   "config [show|get|set]",
+		Short: "Show or update Koala configuration",
+		Long:  "Without arguments, prints the effective configuration with secrets redacted.",
+		Args:  cobra.ArbitraryArgs,
+		RunE: func(cmd *cobra.Command, args []string) error {
+			if len(args) == 0 {
+				return showConfig(cmd)
+			}
+			switch args[0] {
+			case "show":
+				if len(args) != 1 {
+					return fmt.Errorf("usage: koala config show")
+				}
+				return showConfig(cmd)
+			case "get":
+				if len(args) != 2 {
+					return fmt.Errorf("usage: koala config get <key>")
+				}
+				return getConfig(cmd, args[1])
+			case "set":
+				if len(args) != 3 {
+					return fmt.Errorf("usage: koala config set <key> <value>")
+				}
+				return setConfig(cmd, args[1], args[2])
+			default:
+				return fmt.Errorf("unknown config command %q (use show, get, or set)", args[0])
+			}
+		},
 	}
-	if abs, err := filepath.Abs(root); err == nil {
-		return abs
-	}
-	return root
 }
 
-// reload picks up a provider, key or model saved by a subcommand. One-run flags
-// no longer apply: the user has just chosen something else.
-func (a *app) reload(ctx context.Context) error {
-	cfg, err := config.Load(config.Options{
-		ConfigPath: a.Cfg.ConfigFile,
-		Flags:      map[string]string{"repo_root": a.Cfg.RepoRoot, "log.level": a.Cfg.Log.Level},
-	})
+func showConfig(cmd *cobra.Command) error {
+	cfg, err := loadConfig(cmd)
 	if err != nil {
 		return err
 	}
-	if err := cfg.ValidateForChat(); err != nil {
-		return err
-	}
-	client, err := llm.New(ctx, cfg)
+	out, err := cfg.JSON()
 	if err != nil {
 		return err
 	}
-	a.provider.Set(client)
-	a.Cfg = cfg
+	fmt.Println(out)
+	if isTerminal() {
+		printSystem("config file: " + cfg.ConfigFile)
+	}
 	return nil
 }
+
+func getConfig(cmd *cobra.Command, key string) error {
+	if !config.IsKnownKey(key) {
+		return fmt.Errorf("unknown config key %q", key)
+	}
+	cfg, err := loadConfig(cmd)
+	if err != nil {
+		return err
+	}
+	value, ok := cfg.Value(key)
+	if !ok {
+		return fmt.Errorf("unknown config key %q", key)
+	}
+	fmt.Println(value)
+	return nil
+}
+
+func setConfig(_ *cobra.Command, key, value string) error {
+	if !config.IsKnownKey(key) {
+		return fmt.Errorf("unknown config key %q", key)
+	}
+	path := opts.configPath
+	if path == "" {
+		path = config.DefaultPath()
+	}
+	if err := config.SetInFile(path, key, value); err != nil {
+		return err
+	}
+	printSuccess(fmt.Sprintf("set %s in %s", key, path))
+	return nil
+}
+
+// Execute runs the koala command line.
+func Execute() error { return newRootCmd().Execute() }
+
+// PrintError writes a redacted error to stderr.
+func PrintError(message string) { printError(message) }

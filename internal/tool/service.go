@@ -7,8 +7,8 @@ import (
 	"sort"
 
 	"github.com/aldzikra/koala/internal/repository"
-	"github.com/aldzikra/koala/pkg/gemini"
 	"github.com/aldzikra/koala/pkg/git"
+	"github.com/aldzikra/koala/pkg/llm"
 	"github.com/aldzikra/koala/prompts"
 )
 
@@ -61,10 +61,10 @@ func NewDefaultService(repoRoot string, repoSvc *repository.Service, policies ..
 }
 
 // Declarations returns Gemini tool declarations for all registered tools.
-func (s *Service) Declarations() []gemini.ToolDeclaration {
-	var decls []gemini.ToolDeclaration
+func (s *Service) Declarations() []llm.ToolDeclaration {
+	var decls []llm.ToolDeclaration
 	for _, t := range s.tools {
-		decls = append(decls, gemini.ToolDeclaration{
+		decls = append(decls, llm.ToolDeclaration{
 			Name:        t.Name(),
 			Description: t.Description(),
 			Parameters:  t.Schema(),

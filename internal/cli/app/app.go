@@ -1,0 +1,147 @@
+// Package app wires the long-lived dependencies of one CLI invocation.
+package app
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"log/slog"
+	"os"
+	"path/filepath"
+
+	"github.com/aldzikra/koala/internal/assistant"
+	"github.com/aldzikra/koala/internal/cli/render"
+	"github.com/aldzikra/koala/internal/config"
+	"github.com/aldzikra/koala/internal/prompt"
+	"github.com/aldzikra/koala/internal/provider"
+	"github.com/aldzikra/koala/internal/repository"
+	"github.com/aldzikra/koala/internal/session"
+	"github.com/aldzikra/koala/internal/tool"
+	"github.com/aldzikra/koala/pkg/logger"
+)
+
+// App bundles the long-lived dependencies of one CLI invocation.
+type App struct {
+	Cfg       *config.Config
+	Assistant *assistant.Service
+	Sessions  *session.Service
+	DB        *sql.DB
+	Files     []string
+	RepoRoot  string
+	Confirms  chan ConfirmRequest
+	Provider  *provider.Switch
+	Repo      *repository.Service
+	Tools     *tool.Service
+}
+
+// Close releases the database handle.
+func (a *App) Close() error {
+	if a == nil || a.DB == nil {
+		return nil
+	}
+	return a.DB.Close()
+}
+
+// Build wires the CLI services from cfg.
+func Build(ctx context.Context, cfg *config.Config, files ...string) (*App, error) {
+	if err := cfg.ValidateForChat(); err != nil {
+		return nil, err
+	}
+
+	log := logger.New(cfg.Log.Level, cfg.Log.Format)
+	db, err := session.Open(cfg.DB.Path)
+	if err != nil {
+		return nil, err
+	}
+
+	application, err := buildApp(ctx, cfg, db, log, files)
+	if err != nil {
+		_ = db.Close()
+		return nil, err
+	}
+	return application, nil
+}
+
+func buildApp(ctx context.Context, cfg *config.Config, db *sql.DB, log *slog.Logger, files []string) (*App, error) {
+	promptSvc, err := prompt.NewService(cfg.Prompts.Dir)
+	if err != nil {
+		return nil, err
+	}
+	client, err := provider.New(ctx, cfg)
+	if err != nil {
+		return nil, err
+	}
+
+	repoRoot := ResolveRepoRoot(cfg)
+	repoSvc := repository.NewService(repository.Options{})
+	toolSvc := tool.NewDefaultService(repoRoot, repoSvc, tool.GitOpsPolicy{
+		AllowDestructive:  cfg.Git.AllowDestructive,
+		ProtectedBranches: cfg.Git.ProtectedBranches,
+	})
+	render.SetProtectedBranches(cfg.Git.ProtectedBranches)
+
+	clientSwitch := provider.NewSwitch(client)
+	confirms := make(chan ConfirmRequest)
+	sessionSvc := session.NewService(session.NewRepository(db))
+	assistantSvc := assistant.NewService(
+		clientSwitch,
+		sessionSvc,
+		promptSvc,
+		repoSvc,
+		assistant.Options{
+			Tools:    toolSvc,
+			ToolRoot: repoRoot,
+			ConfirmationPrompt: func(ctx context.Context, toolName string, args json.RawMessage) bool {
+				return AskUser(ctx, confirms, ConfirmRequest{Tool: toolName, Args: args})
+			},
+		},
+		log,
+	)
+
+	return &App{
+		Cfg:       cfg,
+		Assistant: assistantSvc,
+		Sessions:  sessionSvc,
+		DB:        db,
+		RepoRoot:  repoRoot,
+		Confirms:  confirms,
+		Repo:      repoSvc,
+		Tools:     toolSvc,
+		Provider:  clientSwitch,
+		Files:     append([]string(nil), files...),
+	}, nil
+}
+
+// ResolveRepoRoot returns the absolute repository root used as chat context.
+func ResolveRepoRoot(cfg *config.Config) string {
+	root := cfg.RepoRoot
+	if root == "" {
+		root, _ = os.Getwd()
+	}
+	if abs, err := filepath.Abs(root); err == nil {
+		return abs
+	}
+	return root
+}
+
+// Reload picks up a provider, key or model saved by a subcommand. One-run flags
+// no longer apply: the user has just chosen something else.
+func (a *App) Reload(ctx context.Context) error {
+	cfg, err := config.Load(config.Options{
+		ConfigPath: a.Cfg.ConfigFile,
+		Flags:      map[string]string{"repo_root": a.Cfg.RepoRoot, "log.level": a.Cfg.Log.Level},
+	})
+	if err != nil {
+		return err
+	}
+	if err := cfg.ValidateForChat(); err != nil {
+		return err
+	}
+	client, err := provider.New(ctx, cfg)
+	if err != nil {
+		return err
+	}
+	a.Provider.Set(client)
+	a.Cfg = cfg
+	return nil
+}

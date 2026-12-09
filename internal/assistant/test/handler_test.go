@@ -14,7 +14,7 @@ import (
 
 	"github.com/aldzikra/koala/internal/assistant"
 	"github.com/aldzikra/koala/internal/repository"
-	"github.com/aldzikra/koala/pkg/gemini"
+	"github.com/aldzikra/koala/pkg/llm"
 	"github.com/aldzikra/koala/pkg/middleware"
 )
 
@@ -52,10 +52,10 @@ func postMessage(t *testing.T, router http.Handler, body any) *httptest.Response
 
 func TestHandlerNonStreamSuccess(t *testing.T) {
 	provider := &mockProvider{
-		chatFn: func(_ context.Context, _ gemini.ChatRequest) (gemini.ChatResponse, error) {
-			return gemini.ChatResponse{
+		chatFn: func(_ context.Context, _ llm.ChatRequest) (llm.ChatResponse, error) {
+			return llm.ChatResponse{
 				Content: "Halo!",
-				Usage:   gemini.Usage{InputTokens: 4, OutputTokens: 2, TotalTokens: 6},
+				Usage:   llm.Usage{InputTokens: 4, OutputTokens: 2, TotalTokens: 6},
 			}, nil
 		},
 	}
@@ -97,8 +97,8 @@ func TestHandlerNonStreamSuccess(t *testing.T) {
 
 func TestHandlerContextFiles(t *testing.T) {
 	provider := &mockProvider{
-		chatFn: func(_ context.Context, _ gemini.ChatRequest) (gemini.ChatResponse, error) {
-			return gemini.ChatResponse{Content: "ok"}, nil
+		chatFn: func(_ context.Context, _ llm.ChatRequest) (llm.ChatResponse, error) {
+			return llm.ChatResponse{Content: "ok"}, nil
 		},
 	}
 	repo := &fakeRepo{files: map[string]repository.FileContent{
@@ -180,19 +180,19 @@ func TestHandlerProviderErrors(t *testing.T) {
 	}{
 		{
 			name:       "provider",
-			err:        &gemini.Error{StatusCode: 500, Code: gemini.CodeProvider, Message: "boom"},
+			err:        &llm.Error{StatusCode: 500, Code: llm.CodeProvider, Message: "boom"},
 			wantStatus: http.StatusBadGateway,
 			wantCode:   "PROVIDER_ERROR",
 		},
 		{
 			name:       "rate limited",
-			err:        &gemini.Error{StatusCode: 429, Code: gemini.CodeRateLimited, Message: "slow down"},
+			err:        &llm.Error{StatusCode: 429, Code: llm.CodeRateLimited, Message: "slow down"},
 			wantStatus: http.StatusTooManyRequests,
 			wantCode:   "RATE_LIMITED",
 		},
 		{
 			name:       "timeout",
-			err:        &gemini.Error{Code: gemini.CodeTimeout, Message: "too slow"},
+			err:        &llm.Error{Code: llm.CodeTimeout, Message: "too slow"},
 			wantStatus: http.StatusGatewayTimeout,
 			wantCode:   "TIMEOUT",
 		},
@@ -200,8 +200,8 @@ func TestHandlerProviderErrors(t *testing.T) {
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
 			provider := &mockProvider{
-				chatFn: func(_ context.Context, _ gemini.ChatRequest) (gemini.ChatResponse, error) {
-					return gemini.ChatResponse{}, tt.err
+				chatFn: func(_ context.Context, _ llm.ChatRequest) (llm.ChatResponse, error) {
+					return llm.ChatResponse{}, tt.err
 				},
 			}
 			router := newTestRouter(t, provider)
@@ -221,12 +221,12 @@ func TestHandlerProviderErrors(t *testing.T) {
 
 func TestHandlerStreamSuccess(t *testing.T) {
 	provider := &mockProvider{
-		streamFn: func(_ context.Context, _ gemini.ChatRequest) (<-chan gemini.StreamChunk, error) {
-			usage := gemini.Usage{InputTokens: 2, OutputTokens: 2}
+		streamFn: func(_ context.Context, _ llm.ChatRequest) (<-chan llm.StreamChunk, error) {
+			usage := llm.Usage{InputTokens: 2, OutputTokens: 2}
 			return streamChunks(
-				gemini.StreamChunk{Text: "Ha"},
-				gemini.StreamChunk{Text: "lo"},
-				gemini.StreamChunk{Usage: &usage},
+				llm.StreamChunk{Text: "Ha"},
+				llm.StreamChunk{Text: "lo"},
+				llm.StreamChunk{Usage: &usage},
 			), nil
 		},
 	}
@@ -249,8 +249,8 @@ func TestHandlerStreamSuccess(t *testing.T) {
 
 func TestHandlerStreamError(t *testing.T) {
 	provider := &mockProvider{
-		streamFn: func(_ context.Context, _ gemini.ChatRequest) (<-chan gemini.StreamChunk, error) {
-			return nil, &gemini.Error{Code: gemini.CodeProvider, Message: "boom"}
+		streamFn: func(_ context.Context, _ llm.ChatRequest) (<-chan llm.StreamChunk, error) {
+			return nil, &llm.Error{Code: llm.CodeProvider, Message: "boom"}
 		},
 	}
 	router := newTestRouter(t, provider)

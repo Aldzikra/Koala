@@ -1,9 +1,9 @@
-.PHONY: install uninstall coverage-check all build test lint run fmt tidy clean cover
+.PHONY: install uninstall coverage-check all build test lint run fmt tidy clean cover golden golden-update
 
 GO        ?= go
 BIN_DIR   := bin
 PREFIX    ?= $(HOME)/.local
-VERSION   ?= 1.1.0
+VERSION   ?= 1.2.0
 LDFLAGS   := -s -w -X github.com/aldzikra/koala/internal/version.Version=$(VERSION)
 
 all: test build
@@ -31,12 +31,17 @@ cover:
 	$(GO) test ./... -coverprofile=coverage.out
 	$(GO) tool cover -func=coverage.out | tail -1
 
+golden:
+	$(GO) test ./internal/cli/tui -run Golden -count=1
+
+golden-update:
+	$(GO) test ./internal/cli/tui -run Golden -count=1 -update
+
 coverage-check:
-	@for p in assistant session repository tool prompt; do \
-		pct=$$($(GO) test ./internal/$$p/test -coverpkg=./internal/$$p | sed -n 's/.*coverage: \([0-9.]*\)%.*/\1/p'); \
-		echo "$$p: $${pct:-0}%"; \
-		awk -v p="$${pct:-0}" 'BEGIN { exit !(p >= 70) }' || { echo "$$p is below 70%"; exit 1; }; \
-	done
+	$(GO) test ./... -coverpkg=./... -coverprofile=coverage.out
+	@total=$$($(GO) tool cover -func=coverage.out | tail -1 | awk '{print $$NF}' | tr -d '%'); \
+	echo "total: $${total:-0}%"; \
+	awk -v p="$${total:-0}" 'BEGIN { exit !(p >= 72) }' || { echo "total coverage is below 72%"; exit 1; }
 
 lint:
 	@command -v golangci-lint >/dev/null 2>&1 || { \

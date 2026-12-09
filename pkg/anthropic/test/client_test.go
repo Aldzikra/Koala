@@ -13,7 +13,7 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/aldzikra/koala/pkg/anthropic"
-	"github.com/aldzikra/koala/pkg/gemini"
+	"github.com/aldzikra/koala/pkg/llm"
 )
 
 func event(w io.Writer, kind, data string) {
@@ -56,12 +56,12 @@ func TestToolRoundTrip(t *testing.T) {
 		bodies = append(bodies, string(body))
 		answer(w, "tool_use")
 	})
-	req := gemini.ChatRequest{
+	req := llm.ChatRequest{
 		SystemInstruction: "sys",
-		Messages:          []gemini.Message{{Role: gemini.RoleUser, Content: "hi"}},
-		Tools: []gemini.ToolDeclaration{{Name: "git_add", Description: "d", Parameters: &gemini.Schema{
-			Type: gemini.SchemaObject, Required: []string{"paths"},
-			Properties: map[string]*gemini.Schema{"paths": {Type: gemini.SchemaArray, Items: &gemini.Schema{Type: gemini.SchemaString}}},
+		Messages:          []llm.Message{{Role: llm.RoleUser, Content: "hi"}},
+		Tools: []llm.ToolDeclaration{{Name: "git_add", Description: "d", Parameters: &llm.Schema{
+			Type: llm.SchemaObject, Required: []string{"paths"},
+			Properties: map[string]*llm.Schema{"paths": {Type: llm.SchemaArray, Items: &llm.Schema{Type: llm.SchemaString}}},
 		}}, {Name: "git_status"}},
 	}
 	resp, err := c.Chat(context.Background(), req)
@@ -74,8 +74,8 @@ func TestToolRoundTrip(t *testing.T) {
 	assert.NotContains(t, bodies[0], `"thinking"`)
 
 	req.Messages = append(req.Messages,
-		gemini.Message{Role: gemini.RoleModel, Content: resp.Content, FunctionCalls: resp.FunctionCalls},
-		gemini.Message{Role: gemini.RoleUser, FunctionResponses: []gemini.FunctionResponse{{ID: "t1", Response: map[string]any{"error": "no"}}}})
+		llm.Message{Role: llm.RoleAssistant, Content: resp.Content, FunctionCalls: resp.FunctionCalls},
+		llm.Message{Role: llm.RoleUser, FunctionResponses: []llm.ToolResult{{ID: "t1", Response: map[string]any{"error": "no"}}}})
 	_, err = c.Chat(context.Background(), req)
 	require.NoError(t, err)
 
@@ -96,7 +96,7 @@ func TestToolRoundTrip(t *testing.T) {
 func TestBrokenAnswersRunNoTools(t *testing.T) {
 	for _, stop := range []string{"max_tokens", "refusal"} {
 		c := newClient(t, func(w http.ResponseWriter, _ *http.Request) { answer(w, stop) })
-		chunks, err := c.Stream(context.Background(), gemini.ChatRequest{Messages: []gemini.Message{{Role: gemini.RoleUser, Content: "hi"}}})
+		chunks, err := c.Stream(context.Background(), llm.ChatRequest{Messages: []llm.Message{{Role: llm.RoleUser, Content: "hi"}}})
 		require.NoError(t, err)
 		failed := false
 		for chunk := range chunks {
@@ -120,8 +120,8 @@ func TestErrorsAndModels(t *testing.T) {
 	models, err := c.Models(context.Background())
 	require.NoError(t, err)
 	assert.Equal(t, []string{"claude-a"}, models)
-	_, err = c.Chat(context.Background(), gemini.ChatRequest{Messages: []gemini.Message{{Role: gemini.RoleUser, Content: "hi"}}})
-	var failure *gemini.Error
+	_, err = c.Chat(context.Background(), llm.ChatRequest{Messages: []llm.Message{{Role: llm.RoleUser, Content: "hi"}}})
+	var failure *llm.Error
 	require.ErrorAs(t, err, &failure)
 	assert.Equal(t, 401, failure.StatusCode)
 	assert.Equal(t, "invalid x-api-key", failure.Message)

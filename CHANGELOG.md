@@ -1,0 +1,69 @@
+# Changelog
+
+All notable changes to Koala are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [1.2.0] - 2026-12-09
+
+This release is an internal refactor. User-facing behaviour, CLI output, API
+responses, and stored sessions are unchanged; the TUI golden transcripts are
+byte-identical to 1.1.0.
+
+### Added
+
+- Provider-neutral `pkg/llm` contract (`Message`, `ToolCall`, `Schema`,
+  `StreamChunk`, `Error`, `Client`) with Gemini, OpenAI-compatible, and
+  Anthropic adapters built on top of it.
+- `internal/provider` factory and a runtime provider switch, so the active
+  provider can change without restarting Koala.
+- Enforced lint and architecture rules: function length, cyclomatic and
+  cognitive complexity, nesting, `revive` doc/parameter checks, and `depguard`
+  import boundaries.
+- `internal/archtest` 400-line file guard with a small justified allowlist for
+  data tables.
+- `docs/CONTRIBUTING.md` and extension guides for adding a tool, a provider,
+  and a tool-output formatter.
+
+### Changed
+
+- Shared LLM settings moved from `gemini.*` to `llm.*`, with `KOALA_LLM_*`
+  environment variables. The old `gemini.*` keys and `KOALA_GEMINI_*` variables
+  still work as fallbacks and print one deprecation warning per process.
+- Internal packages split by responsibility: `projectscan` out of the tool
+  package, provider adapters out of the old `internal/llm`, and focused files
+  for assistant streaming, config values, repository reads, and CLI
+  theme/render/app/TUI.
+- `make coverage-check` now requires at least 72% total statement coverage.
+
+### Fixed
+
+- `pkg/llm` error classification is now fully covered, including rate limits,
+  timeouts, cancellation, and wrapped provider errors.
+
+## [1.1.0] - 2026-12-07
+
+### Added
+
+- Night Fur palette and eucalyptus canopy redesign.
+- Contextual status phrases with `ui.status_lang` (`en`, `id`, `mix`).
+- Split layout with a sidebar for branch, changes, plan, and context.
+- `/copy` command.
+- Markdown tables and styling in the transcript.
+- Per-tool output colouring by activity category.
+- `readme_generate` tool.
+- Bright tool palette plus git-orange accents and vivid diff colours.
+
+### Changed
+
+- Split layout uses rounded message cards and rim borders without background
+  fills.
+- Logo, wordmark, and demo assets recoloured to match the Night Fur palette.
+
+### Fixed
+
+- `git_ops` behaviour and tool schema aligned with the documented spec.
+
+[1.2.0]: https://github.com/aldzikra/koala/compare/v1.1.0...v1.2.0
+[1.1.0]: https://github.com/aldzikra/koala/compare/v1.0.0...v1.1.0

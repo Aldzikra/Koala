@@ -6,6 +6,8 @@ import (
 	"os"
 	"strings"
 
+	"github.com/aldzikra/koala/internal/cli/render"
+	"github.com/aldzikra/koala/internal/cli/theme"
 	tea "github.com/charmbracelet/bubbletea"
 	"github.com/charmbracelet/x/ansi"
 )
@@ -98,16 +100,16 @@ func (p *picker) View() string {
 	if p.done {
 		return ""
 	}
-	out := []string{earB.Render(p.title) + "  " + furS.Render(p.query+"▏")}
+	out := []string{theme.Styles.EarBold.Render(p.title) + "  " + theme.Styles.Fur.Render(p.query+"▏")}
 	start := max(0, min(p.cursor-pickerRows+1, len(p.shown)-pickerRows))
 	for i := start; i < min(start+pickerRows, len(p.shown)); i++ {
-		label := ansi.Truncate(sanitize(p.shown[i].label), max(termWidth()-5, 10), "…")
+		label := ansi.Truncate(render.Sanitize(p.shown[i].label), max(termWidth()-5, 10), "…")
 		if i == p.cursor {
-			out = append(out, earB.Render(" › "+label))
+			out = append(out, theme.Styles.EarBold.Render(" › "+label))
 		} else {
 			out = append(out, "   "+label)
 		}
 	}
-	return strings.Join(append(out, furS.Render(fmt.Sprintf(
+	return strings.Join(append(out, theme.Styles.Fur.Render(fmt.Sprintf(
 		"   %d of %d · type to filter · ↑↓ · enter · esc", len(p.shown), len(p.all)))), "\n") + "\n"
 }
