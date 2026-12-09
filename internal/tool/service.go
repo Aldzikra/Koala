@@ -70,6 +70,7 @@ func NewDefaultServiceWithConfig(repoRoot string, repoSvc *repository.Service, c
 		NewGitPull(gitClient),
 		NewGitOps(gitClient, policy),
 		NewReadme(repoRoot, repoSvc, gitClient, prompts.FS),
+		NewWorkflowGenerate(repoRoot, repoSvc, gitClient, prompts.FS),
 	}
 	if cfg.GitHub.Client != nil {
 		tools = append(tools, NewGitHubOps(cfg.GitHub.Client, gitClient, GitHubOptions{

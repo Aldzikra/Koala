@@ -6,5 +6,5 @@ import "embed"
 
 // FS contains the bundled prompt templates.
 //
-//go:embed *.md readme/*.md
+//go:embed *.md readme/*.md workflows/*.yml
 var FS embed.FS

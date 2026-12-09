@@ -798,6 +798,68 @@
     }
   },
   {
+    "Name": "workflow_generate",
+    "Description": "Generate GitHub Actions workflows from repository facts: scan plans ci, pr-checks, and release files, then write validates YAML and previews the diff (write requires confirmation)",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": {
+        "matrix_os": {
+          "Type": "ARRAY",
+          "Description": "Run jobs on this OS matrix, for example ubuntu-latest, windows-latest (default: ubuntu-latest only)",
+          "Properties": null,
+          "Items": {
+            "Type": "STRING",
+            "Description": "",
+            "Properties": null,
+            "Items": null,
+            "Enum": null,
+            "Required": null
+          },
+          "Enum": null,
+          "Required": null
+        },
+        "mode": {
+          "Type": "STRING",
+          "Description": "scan plans the files; write saves them",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "scan",
+            "write"
+          ],
+          "Required": null
+        },
+        "overwrite": {
+          "Type": "BOOLEAN",
+          "Description": "Replace an existing workflow file (default false)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "workflow": {
+          "Type": "STRING",
+          "Description": "Workflow to write: ci (default), pr-checks, release, or all",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "ci",
+            "pr-checks",
+            "release",
+            "all"
+          ],
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": [
+        "mode"
+      ]
+    }
+  },
+  {
     "Name": "write_file",
     "Description": "Write file content to the repository sandbox (requires confirmation)",
     "Parameters": {
