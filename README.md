@@ -215,15 +215,15 @@ Several providers can be connected at once, each with its own key and model. Pic
 On a terminal at least 100 columns wide, Koala opens a full-screen split layout:
 
 ```text
- koala │ main +2 ~3 -1 │ gemini-2.5-pro │ 12.4k tok │ ask        ctrl+b sidebar · ctrl+o output
+ koala │ main  A2 M3 U1 D0 │ gemini-2.5-pro │ 12.4k tok │ ask        ctrl+b sidebar · ctrl+o output
  you › split my changes into clean commits                       │ BRANCH
                                                                   │ feat/refresh → origin
  koala › There are 3 groups of changes.                           │ ↑2 ↓0 · base main
    ├─ [git] ops analyze_diff                                      │
-   │    4 files · +118 -14 · code                                 │ CHANGES  staged 2 · work 2
-   ├─ [git] ops split_commits                                     │ S A internal/auth/refresh.go
-   │    3 commits planned                                         │   M docs/API.md
-   └─ done in 3s · 2 tools                                        │
+   │    4 files · +118 -14 · code                                 │ CHANGES  2 staged · 3 changed · 1 untracked
+   ├─ [git] ops split_commits                                     │   M internal/auth/refresh.go
+   │    3 commits planned                                         │  ±M docs/API.md
+   └─ done in 3s · 2 tools                                        │ U  notes.txt
                                                                   │ PLAN
  [  =  ] Pruning branches… (4s · esc to interrupt)                │ [x] analyze diff
                                                                   │ [>] commit 1/3 feat(auth)
@@ -232,9 +232,10 @@ On a terminal at least 100 columns wide, Koala opens a full-screen split layout:
   ? help · / commands · @ files · shift+tab mode · ctrl+b sidebar
 ```
 
-- **Status bar:** branch with staged, modified and deleted counts, the model, tokens used and the permission mode.
+- **Status bar:** branch with `A` added, `M` modified, `U` untracked and `D` deleted counts, the model, tokens used and the permission mode. The letters keep the same colours as the sidebar.
 - **Conversation:** your messages after `you ›`, answers after `koala ›`, and every tool call as a branch of a tree, with its result underneath. The thinking line names what Koala is doing, such as reading files, committing or pushing.
-- **Sidebar:** `BRANCH` (upstream, ahead and behind), `CHANGES` (staged and working files), `PLAN` (the steps of the current task, ticked off as they finish) and `CONTEXT` (token use and the number of safety backups Koala made before risky Git actions). `ctrl+b` hides it.
+- **Sidebar:** `BRANCH` (upstream, ahead and behind), `CHANGES` (files with their display letter), `PLAN` (the steps of the current task, ticked off as they finish) and `CONTEXT` (token use and the number of safety backups Koala made before risky Git actions). `ctrl+b` hides it.
+- **File status:** `U` untracked, `M` modified, `A` added, `D` deleted, `R`/`C` renamed or copied, and `!` a merge conflict. `±` marks a file that is only partly staged, and a fully staged file has its letter underlined. A file whose status just changed is highlighted for two seconds. The sidebar, `git_status` and `analyze_diff` all use these letters.
 - **Permission card:** anything that changes files or Git state opens a card with a preview or diff. Answer with `y` (allow), `t` (always for this tool), `a` (allow all) or `n` (no, and tell Koala what to do instead).
 
 The split layout uses the terminal's alternate screen, so scroll the conversation with `pgup`/`pgdn` or the mouse wheel; hold `shift` to select text with the mouse, or use `/copy`. When you exit, the last answer is printed back to your normal terminal. Narrow terminals and `ui.layout: inline` keep the conversation in your regular scrollback instead.
@@ -316,14 +317,19 @@ Priority, highest first: flags → environment → `~/.koala/config.yaml` → de
 | `KOALA_PROMPTS_DIR` | built in | Folder with a custom `default.md` system prompt |
 | `KOALA_UI_STATUS_LANG` | `en` | Thinking phrase language: `en`, `id`, or `mix` |
 | `KOALA_UI_LAYOUT` | `auto` | Interface layout: `auto`, `split`, or `inline` |
+| `KOALA_UI_WATCH` | `true` | Watch the repository and refresh the sidebar live |
+| `KOALA_UI_WATCH_DEBOUNCE` | `300ms` | Debounce window for filesystem events |
+| `KOALA_UI_WATCH_POLL` | `2s` | Polling interval when filesystem watching is unavailable |
 | `KOALA_ENV_FILE` | – | Env file to load, for development |
 
 For Gemini, `GEMINI_API_KEY` and `GOOGLE_API_KEY` also override the saved key.
-The same settings are available in the config file as `ui.status_lang` and `ui.layout`.
+The same settings are available in the config file as `ui.status_lang`, `ui.layout`, `ui.watch`, `ui.watch_debounce` and `ui.watch_poll`.
 
 Shared model settings live under `llm.*` (or the `KOALA_LLM_*` variables above). Configs written before `llm.*` existed keep working: `gemini.timeout`, `gemini.max_retries`, `gemini.temperature` and `gemini.max_output_tokens` (and their `KOALA_GEMINI_*` variables) are used when the matching `llm.*` value is unset. Koala prints one `config: gemini.<key> is deprecated, use llm.<key>` warning per process. `koala config set` writes the new `llm.*` keys.
 
 `ui.layout: auto` uses the split layout on a terminal at least 100 columns wide and the inline layout otherwise. `split` always uses the alternate screen, and `inline` keeps the conversation in your normal scrollback. One-shot runs (`koala "message"`) are always inline. If `split` is requested without a terminal, Koala falls back to inline with one warning. Narrowing a split terminal below 100 columns hides the sidebar but keeps the alternate screen.
+
+`ui.watch: true` keeps the sidebar live: Koala watches the working tree and the Git index, so edits, external `git add` calls and branch switches show up without waiting for the next turn. Events are debounced by `ui.watch_debounce`. If the operating system runs out of file watches, Koala falls back to polling status every `ui.watch_poll` and logs one info line. Set `ui.watch: false` to refresh only at startup and after Git tools. One-shot runs do not start a watcher.
 
 ## Security and privacy
 

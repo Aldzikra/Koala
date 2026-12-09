@@ -39,6 +39,11 @@ log:
 # ui.status_lang picks the language of the thinking phrases: en, id, or mix.
 # ui.layout picks auto, split, or inline. Auto uses split on a terminal that
 # is at least 100 columns wide.
+# ui.watch refreshes the sidebar when files or the Git index change. If the OS
+# runs out of watches, Koala polls every ui.watch_poll instead.
 ui:
   status_lang: en
   layout: auto
+  watch: true
+  watch_debounce: 300ms
+  watch_poll: 2s
