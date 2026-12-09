@@ -18,17 +18,13 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		m.menu.files = msg
 		return m, nil
 	case gitSnapshotMsg:
-		m.git = msg.snapshot
+		return m, m.finishGitSnapshot(msg.snapshot)
+	case repoChangedMsg:
+		return m, tea.Batch(m.loadGit(), waitRepo(m.watch))
+	case highlightMsg:
 		return m, nil
 	case tickMsg:
-		if !m.working() {
-			return m, nil
-		}
-		m.turn.frame++
-		if m.split.enabled {
-			m.syncViewport()
-		}
-		return m, tick()
+		return m, m.handleTick()
 	case turnMsg:
 		if msg.err != nil {
 			return m, m.endTurn(msg.err)
@@ -51,6 +47,33 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
 	return m, cmd
+}
+
+func (m *model) finishGitSnapshot(snapshot gitSnapshot) tea.Cmd {
+	m.reload.inFlight = false
+	changed := m.applyGitSnapshot(snapshot)
+	cmds := make([]tea.Cmd, 0, 2)
+	if m.reload.queued {
+		m.reload.queued = false
+		if cmd := m.loadGit(); cmd != nil {
+			cmds = append(cmds, cmd)
+		}
+	}
+	if changed {
+		cmds = append(cmds, highlightTick())
+	}
+	return tea.Batch(cmds...)
+}
+
+func (m *model) handleTick() tea.Cmd {
+	if !m.working() {
+		return nil
+	}
+	m.turn.frame++
+	if m.split.enabled {
+		m.syncViewport()
+	}
+	return tick()
 }
 
 func (m *model) applySettings(msg settingsMsg) tea.Cmd {

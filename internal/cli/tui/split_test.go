@@ -10,6 +10,7 @@ import (
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
@@ -105,6 +106,24 @@ func TestRenderSidebar(t *testing.T) {
 		assert.Contains(t, empty, "(no commits)")
 	})
 
+	t.Run("editor status letters", func(t *testing.T) {
+		snap := git.StatusSnapshot{
+			Branch: "main", Staged: 1, Modified: 2,
+			Files: []git.FileState{
+				{Path: "staged.go", Index: "M", Work: "."},
+				{Path: "partial.go", Index: "M", Work: "M"},
+				{Path: "untracked.txt", Index: "?", Work: "?"},
+				{Path: "conflict.go", Index: "U", Work: "U"},
+			},
+		}
+		out := ansi.Strip(renderSidebarForTest(sidebarState{}, snap, 0, 44, 22))
+		assert.Contains(t, out, "1 staged · 2 changed · 0 untracked")
+		assert.Contains(t, out, "M staged.go")
+		assert.Contains(t, out, "±M partial.go")
+		assert.Contains(t, out, "U untracked.txt")
+		assert.Contains(t, out, "! conflict.go")
+	})
+
 	t.Run("long paths truncate from the left", func(t *testing.T) {
 		snap := git.StatusSnapshot{
 			Branch:   "main",
@@ -116,6 +135,19 @@ func TestRenderSidebar(t *testing.T) {
 		assert.Contains(t, out, "filename.go")
 		assert.NotContains(t, out, "internal/cli/very")
 	})
+}
+
+func TestBranchSegmentCounts(t *testing.T) {
+	m, _ := testModel()
+	m.git = gitSnapshot{isRepo: true, branch: "main", files: []fileState{
+		{Path: "added.go", Index: "A", Work: "."},
+		{Path: "modified.go", Index: ".", Work: "M"},
+		{Path: "untracked.txt", Index: "?", Work: "?"},
+		{Path: "deleted.go", Index: ".", Work: "D"},
+		{Path: "partial.go", Index: "M", Work: "M"},
+		{Path: "conflict.go", Index: "U", Work: "U"},
+	}}
+	assert.Equal(t, "main  A1 M3 U1 D1", m.branchSegment().plain)
 }
 
 func TestPlanTransitions(t *testing.T) {
