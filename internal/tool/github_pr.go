@@ -3,6 +3,7 @@ package tool
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strconv"
 	"strings"
@@ -41,6 +42,10 @@ func (t *GitHubOpsTool) prCreate(ctx context.Context, in githubOpsArgs) (Result,
 	}
 	head, base, err := t.createBranches(ctx, in)
 	if err != nil {
+		var blocked *headBlockedError
+		if errors.As(err, &blocked) {
+			return Result{Error: t.branchSuggestion(ctx, blocked)}, nil
+		}
 		return Result{Error: err.Error()}, nil
 	}
 	if err := t.ensurePushed(ctx, head); err != nil {
@@ -80,10 +85,10 @@ func (t *GitHubOpsTool) createBranches(ctx context.Context, in githubOpsArgs) (s
 		base = t.fallbackBase(ctx, head)
 	}
 	if head == base {
-		return "", "", fmt.Errorf("head and base are both %q; switch to a feature branch first", head)
+		return "", "", &headBlockedError{head: head, base: base}
 	}
 	if t.opts.protected(head) {
-		return "", "", fmt.Errorf("branch %q is protected; push a feature branch instead", head)
+		return "", "", &headBlockedError{head: head, base: base, protected: true}
 	}
 	return head, base, nil
 }
