@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"log/slog"
 	"os"
 	"path/filepath"
 
@@ -48,21 +49,26 @@ func Build(ctx context.Context, cfg *config.Config, files ...string) (*App, erro
 	}
 
 	log := logger.New(cfg.Log.Level, cfg.Log.Format)
-
 	db, err := session.Open(cfg.DB.Path)
 	if err != nil {
 		return nil, err
 	}
 
-	promptSvc, err := prompt.NewService(cfg.Prompts.Dir)
+	application, err := buildApp(ctx, cfg, db, log, files)
 	if err != nil {
 		_ = db.Close()
 		return nil, err
 	}
+	return application, nil
+}
 
+func buildApp(ctx context.Context, cfg *config.Config, db *sql.DB, log *slog.Logger, files []string) (*App, error) {
+	promptSvc, err := prompt.NewService(cfg.Prompts.Dir)
+	if err != nil {
+		return nil, err
+	}
 	client, err := provider.New(ctx, cfg)
 	if err != nil {
-		_ = db.Close()
 		return nil, err
 	}
 

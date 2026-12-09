@@ -36,42 +36,7 @@ func newRootCmd() *cobra.Command {
 		Version:       version.Version,
 		SilenceUsage:  true,
 		SilenceErrors: true,
-		RunE: func(cmd *cobra.Command, args []string) error {
-			cfg, err := loadConfig(cmd)
-			if err != nil {
-				return err
-			}
-			if !cfg.Ready() && isInteractive() {
-				printSystem("Welcome to Koala. Connect an AI provider; you only need to do this once.")
-				if err := connect(cmd.Context(), cfg, authOptions{provider: opts.provider, model: opts.model}); err != nil {
-					return err
-				}
-				if cfg, err = loadConfig(cmd); err != nil {
-					return err
-				}
-			}
-			application, err := app.Build(cmd.Context(), cfg, opts.files...)
-			if err != nil {
-				return err
-			}
-			defer func() { _ = application.Close() }()
-
-			if len(args) > 0 {
-				return runOnce(cmd.Context(), application, strings.Join(args, " "))
-			}
-			if !isInteractive() && strings.EqualFold(cfg.UI.Layout, "split") {
-				_, _ = fmt.Fprintln(cmd.ErrOrStderr(), theme.Styles.Fur.Render("split layout needs a terminal; using inline"))
-			}
-			if isInteractive() {
-				clearTerminal()
-				if err := tui.Run(cmd.Context(), application, tui.Options{Settings: settingsRunner(application)}); err != nil {
-					return err
-				}
-				printSystem("bye ʕ•ᴥ•ʔ")
-				return nil
-			}
-			return runREPL(cmd.Context(), application)
-		},
+		RunE:          runRoot,
 	}
 	cmd.SetVersionTemplate("koala {{.Version}}\n")
 
@@ -88,6 +53,43 @@ func newRootCmd() *cobra.Command {
 
 	cmd.AddCommand(newAuthCmd(), newProviderCmd(), newModelCmd(), newConfigCmd(), newVersionCmd(), newCommitCmd(), newPushCmd(), newPullCmd())
 	return cmd
+}
+
+func runRoot(cmd *cobra.Command, args []string) error {
+	cfg, err := loadConfig(cmd)
+	if err != nil {
+		return err
+	}
+	if !cfg.Ready() && isInteractive() {
+		printSystem("Welcome to Koala. Connect an AI provider; you only need to do this once.")
+		if err := connect(cmd.Context(), cfg, authOptions{provider: opts.provider, model: opts.model}); err != nil {
+			return err
+		}
+		if cfg, err = loadConfig(cmd); err != nil {
+			return err
+		}
+	}
+	application, err := app.Build(cmd.Context(), cfg, opts.files...)
+	if err != nil {
+		return err
+	}
+	defer func() { _ = application.Close() }()
+
+	if len(args) > 0 {
+		return runOnce(cmd.Context(), application, strings.Join(args, " "))
+	}
+	if !isInteractive() && strings.EqualFold(cfg.UI.Layout, "split") {
+		_, _ = fmt.Fprintln(cmd.ErrOrStderr(), theme.Styles.Fur.Render("split layout needs a terminal; using inline"))
+	}
+	if isInteractive() {
+		clearTerminal()
+		if err := tui.Run(cmd.Context(), application, tui.Options{Settings: settingsRunner(application)}); err != nil {
+			return err
+		}
+		printSystem("bye ʕ•ᴥ•ʔ")
+		return nil
+	}
+	return runREPL(cmd.Context(), application)
 }
 
 func loadConfig(cmd *cobra.Command) (*config.Config, error) {

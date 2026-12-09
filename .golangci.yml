@@ -106,15 +106,6 @@ linters:
         linters:
           - funlen
       # Temporary: these splits land in the following commits.
-      - path: internal/cli/render/toolcall\.go
-        linters:
-          - funlen
-      - path: internal/cli/app/app\.go
-        linters:
-          - funlen
-      - path: internal/cli/root\.go
-        linters:
-          - gocognit
 
 formatters:
   enable:

@@ -50,65 +50,74 @@ func ToolCategory(name string, args json.RawMessage) string {
 func ToolLabel(name string, args json.RawMessage) string {
 	switch name {
 	case "read_file", "write_file":
-		var in struct {
-			Path string `json:"path"`
-		}
-		_ = json.Unmarshal(args, &in)
-		if path := strings.TrimSpace(in.Path); path != "" {
-			return Sanitize(path)
-		}
-		return ToolTitle(name)
+		return pathLabel(args, ToolTitle(name))
 	case "list_dir":
-		var in struct {
-			Path string `json:"path"`
-		}
-		_ = json.Unmarshal(args, &in)
-		if path := strings.TrimSpace(in.Path); path != "" {
-			return Sanitize(path)
-		}
-		return "."
+		return pathLabel(args, ".")
 	case "grep":
-		var in struct {
-			Pattern string `json:"pattern"`
-		}
-		_ = json.Unmarshal(args, &in)
-		if pattern := strings.TrimSpace(in.Pattern); pattern != "" {
-			return Sanitize(pattern)
-		}
-		return ToolTitle(name)
+		return patternLabel(args, ToolTitle(name))
 	case "readme_generate":
-		var in struct {
-			Mode       string `json:"mode"`
-			OutputPath string `json:"output_path"`
-		}
-		_ = json.Unmarshal(args, &in)
-		mode := strings.TrimSpace(in.Mode)
-		if mode == "" {
-			mode = "scan"
-		}
-		if mode == "write" {
-			if path := strings.TrimSpace(in.OutputPath); path != "" {
-				return Sanitize("readme write " + path)
-			}
-			return "readme write"
-		}
-		return "readme scan"
+		return readmeLabel(args)
 	case "git_ops":
-		var in struct {
-			Action string `json:"action"`
-			Sub    string `json:"sub"`
-		}
-		_ = json.Unmarshal(args, &in)
-		label := "ops " + strings.TrimSpace(in.Action)
-		if sub := strings.TrimSpace(in.Sub); sub != "" {
-			label += " " + sub
-		}
-		return Sanitize(strings.TrimSpace(label))
+		return gitOpsLabel(args)
 	}
 	if strings.HasPrefix(name, "git_") {
 		return Sanitize(strings.TrimPrefix(name, "git_"))
 	}
 	return ToolTitle(name)
+}
+
+func pathLabel(args json.RawMessage, fallback string) string {
+	var in struct {
+		Path string `json:"path"`
+	}
+	_ = json.Unmarshal(args, &in)
+	if path := strings.TrimSpace(in.Path); path != "" {
+		return Sanitize(path)
+	}
+	return fallback
+}
+
+func patternLabel(args json.RawMessage, fallback string) string {
+	var in struct {
+		Pattern string `json:"pattern"`
+	}
+	_ = json.Unmarshal(args, &in)
+	if pattern := strings.TrimSpace(in.Pattern); pattern != "" {
+		return Sanitize(pattern)
+	}
+	return fallback
+}
+
+func readmeLabel(args json.RawMessage) string {
+	var in struct {
+		Mode       string `json:"mode"`
+		OutputPath string `json:"output_path"`
+	}
+	_ = json.Unmarshal(args, &in)
+	mode := strings.TrimSpace(in.Mode)
+	if mode == "" {
+		mode = "scan"
+	}
+	if mode != "write" {
+		return "readme scan"
+	}
+	if path := strings.TrimSpace(in.OutputPath); path != "" {
+		return Sanitize("readme write " + path)
+	}
+	return "readme write"
+}
+
+func gitOpsLabel(args json.RawMessage) string {
+	var in struct {
+		Action string `json:"action"`
+		Sub    string `json:"sub"`
+	}
+	_ = json.Unmarshal(args, &in)
+	label := "ops " + strings.TrimSpace(in.Action)
+	if sub := strings.TrimSpace(in.Sub); sub != "" {
+		label += " " + sub
+	}
+	return Sanitize(strings.TrimSpace(label))
 }
 
 // ToolArgsSummary is the compact fur suffix that keeps the call scannable.
