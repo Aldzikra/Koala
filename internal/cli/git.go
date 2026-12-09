@@ -49,48 +49,25 @@ func commit(ctx context.Context, cfg *config.Config, o commitOptions) error {
 	}
 	client := git.New(app.ResolveRepoRoot(cfg))
 
-	diff, err := client.Diff(ctx, true)
+	diff, err := stagedDiff(ctx, client, o.all)
 	if err != nil {
-		return fmt.Errorf("get staged diff: %w", err)
-	}
-	if o.all {
-		unstaged, diffErr := client.Diff(ctx, false)
-		if diffErr != nil {
-			return fmt.Errorf("get diff: %w", diffErr)
-		}
-		diff += unstaged
+		return err
 	}
 	if strings.TrimSpace(diff) == "" {
 		return errors.New("no staged changes found; run 'git add' first")
 	}
 
-	message := o.message
-	if message == "" {
-		printSystem("  generating commit message…")
-		if message, err = generateCommitMessage(ctx, cfg, diff); err != nil {
-			return fmt.Errorf("generate commit message (use -m to write your own): %w", err)
-		}
+	message, err := commitMessage(ctx, cfg, diff, o.message)
+	if err != nil {
+		return err
 	}
-
-	for !o.yes {
-		printBox("commit message", strings.Split(render.Sanitize(message), "\n"))
-		fmt.Print("  Commit? " + theme.Styles.Fur.Render("[y]es / [e]dit / [N]o "))
-		answer, readErr := readLine(ctx)
-		if readErr != nil {
-			fmt.Println()
+	if !o.yes {
+		message, err = confirmCommit(ctx, message)
+		if err != nil {
+			return err
 		}
-		answer = strings.ToLower(strings.TrimSpace(answer))
-		if answer == "y" || answer == "yes" {
-			break
-		}
-		if answer != "e" && answer != "edit" {
-			printSystem("  cancelled")
+		if message == "" {
 			return nil
-		}
-		// ponytail: one-line edit; open $EDITOR if multi-line edits are needed.
-		fmt.Print(theme.Styles.EarBold.Render("  message › "))
-		if edited, editErr := readLine(ctx); editErr == nil && strings.TrimSpace(edited) != "" {
-			message = strings.TrimSpace(edited)
 		}
 	}
 
@@ -100,6 +77,65 @@ func commit(ctx context.Context, cfg *config.Config, o commitOptions) error {
 	subject, _, _ := strings.Cut(message, "\n")
 	printSuccess("committed: " + render.Sanitize(subject))
 	return nil
+}
+
+func stagedDiff(ctx context.Context, client *git.Client, all bool) (string, error) {
+	diff, err := client.Diff(ctx, true)
+	if err != nil {
+		return "", fmt.Errorf("get staged diff: %w", err)
+	}
+	if all {
+		unstaged, diffErr := client.Diff(ctx, false)
+		if diffErr != nil {
+			return "", fmt.Errorf("get diff: %w", diffErr)
+		}
+		diff += unstaged
+	}
+	return diff, nil
+}
+
+func commitMessage(ctx context.Context, cfg *config.Config, diff, message string) (string, error) {
+	if message != "" {
+		return message, nil
+	}
+	printSystem("  generating commit message…")
+	message, err := generateCommitMessage(ctx, cfg, diff)
+	if err != nil {
+		return "", fmt.Errorf("generate commit message (use -m to write your own): %w", err)
+	}
+	return message, nil
+}
+
+// confirmCommit shows the message and lets the user accept, edit or cancel it.
+// It returns an empty message when the user cancels.
+func confirmCommit(ctx context.Context, message string) (string, error) {
+	for {
+		printBox("commit message", strings.Split(render.Sanitize(message), "\n"))
+		fmt.Print("  Commit? " + theme.Styles.Fur.Render("[y]es / [e]dit / [N]o "))
+		answer, readErr := readLine(ctx)
+		if readErr != nil {
+			fmt.Println()
+		}
+		switch strings.ToLower(strings.TrimSpace(answer)) {
+		case "y", "yes":
+			return message, nil
+		case "e", "edit":
+			message = editCommitMessage(ctx, message)
+		default:
+			printSystem("  cancelled")
+			return "", nil
+		}
+	}
+}
+
+func editCommitMessage(ctx context.Context, message string) string {
+	// ponytail: one-line edit; open $EDITOR if multi-line edits are needed.
+	fmt.Print(theme.Styles.EarBold.Render("  message › "))
+	edited, err := readLine(ctx)
+	if err != nil || strings.TrimSpace(edited) == "" {
+		return message
+	}
+	return strings.TrimSpace(edited)
 }
 
 func generateCommitMessage(ctx context.Context, cfg *config.Config, diff string) (string, error) {

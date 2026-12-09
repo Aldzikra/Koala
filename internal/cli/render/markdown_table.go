@@ -44,6 +44,15 @@ func isTableSeparator(line string) bool {
 // a code span.
 func splitTableRow(line string) []string {
 	trimmed := strings.TrimSpace(line)
+	cells := splitRowCells(trimmed)
+	cells = trimOuterPipes(trimmed, cells)
+	for i := range cells {
+		cells[i] = strings.TrimSpace(cells[i])
+	}
+	return cells
+}
+
+func splitRowCells(trimmed string) []string {
 	var cells []string
 	var cell strings.Builder
 	inCode := false
@@ -68,14 +77,15 @@ func splitTableRow(line string) []string {
 		}
 	}
 	cells = append(cells, cell.String())
+	return cells
+}
+
+func trimOuterPipes(trimmed string, cells []string) []string {
 	if strings.HasPrefix(trimmed, "|") && len(cells) > 0 && strings.TrimSpace(cells[0]) == "" {
 		cells = cells[1:]
 	}
 	if strings.HasSuffix(trimmed, "|") && len(cells) > 0 && strings.TrimSpace(cells[len(cells)-1]) == "" {
 		cells = cells[:len(cells)-1]
-	}
-	for i := range cells {
-		cells[i] = strings.TrimSpace(cells[i])
 	}
 	return cells
 }

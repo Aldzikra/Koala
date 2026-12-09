@@ -283,37 +283,45 @@ func detectEntrypoints(files []string, packageJSON string) []string {
 		}
 	}
 	for _, file := range files {
-		switch {
-		case file == "main.go", strings.HasPrefix(file, "cmd/") && strings.HasSuffix(file, "/main.go"):
-			add(file)
-		case file == "src/main.rs":
+		if isEntrypointFile(file) {
 			add(file)
 		}
 	}
+	addPackageEntrypoints(add, packageJSON)
+	sort.Strings(out)
+	return out
+}
+
+func isEntrypointFile(file string) bool {
+	return file == "main.go" ||
+		(strings.HasPrefix(file, "cmd/") && strings.HasSuffix(file, "/main.go")) ||
+		file == "src/main.rs"
+}
+
+func addPackageEntrypoints(add func(string), packageJSON string) {
 	var parsed struct {
 		Bin     any               `json:"bin"`
 		Scripts map[string]string `json:"scripts"`
 	}
-	if err := json.Unmarshal([]byte(packageJSON), &parsed); err == nil {
-		switch bin := parsed.Bin.(type) {
-		case string:
-			add(bin)
-		case map[string]any:
-			keys := make([]string, 0, len(bin))
-			for key := range bin {
-				keys = append(keys, key)
-			}
-			sort.Strings(keys)
-			for _, key := range keys {
-				if value, ok := bin[key].(string); ok {
-					add(value)
-				}
-			}
+	if err := json.Unmarshal([]byte(packageJSON), &parsed); err != nil {
+		return
+	}
+	switch bin := parsed.Bin.(type) {
+	case string:
+		add(bin)
+	case map[string]any:
+		keys := make([]string, 0, len(bin))
+		for key := range bin {
+			keys = append(keys, key)
 		}
-		if _, ok := parsed.Scripts["start"]; ok {
-			add("npm start")
+		sort.Strings(keys)
+		for _, key := range keys {
+			if value, ok := bin[key].(string); ok {
+				add(value)
+			}
 		}
 	}
-	sort.Strings(out)
-	return out
+	if _, ok := parsed.Scripts["start"]; ok {
+		add("npm start")
+	}
 }

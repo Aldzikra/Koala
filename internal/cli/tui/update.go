@@ -42,17 +42,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case turnEndMsg:
 		return m, m.endTurn(msg.err)
 	case settingsMsg:
-		m.turn.away = false
-		if err := m.app.Reload(m.ctx); err != nil {
-			msg.err = err
-		}
-		if msg.err != nil {
-			m.emit("  └─ " + theme.Styles.Fur.Render("nothing changed"))
-			return m, nil
-		}
-		active := m.app.Cfg.Active()
-		m.emit("  └─ " + theme.Styles.Sprout.Render("using "+active.Name+" · "+render.Sanitize(active.Model)))
-		return m, nil
+		return m, m.applySettings(msg)
 	case tea.MouseMsg:
 		return m, m.handleMouse(msg)
 	case tea.KeyMsg:
@@ -61,4 +51,18 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	var cmd tea.Cmd
 	m.input, cmd = m.input.Update(msg)
 	return m, cmd
+}
+
+func (m *model) applySettings(msg settingsMsg) tea.Cmd {
+	m.turn.away = false
+	if err := m.app.Reload(m.ctx); err != nil {
+		msg.err = err
+	}
+	if msg.err != nil {
+		m.emit("  └─ " + theme.Styles.Fur.Render("nothing changed"))
+		return nil
+	}
+	active := m.app.Cfg.Active()
+	m.emit("  └─ " + theme.Styles.Sprout.Render("using "+active.Name+" · "+render.Sanitize(active.Model)))
+	return nil
 }

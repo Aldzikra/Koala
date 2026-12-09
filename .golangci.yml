@@ -105,14 +105,26 @@ linters:
       - path: internal/projectscan/frameworks\.go
         linters:
           - funlen
-      # Temporary during the lint burn-down: the findings are fixed in the
-      # next commit, which removes this rule.
-      - path: .*
+      # Temporary: these splits land in the following commits.
+      - path: pkg/openai/client\.go
         linters:
           - funlen
           - gocyclo
           - gocognit
           - nestif
+      - path: pkg/openai/convert\.go
+        linters:
+          - gocognit
+          - nestif
+      - path: internal/cli/render/toolcall\.go
+        linters:
+          - funlen
+      - path: internal/cli/app/app\.go
+        linters:
+          - funlen
+      - path: internal/cli/root\.go
+        linters:
+          - gocognit
 
 formatters:
   enable:

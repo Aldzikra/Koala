@@ -223,26 +223,12 @@ func newModelCmd() *cobra.Command {
 				return err
 			}
 			active := cfg.Active()
-			model := ""
-			if len(args) == 1 {
-				model = args[0]
-			} else if !isInteractive() {
-				fmt.Println(active.Model)
+			model, printed, err := resolveModel(cmd, cfg, active, args)
+			if err != nil {
+				return err
+			}
+			if printed {
 				return nil
-			} else {
-				client, err := provider.New(cmd.Context(), cfg)
-				if err != nil {
-					return err
-				}
-				listCtx, cancel := context.WithTimeout(cmd.Context(), checkTimeout)
-				defer cancel()
-				models, err := client.Models(listCtx)
-				if err != nil {
-					printSystem("Could not list models (" + render.Sanitize(err.Error()) + "); type a model name.")
-				}
-				if model, err = pickModel(models, active.Model); err != nil {
-					return err
-				}
 			}
 			if err := saveValues(cfg, [][2]string{{config.ProviderKey(active.ID, "model"), model}}); err != nil {
 				return err
@@ -251,6 +237,35 @@ func newModelCmd() *cobra.Command {
 			return nil
 		},
 	}
+}
+
+// resolveModel picks the requested model name, prints the current one when
+// non-interactive, or prompts for a choice. printed reports that the current
+// model was printed and the command is done.
+func resolveModel(cmd *cobra.Command, cfg *config.Config, active config.ActiveProvider, args []string) (model string, printed bool, err error) {
+	if len(args) == 1 {
+		return args[0], false, nil
+	}
+	if !isInteractive() {
+		fmt.Println(active.Model)
+		return "", true, nil
+	}
+
+	client, err := provider.New(cmd.Context(), cfg)
+	if err != nil {
+		return "", false, err
+	}
+	listCtx, cancel := context.WithTimeout(cmd.Context(), checkTimeout)
+	defer cancel()
+	models, err := client.Models(listCtx)
+	if err != nil {
+		printSystem("Could not list models (" + render.Sanitize(err.Error()) + "); type a model name.")
+	}
+	model, err = pickModel(models, active.Model)
+	if err != nil {
+		return "", false, err
+	}
+	return model, false, nil
 }
 
 func pickProvider(title string, cfg *config.Config) (string, error) {

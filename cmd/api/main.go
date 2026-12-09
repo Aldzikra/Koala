@@ -2,9 +2,11 @@ package main
 
 import (
 	"context"
+	"database/sql"
 	"errors"
 	"flag"
 	"fmt"
+	"log/slog"
 	"net/http"
 	"os"
 	"os/signal"
@@ -40,39 +42,67 @@ func run() error {
 		return err
 	}
 
-	cfg, err := config.Load(config.Options{ConfigPath: opts.configPath, Flags: opts.overrides})
+	cfg, err := loadConfig(opts)
 	if err != nil {
-		return fmt.Errorf("load config: %w", err)
-	}
-	if err := cfg.ValidateForChat(); err != nil {
 		return err
 	}
-
 	log := logger.New(cfg.Log.Level, cfg.Log.Format)
 
-	db, err := session.Open(cfg.DB.Path)
+	assistantSvc, sessionSvc, db, err := buildServices(cfg, log)
 	if err != nil {
 		return err
 	}
 	defer func() { _ = db.Close() }()
+
+	srv := &http.Server{
+		Addr:              cfg.HTTP.Addr,
+		Handler:           newRouter(cfg, log, assistantSvc, sessionSvc),
+		ReadHeaderTimeout: 10 * time.Second,
+		IdleTimeout:       120 * time.Second,
+	}
+	return serve(srv, cfg, log)
+}
+
+func loadConfig(opts cliOptions) (*config.Config, error) {
+	cfg, err := config.Load(config.Options{ConfigPath: opts.configPath, Flags: opts.overrides})
+	if err != nil {
+		return nil, fmt.Errorf("load config: %w", err)
+	}
+	if err := cfg.ValidateForChat(); err != nil {
+		return nil, err
+	}
+	return cfg, nil
+}
+
+func buildServices(cfg *config.Config, log *slog.Logger) (*assistant.Service, *session.Service, *sql.DB, error) {
+	db, err := session.Open(cfg.DB.Path)
+	if err != nil {
+		return nil, nil, nil, err
+	}
 	sessionSvc := session.NewService(session.NewRepository(db))
 
+	svc, err := newAssistant(cfg, log, sessionSvc)
+	if err != nil {
+		_ = db.Close()
+		return nil, nil, nil, err
+	}
+	return svc, sessionSvc, db, nil
+}
+
+func newAssistant(cfg *config.Config, log *slog.Logger, sessionSvc *session.Service) (*assistant.Service, error) {
 	promptSvc, err := prompt.NewService(cfg.Prompts.Dir)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
 	client, err := provider.New(context.Background(), cfg)
 	if err != nil {
-		return err
+		return nil, err
 	}
 
-	repoRoot := cfg.RepoRoot
-	if repoRoot == "" {
-		repoRoot = "."
-	}
-	if repoRoot, err = filepath.Abs(repoRoot); err != nil {
-		return fmt.Errorf("resolve repo root: %w", err)
+	repoRoot, err := resolveRepoRoot(cfg.RepoRoot)
+	if err != nil {
+		return nil, err
 	}
 	repoSvc := repository.NewService(repository.Options{})
 	toolSvc := tool.NewDefaultService(repoRoot, repoSvc, tool.GitOpsPolicy{
@@ -80,7 +110,7 @@ func run() error {
 		ProtectedBranches: cfg.Git.ProtectedBranches,
 	})
 
-	assistantSvc := assistant.NewService(
+	return assistant.NewService(
 		client,
 		sessionSvc,
 		promptSvc,
@@ -90,8 +120,21 @@ func run() error {
 			ToolRoot: repoRoot,
 		},
 		log,
-	)
+	), nil
+}
 
+func resolveRepoRoot(root string) (string, error) {
+	if root == "" {
+		root = "."
+	}
+	abs, err := filepath.Abs(root)
+	if err != nil {
+		return "", fmt.Errorf("resolve repo root: %w", err)
+	}
+	return abs, nil
+}
+
+func newRouter(cfg *config.Config, log *slog.Logger, assistantSvc *assistant.Service, sessionSvc *session.Service) *gin.Engine {
 	gin.SetMode(cfg.HTTP.Mode)
 	router := gin.New()
 	router.Use(middleware.RequestID(), middleware.Logger(log), middleware.Recovery(log))
@@ -102,14 +145,10 @@ func run() error {
 	v1 := router.Group("/v1")
 	assistant.RegisterRoutes(v1, assistant.NewHandler(assistantSvc, log))
 	session.RegisterRoutes(v1, session.NewHandler(sessionSvc, log))
+	return router
+}
 
-	srv := &http.Server{
-		Addr:              cfg.HTTP.Addr,
-		Handler:           router,
-		ReadHeaderTimeout: 10 * time.Second,
-		IdleTimeout:       120 * time.Second,
-	}
-
+func serve(srv *http.Server, cfg *config.Config, log *slog.Logger) error {
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 

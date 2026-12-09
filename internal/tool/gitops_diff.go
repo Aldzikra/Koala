@@ -113,29 +113,7 @@ func indexList(indexes []int) string {
 
 func (t *GitOpsTool) stageHunks(ctx context.Context, in gitOpsArgs) (Result, error) {
 	if len(in.HunkIndexes) > 0 {
-		p := strings.TrimSpace(in.Path)
-		if p == "" {
-			return Result{Error: "path is required when hunk_indexes are given"}, nil
-		}
-		hunks, err := t.gitClient.Hunks(ctx, p, false)
-		if err != nil {
-			return Result{Error: err.Error()}, nil
-		}
-		indexes, err := orderedHunkIndexes(hunks, in.HunkIndexes)
-		if err != nil {
-			return Result{Error: err.Error()}, nil
-		}
-		for _, idx := range indexes {
-			if err := t.gitClient.ApplyCached(ctx, hunks[idx].Patch, false); err != nil {
-				return Result{Error: fmt.Sprintf("stage hunk #%d: %v", idx, err)}, nil
-			}
-		}
-		staged, err := t.gitClient.DiffNumstat(ctx, true)
-		if err != nil {
-			return Result{Error: err.Error()}, nil
-		}
-		content := fmt.Sprintf("staged hunk(s) %s from %s\n%s", indexList(indexes), p, statsTable(staged))
-		return truncated(content), nil
+		return t.stageSelectedHunks(ctx, in)
 	}
 
 	paths := cleanPaths(in.Paths)
@@ -154,6 +132,39 @@ func (t *GitOpsTool) stageHunks(ctx context.Context, in gitOpsArgs) (Result, err
 	}
 	content := "staged: " + strings.Join(paths, ", ") + "\n" + statsTable(staged)
 	return truncated(content), nil
+}
+
+func (t *GitOpsTool) stageSelectedHunks(ctx context.Context, in gitOpsArgs) (Result, error) {
+	p := strings.TrimSpace(in.Path)
+	if p == "" {
+		return Result{Error: "path is required when hunk_indexes are given"}, nil
+	}
+	hunks, err := t.gitClient.Hunks(ctx, p, false)
+	if err != nil {
+		return Result{Error: err.Error()}, nil
+	}
+	indexes, err := orderedHunkIndexes(hunks, in.HunkIndexes)
+	if err != nil {
+		return Result{Error: err.Error()}, nil
+	}
+	if err := t.applyStagedHunks(ctx, hunks, indexes); err != nil {
+		return Result{Error: err.Error()}, nil
+	}
+	staged, err := t.gitClient.DiffNumstat(ctx, true)
+	if err != nil {
+		return Result{Error: err.Error()}, nil
+	}
+	content := fmt.Sprintf("staged hunk(s) %s from %s\n%s", indexList(indexes), p, statsTable(staged))
+	return truncated(content), nil
+}
+
+func (t *GitOpsTool) applyStagedHunks(ctx context.Context, hunks []git.Hunk, indexes []int) error {
+	for _, idx := range indexes {
+		if err := t.gitClient.ApplyCached(ctx, hunks[idx].Patch, false); err != nil {
+			return fmt.Errorf("stage hunk #%d: %w", idx, err)
+		}
+	}
+	return nil
 }
 
 func (t *GitOpsTool) unstage(ctx context.Context, in gitOpsArgs) (Result, error) {

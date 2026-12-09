@@ -54,59 +54,58 @@ func (h *Handler) stream(c *gin.Context, req SendMessageRequest) {
 		return
 	}
 
+	writeSSEHeaders(c)
+	for event := range events {
+		writeErr := h.writeEvent(c, event)
+		if writeErr != nil {
+			h.log.Debug("sse write failed", "request_id", response.RequestID(c), "error", writeErr)
+		}
+		if writeErr != nil || event.Type == EventError {
+			return
+		}
+	}
+}
+
+func writeSSEHeaders(c *gin.Context) {
 	c.Header("Content-Type", "text/event-stream")
 	c.Header("Cache-Control", "no-cache")
 	c.Header("Connection", "keep-alive")
 	c.Header("X-Accel-Buffering", "no")
 	c.Status(http.StatusOK)
 	c.Writer.Flush()
+}
 
-	for event := range events {
-		switch event.Type {
-		case EventToken:
-			if err := writeSSE(c, "token", TokenEvent{Text: event.Text}); err != nil {
-				h.log.Debug("sse write failed", "request_id", response.RequestID(c), "error", err)
-				return
-			}
-		case EventToolCall:
-			if err := writeSSE(c, "tool_call", ToolCallEvent{ID: event.ToolID, Name: event.Tool, Args: event.Args}); err != nil {
-				h.log.Debug("sse write failed", "request_id", response.RequestID(c), "error", err)
-				return
-			}
-		case EventToolResult:
-			status := "success"
-			if event.Failed {
-				status = "error"
-			}
-			if err := writeSSE(c, "tool_result", ToolResultEvent{
-				ID: event.ToolID, Name: event.Tool, Status: status, Truncated: event.Truncated,
-			}); err != nil {
-				h.log.Debug("sse write failed", "request_id", response.RequestID(c), "error", err)
-				return
-			}
-		case EventDone:
-			usage := Usage{}
-			if event.Usage != nil {
-				usage = *event.Usage
-			}
-			if err := writeSSE(c, "done", DoneEvent{
-				MessageID: event.MessageID,
-				Usage:     toUsageDTO(usage),
-			}); err != nil {
-				h.log.Debug("sse write failed", "request_id", response.RequestID(c), "error", err)
-				return
-			}
-		case EventError:
-			payload := ErrorEvent{Code: string(response.CodeInternal), Message: "internal server error"}
-			if event.Err != nil {
-				payload = ErrorEvent{Code: string(event.Err.Kind), Message: publicMessage(event.Err)}
-			}
-			if err := writeSSE(c, "error", payload); err != nil {
-				h.log.Debug("sse write failed", "request_id", response.RequestID(c), "error", err)
-			}
-			return
+func (h *Handler) writeEvent(c *gin.Context, event Event) error {
+	switch event.Type {
+	case EventToken:
+		return writeSSE(c, "token", TokenEvent{Text: event.Text})
+	case EventToolCall:
+		return writeSSE(c, "tool_call", ToolCallEvent{ID: event.ToolID, Name: event.Tool, Args: event.Args})
+	case EventToolResult:
+		status := "success"
+		if event.Failed {
+			status = "error"
 		}
+		return writeSSE(c, "tool_result", ToolResultEvent{
+			ID: event.ToolID, Name: event.Tool, Status: status, Truncated: event.Truncated,
+		})
+	case EventDone:
+		usage := Usage{}
+		if event.Usage != nil {
+			usage = *event.Usage
+		}
+		return writeSSE(c, "done", DoneEvent{
+			MessageID: event.MessageID,
+			Usage:     toUsageDTO(usage),
+		})
+	case EventError:
+		payload := ErrorEvent{Code: string(response.CodeInternal), Message: "internal server error"}
+		if event.Err != nil {
+			payload = ErrorEvent{Code: string(event.Err.Kind), Message: publicMessage(event.Err)}
+		}
+		return writeSSE(c, "error", payload)
 	}
+	return nil
 }
 
 func (h *Handler) writeError(c *gin.Context, err error) {

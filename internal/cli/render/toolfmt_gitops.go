@@ -199,15 +199,38 @@ func formatStashLine(line string) string {
 func formatGitMessage(line string) string {
 	trimmed := strings.TrimSpace(line)
 	lower := strings.ToLower(trimmed)
-	if strings.HasPrefix(trimmed, "!") || strings.Contains(lower, "non-fast-forward") ||
-		(strings.Contains(lower, "conflict") && !strings.Contains(lower, "no conflict")) {
+	if isGitFailure(lower) {
 		return theme.Styles.DiffMod.Render(line)
 	}
-	if strings.Contains(lower, "protected branch") {
-		if index := strings.Index(line, "(protected branch)"); index >= 0 {
-			return theme.Styles.ToolOK.Render(line[:index]) + theme.Styles.DiffMod.Render(line[index:])
-		}
+	if colored, ok := formatProtectedBranch(line, lower); ok {
+		return colored
 	}
+	if colored, ok := formatGitPrefix(line, trimmed); ok {
+		return colored
+	}
+	if strings.Contains(lower, "error") || strings.Contains(lower, "failed") {
+		return theme.Styles.ToolError.Render(line)
+	}
+	return formatFallbackLine(line)
+}
+
+func isGitFailure(lower string) bool {
+	return strings.HasPrefix(lower, "!") || strings.Contains(lower, "non-fast-forward") ||
+		(strings.Contains(lower, "conflict") && !strings.Contains(lower, "no conflict"))
+}
+
+func formatProtectedBranch(line, lower string) (string, bool) {
+	if !strings.Contains(lower, "protected branch") {
+		return "", false
+	}
+	index := strings.Index(line, "(protected branch)")
+	if index < 0 {
+		return "", false
+	}
+	return theme.Styles.ToolOK.Render(line[:index]) + theme.Styles.DiffMod.Render(line[index:]), true
+}
+
+func formatGitPrefix(line, trimmed string) (string, bool) {
 	prefixes := []string{
 		"Successfully pushed to remote", "Successfully pulled from remote",
 		"Fetched from remote", "Switched to ", "switched to ",
@@ -216,32 +239,34 @@ func formatGitMessage(line string) string {
 		"dropped ", "Stash ", "switched to ",
 	}
 	for _, prefix := range prefixes {
-		if !strings.HasPrefix(trimmed, prefix) {
-			continue
+		if strings.HasPrefix(trimmed, prefix) {
+			return formatPrefixedGitLine(line, trimmed, prefix), true
 		}
-		rest := strings.TrimPrefix(trimmed, prefix)
-		if rest == "" {
-			return theme.Styles.ToolOK.Render(line)
-		}
-		if strings.HasPrefix(prefix, "renamed ") {
-			old, next, ok := strings.Cut(rest, " to ")
-			if ok {
-				return theme.Styles.ToolOK.Render(strings.TrimSuffix(line, rest)) + theme.Styles.Ear.Render(old) +
-					theme.Styles.ToolMeta.Render(" to ") + theme.Styles.Ear.Render(next)
-			}
-		}
-		if strings.HasPrefix(prefix, "stashed changes: ") {
-			return theme.Styles.ToolOK.Render(strings.TrimSuffix(line, rest)) + theme.Styles.Text.Render(rest)
-		}
-		if strings.Contains(prefix, "branch ") || strings.HasPrefix(prefix, "Switched to") ||
-			strings.HasPrefix(prefix, "switched to") || strings.HasPrefix(prefix, "created and switched to") {
-			name, tail, _ := strings.Cut(rest, " ")
-			return theme.Styles.ToolOK.Render(strings.TrimSuffix(line, rest)) + theme.Styles.Ear.Render(name) + theme.Styles.Text.Render(tail)
-		}
+	}
+	return "", false
+}
+
+func formatPrefixedGitLine(line, trimmed, prefix string) string {
+	rest := strings.TrimPrefix(trimmed, prefix)
+	if rest == "" {
 		return theme.Styles.ToolOK.Render(line)
 	}
-	if strings.Contains(lower, "error") || strings.Contains(lower, "failed") {
-		return theme.Styles.ToolError.Render(line)
+	switch {
+	case strings.HasPrefix(prefix, "renamed "):
+		if old, next, ok := strings.Cut(rest, " to "); ok {
+			return theme.Styles.ToolOK.Render(strings.TrimSuffix(line, rest)) + theme.Styles.Ear.Render(old) +
+				theme.Styles.ToolMeta.Render(" to ") + theme.Styles.Ear.Render(next)
+		}
+	case strings.HasPrefix(prefix, "stashed changes: "):
+		return theme.Styles.ToolOK.Render(strings.TrimSuffix(line, rest)) + theme.Styles.Text.Render(rest)
+	case isGitBranchPrefix(prefix):
+		name, tail, _ := strings.Cut(rest, " ")
+		return theme.Styles.ToolOK.Render(strings.TrimSuffix(line, rest)) + theme.Styles.Ear.Render(name) + theme.Styles.Text.Render(tail)
 	}
-	return formatFallbackLine(line)
+	return theme.Styles.ToolOK.Render(line)
+}
+
+func isGitBranchPrefix(prefix string) bool {
+	return strings.Contains(prefix, "branch ") || strings.HasPrefix(prefix, "Switched to") ||
+		strings.HasPrefix(prefix, "switched to") || strings.HasPrefix(prefix, "created and switched to")
 }

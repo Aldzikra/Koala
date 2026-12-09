@@ -35,23 +35,7 @@ func (m *model) View() string {
 	}
 	var out []string
 	if m.working() {
-		if partial := m.turn.md.Preview(); partial != "" {
-			if m.turn.inText {
-				out = append(out, partial)
-			} else {
-				out = append(out, "", theme.Styles.EarBold.Render("koala ›")+" "+strings.TrimPrefix(partial, "  "))
-			}
-		}
-		spinner := render.SpinnerFrames[m.turn.frame%len(render.SpinnerFrames)]
-		status := "thinking…"
-		suffix := fmt.Sprintf("(%ds · esc to interrupt)", int(m.currentTime().Sub(m.turn.started).Seconds()))
-		if m.turn.status != nil {
-			status = m.turn.status.Text(m.currentTime())
-			if m.turn.status.phase == phaseWaiting {
-				suffix = "(waiting for you)"
-			}
-		}
-		out = append(out, "", theme.Styles.EarBold.Render(spinner+" "+status)+theme.Styles.Fur.Render(" "+suffix))
+		out = append(out, m.workingView()...)
 	}
 	for _, queued := range m.turn.queue {
 		first, _, _ := strings.Cut(queued, "\n")
@@ -75,6 +59,28 @@ func (m *model) View() string {
 		out = append(out, m.viewFooter()...)
 	}
 	return strings.Join(out, "\n")
+}
+
+func (m *model) workingView() []string {
+	var out []string
+	if partial := m.turn.md.Preview(); partial != "" {
+		if m.turn.inText {
+			out = append(out, partial)
+		} else {
+			out = append(out, "", theme.Styles.EarBold.Render("koala ›")+" "+strings.TrimPrefix(partial, "  "))
+		}
+	}
+	spinner := render.SpinnerFrames[m.turn.frame%len(render.SpinnerFrames)]
+	status := "thinking…"
+	suffix := fmt.Sprintf("(%ds · esc to interrupt)", int(m.currentTime().Sub(m.turn.started).Seconds()))
+	if m.turn.status != nil {
+		status = m.turn.status.Text(m.currentTime())
+		if m.turn.status.phase == phaseWaiting {
+			suffix = "(waiting for you)"
+		}
+	}
+	out = append(out, "", theme.Styles.EarBold.Render(spinner+" "+status)+theme.Styles.Fur.Render(" "+suffix))
+	return out
 }
 
 // statusBar renders the one-line nose strip above the input panel. It only

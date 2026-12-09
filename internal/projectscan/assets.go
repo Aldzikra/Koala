@@ -9,26 +9,38 @@ func detectAssets(files []string) AssetInfo {
 	var assets AssetInfo
 	for _, file := range files {
 		lower := strings.ToLower(file)
-		if (strings.Contains(lower, "docs/assets/logo/") || strings.Contains(lower, "assets/logo/")) &&
-			isImageFile(lower) {
-			if strings.Contains(strings.ToLower(path.Base(file)), "dark") {
-				if assets.LogoDark == "" {
-					assets.LogoDark = file
-				}
-			} else if assets.LogoLight == "" {
-				assets.LogoLight = file
-			}
+		if isLogoAsset(lower) {
+			assets = recordLogo(assets, file)
 			continue
 		}
-		if (strings.Contains(lower, "docs/assets/") || strings.Contains(lower, "assets/")) &&
-			strings.HasPrefix(strings.ToLower(path.Base(file)), "demo.") {
-			if assets.Demo == "" {
-				assets.Demo = file
-			}
+		if isDemoAsset(lower) && assets.Demo == "" {
+			assets.Demo = file
 		}
 	}
 	if assets.LogoLight == "" && assets.LogoDark != "" {
 		assets.LogoLight, assets.LogoDark = assets.LogoDark, ""
+	}
+	return assets
+}
+
+func isLogoAsset(lower string) bool {
+	return (strings.Contains(lower, "docs/assets/logo/") || strings.Contains(lower, "assets/logo/")) && isImageFile(lower)
+}
+
+func isDemoAsset(lower string) bool {
+	return (strings.Contains(lower, "docs/assets/") || strings.Contains(lower, "assets/")) &&
+		strings.HasPrefix(strings.ToLower(path.Base(lower)), "demo.")
+}
+
+func recordLogo(assets AssetInfo, file string) AssetInfo {
+	if strings.Contains(strings.ToLower(path.Base(file)), "dark") {
+		if assets.LogoDark == "" {
+			assets.LogoDark = file
+		}
+		return assets
+	}
+	if assets.LogoLight == "" {
+		assets.LogoLight = file
 	}
 	return assets
 }

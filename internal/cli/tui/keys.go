@@ -111,6 +111,19 @@ func (m *model) handleMenuKey(k, value string) (tea.Cmd, bool) {
 // handleShortcutKey dispatches the editing and navigation keys. It reports
 // false when the key belongs to the text area instead.
 func (m *model) handleShortcutKey(k, value string) (tea.Cmd, bool) {
+	if cmd, ok := m.handleEditKey(k, value); ok {
+		return cmd, true
+	}
+	if cmd, ok := m.handleViewKey(k, value); ok {
+		return cmd, true
+	}
+	if cmd, ok := m.handleNavKey(k); ok {
+		return cmd, true
+	}
+	return nil, false
+}
+
+func (m *model) handleEditKey(k, value string) (tea.Cmd, bool) {
 	switch k {
 	case "enter":
 		// "\" + enter is a newline in terminals that cannot send shift+enter.
@@ -136,6 +149,12 @@ func (m *model) handleShortcutKey(k, value string) (tea.Cmd, bool) {
 	case "shift+tab":
 		m.cycleMode()
 		return nil, true
+	}
+	return nil, false
+}
+
+func (m *model) handleViewKey(k, value string) (tea.Cmd, bool) {
+	switch k {
 	case "ctrl+l":
 		return tea.ClearScreen, true
 	case "ctrl+z":
@@ -160,6 +179,12 @@ func (m *model) handleShortcutKey(k, value string) (tea.Cmd, bool) {
 			m.menu.showHelp = !m.menu.showHelp
 			return nil, true
 		}
+	}
+	return nil, false
+}
+
+func (m *model) handleNavKey(k string) (tea.Cmd, bool) {
+	switch k {
 	case "up", "ctrl+p", "down", "ctrl+n":
 		return m.handleHistoryKey(k)
 	}

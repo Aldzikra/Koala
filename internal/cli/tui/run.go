@@ -23,29 +23,12 @@ func Run(ctx context.Context, application *app.App, opts Options, options ...tea
 	m := newModel(ctx, application, opts, func(text string) { out <- text })
 	m.split.enabled = layout == layoutSplit
 	m.resize()
-	welcome := application.Welcome(ctx)
 
-	current, ok, err := application.Sessions.Lookup(ctx, application.Cfg.RepoRoot)
+	welcome, err := runWelcome(ctx, application, m)
 	if err != nil {
 		return err
 	}
-	if ok {
-		messages, historyErr := application.Sessions.History(ctx, current.ID)
-		if historyErr != nil {
-			return historyErr
-		}
-		for _, message := range messages {
-			if message.Role == session.RoleUser {
-				m.Remember(message.Content)
-			}
-		}
-		if len(messages) > 0 {
-			welcome += "\n  └─ " + theme.Styles.Fur.Render(fmt.Sprintf("resumed %d earlier messages · /clear to start fresh", len(messages)))
-		}
-	}
-	if len(application.Files) > 0 {
-		welcome += "\n  └─ " + theme.Styles.Fur.Render("context files: "+strings.Join(application.Files, ", "))
-	}
+	welcome = contextFilesNotice(welcome, application.Files)
 
 	if m.split.enabled {
 		options = append(options, tea.WithAltScreen(), tea.WithMouseCellMotion())
@@ -72,6 +55,37 @@ func Run(ctx context.Context, application *app.App, opts Options, options ...tea
 		printSplitExit(m)
 	}
 	return err
+}
+
+func runWelcome(ctx context.Context, application *app.App, m *model) (string, error) {
+	welcome := application.Welcome(ctx)
+	current, ok, err := application.Sessions.Lookup(ctx, application.Cfg.RepoRoot)
+	if err != nil {
+		return "", err
+	}
+	if !ok {
+		return welcome, nil
+	}
+	messages, err := application.Sessions.History(ctx, current.ID)
+	if err != nil {
+		return "", err
+	}
+	for _, message := range messages {
+		if message.Role == session.RoleUser {
+			m.Remember(message.Content)
+		}
+	}
+	if len(messages) > 0 {
+		welcome += "\n  └─ " + theme.Styles.Fur.Render(fmt.Sprintf("resumed %d earlier messages · /clear to start fresh", len(messages)))
+	}
+	return welcome, nil
+}
+
+func contextFilesNotice(welcome string, files []string) string {
+	if len(files) == 0 {
+		return welcome
+	}
+	return welcome + "\n  └─ " + theme.Styles.Fur.Render("context files: "+strings.Join(files, ", "))
 }
 
 // printSplitExit leaves the last answer and a one-line summary in the normal

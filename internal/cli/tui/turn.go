@@ -141,6 +141,24 @@ func (m *model) endTurn(err error) tea.Cmd {
 		return nil
 	}
 	elapsed := max(int(time.Since(m.turn.started).Seconds()), 1)
+	m.teardownTurn()
+	draft := m.turn.pendingCmd
+	m.turn.pendingCmd = ""
+
+	m.emitTurnSummary(err, elapsed)
+
+	switch {
+	case m.turn.interrupted:
+		m.resumeAfterInterrupt(draft)
+	case err != nil:
+		m.reportTurnError(err)
+	case len(m.turn.queue) > 0:
+		return tea.Batch(m.drainQueue()...)
+	}
+	return tea.Batch(m.loadFiles, m.loadGit())
+}
+
+func (m *model) teardownTurn() {
 	m.endText()
 	m.turn.cancel()
 	if m.dialog != nil {
@@ -152,42 +170,45 @@ func (m *model) endTurn(err error) tea.Cmd {
 		m.input.Focus()
 	}
 	m.turn.cancel, m.turn.events = nil, nil
-	draft := m.turn.pendingCmd
-	m.turn.pendingCmd = ""
+}
 
-	if err == nil && !m.turn.interrupted && m.turn.ranTool && m.turn.toolCount > 0 {
-		plural := "tools"
-		if m.turn.toolCount == 1 {
-			plural = "tool"
-		}
-		m.emit(theme.Styles.Fur.Render(fmt.Sprintf("└─ done in %ds · %d %s", elapsed, m.turn.toolCount, plural)))
+func (m *model) emitTurnSummary(err error, elapsed int) {
+	if err != nil || m.turn.interrupted || !m.turn.ranTool || m.turn.toolCount == 0 {
+		return
 	}
+	plural := "tools"
+	if m.turn.toolCount == 1 {
+		plural = "tool"
+	}
+	m.emit(theme.Styles.Fur.Render(fmt.Sprintf("└─ done in %ds · %d %s", elapsed, m.turn.toolCount, plural)))
+}
 
-	switch {
-	case m.turn.interrupted:
-		m.emit("  └─ " + theme.Styles.Ember.Render("Interrupted") + theme.Styles.Fur.Render(" · what should Koala do instead?"))
-		draft = strings.TrimSpace(strings.Join(append(m.turn.queue, draft, m.input.Value()), "\n"))
+func (m *model) resumeAfterInterrupt(draft string) {
+	m.emit("  └─ " + theme.Styles.Ember.Render("Interrupted") + theme.Styles.Fur.Render(" · what should Koala do instead?"))
+	draft = strings.TrimSpace(strings.Join(append(m.turn.queue, draft, m.input.Value()), "\n"))
+	m.turn.queue = nil
+	m.SetInput(draft)
+}
+
+func (m *model) reportTurnError(err error) {
+	m.emit("  └─ " + errorLine(err.Error()))
+	if m.turn.ranTool {
+		m.emit("     " + theme.Styles.Fur.Render(`finished steps are kept; say "continue" to pick up from here`))
+	}
+	if len(m.turn.queue) > 0 {
+		m.SetInput(strings.TrimSpace(strings.Join(append(m.turn.queue, m.input.Value()), "\n")))
 		m.turn.queue = nil
-		m.SetInput(draft)
-	case err != nil:
-		m.emit("  └─ " + errorLine(err.Error()))
-		if m.turn.ranTool {
-			m.emit("     " + theme.Styles.Fur.Render(`finished steps are kept; say "continue" to pick up from here`))
-		}
-		if len(m.turn.queue) > 0 {
-			m.SetInput(strings.TrimSpace(strings.Join(append(m.turn.queue, m.input.Value()), "\n")))
-			m.turn.queue = nil
-		}
-	case len(m.turn.queue) > 0:
-		var cmds []tea.Cmd
-		for len(m.turn.queue) > 0 && !m.working() {
-			next := m.turn.queue[0]
-			m.turn.queue = m.turn.queue[1:]
-			cmds = append(cmds, m.submit(next))
-		}
-		return tea.Batch(cmds...)
 	}
-	return tea.Batch(m.loadFiles, m.loadGit())
+}
+
+func (m *model) drainQueue() []tea.Cmd {
+	var cmds []tea.Cmd
+	for len(m.turn.queue) > 0 && !m.working() {
+		next := m.turn.queue[0]
+		m.turn.queue = m.turn.queue[1:]
+		cmds = append(cmds, m.submit(next))
+	}
+	return cmds
 }
 
 func (m *model) interrupt() {

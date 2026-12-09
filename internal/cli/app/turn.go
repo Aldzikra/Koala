@@ -50,21 +50,9 @@ func GenerateCommitMessage(ctx context.Context, cfg *config.Config, diff string)
 // GitTurn runs /commit, /push or /pull as a turn, so it shares the permission
 // dialog and rendering with the tools the model calls.
 func (a *App) GitTurn(ctx context.Context, name, message string) (<-chan assistant.Event, error) {
-	args := map[string]any{}
-	if name == "/commit" {
-		diff, err := git.New(a.RepoRoot).Diff(ctx, true)
-		if err != nil {
-			return nil, fmt.Errorf("get staged diff: %w", err)
-		}
-		if strings.TrimSpace(diff) == "" {
-			return nil, errors.New("nothing is staged; ask Koala to commit your changes, or run git add first")
-		}
-		if message == "" {
-			if message, err = GenerateCommitMessage(ctx, a.Cfg, diff); err != nil {
-				return nil, fmt.Errorf("generate commit message: %w", err)
-			}
-		}
-		args["message"] = message
+	args, err := a.gitTurnArgs(ctx, name, message)
+	if err != nil {
+		return nil, err
 	}
 	raw, err := json.Marshal(args)
 	if err != nil {
@@ -97,6 +85,28 @@ func (a *App) GitTurn(ctx context.Context, name, message string) (<-chan assista
 		emit(assistant.Event{Type: assistant.EventToolResult, Tool: toolName, Text: text, Failed: result.Error != ""})
 	}()
 	return events, nil
+}
+
+func (a *App) gitTurnArgs(ctx context.Context, name, message string) (map[string]any, error) {
+	args := map[string]any{}
+	if name != "/commit" {
+		return args, nil
+	}
+	diff, err := git.New(a.RepoRoot).Diff(ctx, true)
+	if err != nil {
+		return nil, fmt.Errorf("get staged diff: %w", err)
+	}
+	if strings.TrimSpace(diff) == "" {
+		return nil, errors.New("nothing is staged; ask Koala to commit your changes, or run git add first")
+	}
+	if message == "" {
+		message, err = GenerateCommitMessage(ctx, a.Cfg, diff)
+		if err != nil {
+			return nil, fmt.Errorf("generate commit message: %w", err)
+		}
+	}
+	args["message"] = message
+	return args, nil
 }
 
 // CommitMessage extracts the message argument from a /commit request.

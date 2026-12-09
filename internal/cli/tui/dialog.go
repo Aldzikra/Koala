@@ -108,32 +108,41 @@ func (m *model) dialogKey(msg tea.KeyMsg) tea.Cmd {
 	if time.Since(m.dialog.opened) < dialogGuard {
 		return nil
 	}
-	name := m.dialog.req.Tool
 	if _, destructive := dialogDestructive(m.dialog.req); destructive {
 		// Typing the branch name takes precedence over the y/t/a/n hotkeys.
-		switch msg.String() {
-		case "esc", "ctrl+c":
-			return m.answer(3)
-		case "backspace":
-			if runes := []rune(m.dialog.confirmInput); len(runes) > 0 {
-				m.dialog.confirmInput = string(runes[:len(runes)-1])
-			}
-			return nil
-		case "ctrl+u":
-			m.dialog.confirmInput = ""
-			return nil
-		}
-		switch msg.Type {
-		case tea.KeyRunes:
-			m.dialog.confirmInput += string(msg.Runes)
-			return nil
-		case tea.KeySpace:
-			m.dialog.confirmInput += " "
-			return nil
+		if cmd, handled := m.handleDestructiveInput(msg); handled {
+			return cmd
 		}
 	}
+	return m.handleDialogChoice(msg)
+}
 
-	count := len(dialogOptions(name))
+func (m *model) handleDestructiveInput(msg tea.KeyMsg) (tea.Cmd, bool) {
+	switch msg.String() {
+	case "esc", "ctrl+c":
+		return m.answer(3), true
+	case "backspace":
+		if runes := []rune(m.dialog.confirmInput); len(runes) > 0 {
+			m.dialog.confirmInput = string(runes[:len(runes)-1])
+		}
+		return nil, true
+	case "ctrl+u":
+		m.dialog.confirmInput = ""
+		return nil, true
+	}
+	switch msg.Type {
+	case tea.KeyRunes:
+		m.dialog.confirmInput += string(msg.Runes)
+		return nil, true
+	case tea.KeySpace:
+		m.dialog.confirmInput += " "
+		return nil, true
+	}
+	return nil, false
+}
+
+func (m *model) handleDialogChoice(msg tea.KeyMsg) tea.Cmd {
+	count := len(dialogOptions(m.dialog.req.Tool))
 	switch msg.String() {
 	case "up", "ctrl+p", "k":
 		m.dialog.cursor = (m.dialog.cursor + count - 1) % count
