@@ -80,49 +80,78 @@ func (c *Client) body(req llm.ChatRequest) ([]byte, error) {
 
 func toMessages(message llm.Message) ([]map[string]any, error) {
 	if len(message.FunctionResponses) > 0 {
-		var out []map[string]any
-		for _, response := range message.FunctionResponses {
-			content, err := json.Marshal(response.Response)
-			if err != nil {
-				return nil, err
-			}
-			out = append(out, map[string]any{"role": "tool", "tool_call_id": response.ID, "content": string(content)})
-		}
-		return out, nil
+		return functionResponses(message.FunctionResponses)
 	}
+	out, err := textMessage(message)
+	if err != nil {
+		return nil, err
+	}
+	return []map[string]any{out}, nil
+}
 
+func functionResponses(responses []llm.ToolResult) ([]map[string]any, error) {
+	out := make([]map[string]any, 0, len(responses))
+	for _, response := range responses {
+		content, err := json.Marshal(response.Response)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, map[string]any{"role": "tool", "tool_call_id": response.ID, "content": string(content)})
+	}
+	return out, nil
+}
+
+func textMessage(message llm.Message) (map[string]any, error) {
 	role := "user"
 	if message.Role == llm.RoleAssistant {
 		role = "assistant"
 	}
 	out := map[string]any{"role": role, "content": message.Content}
-	var calls []map[string]any
-	for i, call := range message.FunctionCalls {
-		args := []byte("{}")
-		if call.Args != nil {
-			var err error
-			if args, err = json.Marshal(call.Args); err != nil {
-				return nil, err
-			}
-		}
-		calls = append(calls, map[string]any{"id": call.ID, "type": "function",
-			"function": map[string]any{"name": call.Name, "arguments": string(args)}})
-		if i == 0 && len(call.ThoughtSignature) > 0 {
-			var state reasoningState
-			if err := json.Unmarshal(call.ThoughtSignature, &state); err == nil {
-				if state.Content != "" {
-					out["reasoning_content"] = state.Content
-				}
-				if len(state.Details) > 0 {
-					out["reasoning_details"] = state.Details
-				}
-			}
-		}
+	calls, err := toolCalls(message.FunctionCalls)
+	if err != nil {
+		return nil, err
 	}
 	if len(calls) > 0 {
 		out["tool_calls"] = calls
 	}
-	return []map[string]any{out}, nil
+	applyReasoning(out, message.FunctionCalls)
+	return out, nil
+}
+
+func toolCalls(in []llm.ToolCall) ([]map[string]any, error) {
+	calls := make([]map[string]any, 0, len(in))
+	for _, call := range in {
+		args, err := marshalArgs(call.Args)
+		if err != nil {
+			return nil, err
+		}
+		calls = append(calls, map[string]any{"id": call.ID, "type": "function",
+			"function": map[string]any{"name": call.Name, "arguments": string(args)}})
+	}
+	return calls, nil
+}
+
+func marshalArgs(args map[string]any) ([]byte, error) {
+	if args == nil {
+		return []byte("{}"), nil
+	}
+	return json.Marshal(args)
+}
+
+func applyReasoning(out map[string]any, calls []llm.ToolCall) {
+	if len(calls) == 0 || len(calls[0].ThoughtSignature) == 0 {
+		return
+	}
+	var state reasoningState
+	if json.Unmarshal(calls[0].ThoughtSignature, &state) != nil {
+		return
+	}
+	if state.Content != "" {
+		out["reasoning_content"] = state.Content
+	}
+	if len(state.Details) > 0 {
+		out["reasoning_details"] = state.Details
+	}
 }
 
 // errorMessage understands {"error":{"message":..}}, {"error":".."} and

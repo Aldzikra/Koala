@@ -68,17 +68,19 @@ type toolCall struct {
 	} `json:"function"`
 }
 
+type streamChoice struct {
+	Delta struct {
+		Content          string            `json:"content"`
+		ReasoningContent string            `json:"reasoning_content"`
+		ReasoningDetails []json.RawMessage `json:"reasoning_details"`
+		ToolCalls        []toolCall        `json:"tool_calls"`
+	} `json:"delta"`
+	FinishReason string `json:"finish_reason"`
+}
+
 type chunk struct {
-	Choices []struct {
-		Delta struct {
-			Content          string            `json:"content"`
-			ReasoningContent string            `json:"reasoning_content"`
-			ReasoningDetails []json.RawMessage `json:"reasoning_details"`
-			ToolCalls        []toolCall        `json:"tool_calls"`
-		} `json:"delta"`
-		FinishReason string `json:"finish_reason"`
-	} `json:"choices"`
-	Usage *struct {
+	Choices []streamChoice `json:"choices"`
+	Usage   *struct {
 		PromptTokens     int `json:"prompt_tokens"`
 		CompletionTokens int `json:"completion_tokens"`
 		TotalTokens      int `json:"total_tokens"`
@@ -153,79 +155,113 @@ func send(ctx context.Context, out chan<- llm.StreamChunk, chunk llm.StreamChunk
 	}
 }
 
-func (c *Client) streamOnce(ctx context.Context, body []byte, out chan<- llm.StreamChunk) (emitted bool, err error) {
+func (c *Client) streamOnce(ctx context.Context, body []byte, out chan<- llm.StreamChunk) (bool, error) {
 	resp, err := c.do(ctx, http.MethodPost, "/chat/completions", body)
 	if err != nil {
 		return false, err
 	}
 	defer func() { _ = resp.Body.Close() }()
 
-	var (
-		calls     []toolCall
-		usage     *llm.Usage
-		finish    string
-		reasoning strings.Builder
-		details   []json.RawMessage
-	)
-	reader := bufio.NewReader(resp.Body)
-	done := false
-	for !done {
+	state := &streamState{}
+	if err := readSSE(ctx, resp.Body, out, state); err != nil {
+		return state.emitted, err
+	}
+	return state.finishStream(ctx, out)
+}
+
+// streamState accumulates the parts of one streamed response.
+type streamState struct {
+	emitted   bool
+	calls     []toolCall
+	usage     *llm.Usage
+	finish    string
+	reasoning strings.Builder
+	details   []json.RawMessage
+}
+
+func readSSE(ctx context.Context, body io.Reader, out chan<- llm.StreamChunk, state *streamState) error {
+	reader := bufio.NewReader(body)
+	for {
 		line, readErr := reader.ReadBytes('\n')
-		if data, ok := bytes.CutPrefix(bytes.TrimSpace(line), []byte("data:")); ok {
-			data = bytes.TrimSpace(data)
-			if string(data) == "[DONE]" {
-				break
-			}
-			var event chunk
-			if err := json.Unmarshal(data, &event); err != nil {
-				return emitted, &llm.Error{Code: llm.CodeProvider, Message: "the provider sent an unreadable response", Err: err}
-			}
-			if len(event.Error) > 0 && string(event.Error) != "null" {
-				return emitted, llm.StatusError(http.StatusBadGateway, errorMessage(data), nil)
-			}
-			if event.Usage != nil {
-				usage = &llm.Usage{
-					InputTokens:  event.Usage.PromptTokens,
-					OutputTokens: event.Usage.CompletionTokens,
-					TotalTokens:  event.Usage.TotalTokens,
-				}
-			}
-			for _, choice := range event.Choices {
-				reasoning.WriteString(choice.Delta.ReasoningContent)
-				details = append(details, choice.Delta.ReasoningDetails...)
-				calls = mergeCalls(calls, choice.Delta.ToolCalls)
-				if choice.FinishReason != "" {
-					finish = choice.FinishReason
-				}
-				if choice.Delta.Content != "" {
-					emitted = true
-					if !send(ctx, out, llm.StreamChunk{Text: choice.Delta.Content}) {
-						return emitted, ctx.Err()
-					}
-				}
-			}
+		done, err := state.handleSSELine(ctx, line, out)
+		if err != nil {
+			return err
 		}
-		switch {
-		case errors.Is(readErr, io.EOF):
-			done = true
-		case readErr != nil:
-			return emitted, readErr
+		if done || errors.Is(readErr, io.EOF) {
+			return nil
+		}
+		if readErr != nil {
+			return readErr
 		}
 	}
+}
 
+func (s *streamState) handleSSELine(ctx context.Context, line []byte, out chan<- llm.StreamChunk) (bool, error) {
+	data, ok := bytes.CutPrefix(bytes.TrimSpace(line), []byte("data:"))
+	if !ok {
+		return false, nil
+	}
+	data = bytes.TrimSpace(data)
+	if string(data) == "[DONE]" {
+		return true, nil
+	}
+	return false, s.handleEvent(ctx, data, out)
+}
+
+func (s *streamState) handleEvent(ctx context.Context, data []byte, out chan<- llm.StreamChunk) error {
+	var event chunk
+	if err := json.Unmarshal(data, &event); err != nil {
+		return &llm.Error{Code: llm.CodeProvider, Message: "the provider sent an unreadable response", Err: err}
+	}
+	if len(event.Error) > 0 && string(event.Error) != "null" {
+		return llm.StatusError(http.StatusBadGateway, errorMessage(data), nil)
+	}
+	if event.Usage != nil {
+		s.usage = &llm.Usage{
+			InputTokens:  event.Usage.PromptTokens,
+			OutputTokens: event.Usage.CompletionTokens,
+			TotalTokens:  event.Usage.TotalTokens,
+		}
+	}
+	for _, choice := range event.Choices {
+		if err := s.applyChoice(ctx, choice, out); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (s *streamState) applyChoice(ctx context.Context, choice streamChoice, out chan<- llm.StreamChunk) error {
+	s.reasoning.WriteString(choice.Delta.ReasoningContent)
+	s.details = append(s.details, choice.Delta.ReasoningDetails...)
+	s.calls = mergeCalls(s.calls, choice.Delta.ToolCalls)
+	if choice.FinishReason != "" {
+		s.finish = choice.FinishReason
+	}
+	if choice.Delta.Content == "" {
+		return nil
+	}
+	s.emitted = true
+	if !send(ctx, out, llm.StreamChunk{Text: choice.Delta.Content}) {
+		return ctx.Err()
+	}
+	return nil
+}
+
+func (s *streamState) finishStream(ctx context.Context, out chan<- llm.StreamChunk) (bool, error) {
 	// A dropped connection also ends in EOF; without a finish reason the answer,
 	// and above all any tool arguments, may be cut short.
-	if finish == "" {
-		return emitted, &llm.Error{Code: llm.CodeProvider, Message: "the response ended early", Retryable: true}
+	if s.finish == "" {
+		return s.emitted, &llm.Error{Code: llm.CodeProvider, Message: "the response ended early", Retryable: true}
 	}
-	if finish == "length" && len(calls) > 0 {
-		return emitted, &llm.Error{Code: llm.CodeProvider, Message: "the model hit its output limit in the middle of a tool call"}
+	if s.finish == "length" && len(s.calls) > 0 {
+		return s.emitted, &llm.Error{Code: llm.CodeProvider, Message: "the model hit its output limit in the middle of a tool call"}
 	}
-	functionCalls, err := toFunctionCalls(calls, reasoning.String(), details)
+	functionCalls, err := toFunctionCalls(s.calls, s.reasoning.String(), s.details)
 	if err != nil {
-		return emitted, err
+		return s.emitted, err
 	}
-	send(ctx, out, llm.StreamChunk{FunctionCalls: functionCalls, Usage: usage, FinishReason: finish})
+	send(ctx, out, llm.StreamChunk{FunctionCalls: functionCalls, Usage: s.usage, FinishReason: s.finish})
 	return true, nil
 }
 

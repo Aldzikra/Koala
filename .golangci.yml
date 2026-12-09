@@ -106,16 +106,6 @@ linters:
         linters:
           - funlen
       # Temporary: these splits land in the following commits.
-      - path: pkg/openai/client\.go
-        linters:
-          - funlen
-          - gocyclo
-          - gocognit
-          - nestif
-      - path: pkg/openai/convert\.go
-        linters:
-          - gocognit
-          - nestif
       - path: internal/cli/render/toolcall\.go
         linters:
           - funlen
