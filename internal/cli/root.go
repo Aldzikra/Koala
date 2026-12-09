@@ -187,7 +187,7 @@ func getConfig(cmd *cobra.Command, key string) error {
 	return nil
 }
 
-func setConfig(cmd *cobra.Command, key, value string) error {
+func setConfig(_ *cobra.Command, key, value string) error {
 	if !config.IsKnownKey(key) {
 		return fmt.Errorf("unknown config key %q", key)
 	}

@@ -10,11 +10,13 @@ import (
 	"github.com/aldzikra/koala/pkg/llm"
 )
 
+// GitStatusTool reports the working tree status.
 type GitStatusTool struct {
 	spec
 	gitClient *git.Client
 }
 
+// NewGitStatus constructs the status tool.
 func NewGitStatus(gitClient *git.Client) *GitStatusTool {
 	return &GitStatusTool{
 		spec: spec{
@@ -25,7 +27,9 @@ func NewGitStatus(gitClient *git.Client) *GitStatusTool {
 		gitClient: gitClient,
 	}
 }
-func (t *GitStatusTool) Run(ctx context.Context, args json.RawMessage) (Result, error) {
+
+// Run reports git status.
+func (t *GitStatusTool) Run(ctx context.Context, _ json.RawMessage) (Result, error) {
 	out, err := t.gitClient.Status(ctx)
 	if err != nil {
 		return Result{Error: err.Error()}, nil
@@ -36,11 +40,13 @@ func (t *GitStatusTool) Run(ctx context.Context, args json.RawMessage) (Result, 
 	return Result{Content: out}, nil
 }
 
+// GitDiffTool shows the diff of the working tree or a revision.
 type GitDiffTool struct {
 	spec
 	gitClient *git.Client
 }
 
+// NewGitDiff constructs the diff tool.
 func NewGitDiff(gitClient *git.Client) *GitDiffTool {
 	return &GitDiffTool{
 		spec: spec{
@@ -56,6 +62,8 @@ func NewGitDiff(gitClient *git.Client) *GitDiffTool {
 		gitClient: gitClient,
 	}
 }
+
+// Run reports a diff.
 func (t *GitDiffTool) Run(ctx context.Context, args json.RawMessage) (Result, error) {
 	in := decodeArgsLenient[struct {
 		Staged bool `json:"staged"`
@@ -70,11 +78,13 @@ func (t *GitDiffTool) Run(ctx context.Context, args json.RawMessage) (Result, er
 	return truncated(out), nil
 }
 
+// GitLogTool shows recent commits.
 type GitLogTool struct {
 	spec
 	gitClient *git.Client
 }
 
+// NewGitLog constructs the log tool.
 func NewGitLog(gitClient *git.Client) *GitLogTool {
 	return &GitLogTool{
 		spec: spec{
@@ -90,6 +100,8 @@ func NewGitLog(gitClient *git.Client) *GitLogTool {
 		gitClient: gitClient,
 	}
 }
+
+// Run reports the log.
 func (t *GitLogTool) Run(ctx context.Context, args json.RawMessage) (Result, error) {
 	in := decodeArgsLenient[struct {
 		Limit int `json:"limit"`
@@ -105,11 +117,13 @@ func (t *GitLogTool) Run(ctx context.Context, args json.RawMessage) (Result, err
 	return Result{Content: sb.String()}, nil
 }
 
+// GitBranchesTool lists local branches.
 type GitBranchesTool struct {
 	spec
 	gitClient *git.Client
 }
 
+// NewGitBranches constructs the branches tool.
 func NewGitBranches(gitClient *git.Client) *GitBranchesTool {
 	return &GitBranchesTool{
 		spec: spec{
@@ -120,6 +134,8 @@ func NewGitBranches(gitClient *git.Client) *GitBranchesTool {
 		gitClient: gitClient,
 	}
 }
+
+// Run lists branches.
 func (t *GitBranchesTool) Run(ctx context.Context, _ json.RawMessage) (Result, error) {
 	branches, err := t.gitClient.Branches(ctx)
 	if err != nil {

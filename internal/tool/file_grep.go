@@ -10,12 +10,14 @@ import (
 	"github.com/aldzikra/koala/pkg/llm"
 )
 
+// GrepTool searches repository files with regular expressions.
 type GrepTool struct {
 	spec
 	repoRoot string
 	repoSvc  *repository.Service
 }
 
+// NewGrep constructs the grep tool.
 func NewGrep(repoRoot string, repoSvc *repository.Service) *GrepTool {
 	return &GrepTool{
 		spec: spec{
@@ -36,6 +38,7 @@ func NewGrep(repoRoot string, repoSvc *repository.Service) *GrepTool {
 	}
 }
 
+// Run executes a grep search.
 func (t *GrepTool) Run(ctx context.Context, args json.RawMessage) (Result, error) {
 	in, err := decodeArgs[struct {
 		Pattern         string `json:"pattern"`

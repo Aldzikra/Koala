@@ -137,6 +137,7 @@ func (t *GitOpsTool) handlers() map[string]gitOpsHandler {
 	}
 }
 
+// Run dispatches a git_ops action.
 func (t *GitOpsTool) Run(ctx context.Context, raw json.RawMessage) (Result, error) {
 	in, err := decodeArgs[gitOpsArgs](raw)
 	if err != nil {

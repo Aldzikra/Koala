@@ -9,12 +9,14 @@ import (
 	"github.com/aldzikra/koala/pkg/llm"
 )
 
+// WriteFileTool writes a file inside the repository sandbox.
 type WriteFileTool struct {
 	spec
 	repoRoot string
 	repoSvc  *repository.Service
 }
 
+// NewWriteFile constructs the file writer.
 func NewWriteFile(repoRoot string, repoSvc *repository.Service) *WriteFileTool {
 	return &WriteFileTool{
 		spec: spec{
@@ -36,6 +38,7 @@ func NewWriteFile(repoRoot string, repoSvc *repository.Service) *WriteFileTool {
 	}
 }
 
+// Run writes the requested file.
 func (t *WriteFileTool) Run(ctx context.Context, args json.RawMessage) (Result, error) {
 	in, err := decodeArgs[struct {
 		Path    string `json:"path"`

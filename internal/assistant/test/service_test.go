@@ -112,7 +112,7 @@ func (f *fakeSessions) History(ctx context.Context, sessionID string) ([]session
 	return append([]session.Message(nil), f.messages[sessionID]...), nil
 }
 
-func (f *fakeSessions) Append(ctx context.Context, sessionID string, messages ...session.Message) error {
+func (f *fakeSessions) Append(_ context.Context, sessionID string, messages ...session.Message) error {
 	f.mu.Lock()
 	defer f.mu.Unlock()
 

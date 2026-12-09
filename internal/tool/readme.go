@@ -18,18 +18,36 @@ import (
 
 // ProjectFacts and its supporting types stay aliases so the tool package API
 // remains stable while the scanner lives in projectscan.
-type (
-	ProjectFacts   = projectscan.Facts
-	LangVersion    = projectscan.LangVersion
-	Dependency     = projectscan.Dependency
-	Command        = projectscan.Command
-	EnvVar         = projectscan.EnvVar
-	Route          = projectscan.Route
-	TestInfo       = projectscan.TestInfo
-	AssetInfo      = projectscan.AssetInfo
-	LicenseInfo    = projectscan.LicenseInfo
-	ExistingReadme = projectscan.ExistingReadme
-)
+
+// ProjectFacts describes the deterministic repository facts used for README generation.
+type ProjectFacts = projectscan.Facts
+
+// LangVersion records a language version requirement.
+type LangVersion = projectscan.LangVersion
+
+// Dependency describes a project dependency.
+type Dependency = projectscan.Dependency
+
+// Command describes a project command.
+type Command = projectscan.Command
+
+// EnvVar describes an environment variable the project reads.
+type EnvVar = projectscan.EnvVar
+
+// Route describes an HTTP route exposed by the project.
+type Route = projectscan.Route
+
+// TestInfo describes the project test setup.
+type TestInfo = projectscan.TestInfo
+
+// AssetInfo describes a project asset directory or file.
+type AssetInfo = projectscan.AssetInfo
+
+// LicenseInfo describes the project license.
+type LicenseInfo = projectscan.LicenseInfo
+
+// ExistingReadme captures the current README content.
+type ExistingReadme = projectscan.ExistingReadme
 
 // ReadmeTool scans a repository deterministically and writes the README the
 // model composed from those facts.
@@ -83,6 +101,7 @@ func NewReadme(repoRoot string, repoSvc *repository.Service, gitClient *git.Clie
 	}
 }
 
+// NeedsConfirmation reports whether writing the README needs approval.
 func (t *ReadmeTool) NeedsConfirmation(raw json.RawMessage) bool {
 	in, err := decodeArgs[readmeArgs](raw)
 	if err != nil {
@@ -99,6 +118,7 @@ type readmeArgs struct {
 	PreserveCustom *bool  `json:"preserve_custom"`
 }
 
+// Run scans or writes the README.
 func (t *ReadmeTool) Run(ctx context.Context, raw json.RawMessage) (Result, error) {
 	in, err := decodeArgs[readmeArgs](raw)
 	if err != nil {

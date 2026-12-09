@@ -8,12 +8,14 @@ import (
 	"github.com/aldzikra/koala/pkg/llm"
 )
 
+// GitPushTool pushes the current branch.
 type GitPushTool struct {
 	spec
 	gitClient *git.Client
 	policy    GitOpsPolicy
 }
 
+// NewGitPush constructs the push tool.
 func NewGitPush(gitClient *git.Client, policies ...GitOpsPolicy) *GitPushTool {
 	policy := DefaultGitOpsPolicy()
 	if len(policies) > 0 {
@@ -40,6 +42,8 @@ func NewGitPush(gitClient *git.Client, policies ...GitOpsPolicy) *GitPushTool {
 		policy:    policy,
 	}
 }
+
+// Run pushes a branch.
 func (t *GitPushTool) Run(ctx context.Context, args json.RawMessage) (Result, error) {
 	in, err := decodeArgs[struct {
 		Remote      string `json:"remote"`
@@ -59,11 +63,13 @@ func (t *GitPushTool) Run(ctx context.Context, args json.RawMessage) (Result, er
 	return Result{Content: "Successfully pushed to remote"}, nil
 }
 
+// GitPullTool pulls the current branch.
 type GitPullTool struct {
 	spec
 	gitClient *git.Client
 }
 
+// NewGitPull constructs the pull tool.
 func NewGitPull(gitClient *git.Client) *GitPullTool {
 	return &GitPullTool{
 		spec: spec{
@@ -81,6 +87,8 @@ func NewGitPull(gitClient *git.Client) *GitPullTool {
 		gitClient: gitClient,
 	}
 }
+
+// Run pulls a branch.
 func (t *GitPullTool) Run(ctx context.Context, args json.RawMessage) (Result, error) {
 	in, err := decodeArgs[struct {
 		Remote string `json:"remote"`
@@ -96,11 +104,13 @@ func (t *GitPullTool) Run(ctx context.Context, args json.RawMessage) (Result, er
 	return Result{Content: "Successfully pulled from remote"}, nil
 }
 
+// GitFetchTool fetches remote refs.
 type GitFetchTool struct {
 	spec
 	gitClient *git.Client
 }
 
+// NewGitFetch constructs the fetch tool.
 func NewGitFetch(gitClient *git.Client) *GitFetchTool {
 	return &GitFetchTool{
 		spec: spec{
@@ -117,6 +127,8 @@ func NewGitFetch(gitClient *git.Client) *GitFetchTool {
 		gitClient: gitClient,
 	}
 }
+
+// Run fetches a remote.
 func (t *GitFetchTool) Run(ctx context.Context, args json.RawMessage) (Result, error) {
 	in, err := decodeArgs[struct {
 		Remote string `json:"remote"`

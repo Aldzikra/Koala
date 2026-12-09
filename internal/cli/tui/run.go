@@ -13,7 +13,7 @@ import (
 	"github.com/aldzikra/koala/internal/session"
 )
 
-// runTUI runs the interactive session.
+// Run starts the interactive TUI session.
 func Run(ctx context.Context, application *app.App, opts Options, options ...tea.ProgramOption) error {
 	layout, warn := resolveLayout(application.Cfg.UI.Layout, app.IsTerminal(), app.TermWidth())
 	if warn {

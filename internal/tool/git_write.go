@@ -10,11 +10,13 @@ import (
 	"github.com/aldzikra/koala/pkg/llm"
 )
 
+// GitCommitTool creates a commit.
 type GitCommitTool struct {
 	spec
 	gitClient *git.Client
 }
 
+// NewGitCommit constructs the commit tool.
 func NewGitCommit(gitClient *git.Client) *GitCommitTool {
 	return &GitCommitTool{
 		spec: spec{
@@ -33,6 +35,8 @@ func NewGitCommit(gitClient *git.Client) *GitCommitTool {
 		gitClient: gitClient,
 	}
 }
+
+// Run creates a commit.
 func (t *GitCommitTool) Run(ctx context.Context, args json.RawMessage) (Result, error) {
 	in, err := decodeArgs[struct {
 		Message string `json:"message"`
@@ -48,11 +52,13 @@ func (t *GitCommitTool) Run(ctx context.Context, args json.RawMessage) (Result, 
 	return Result{Content: fmt.Sprintf("Successfully committed with message: %s", in.Message)}, nil
 }
 
+// GitAddTool stages files.
 type GitAddTool struct {
 	spec
 	gitClient *git.Client
 }
 
+// NewGitAdd constructs the add tool.
 func NewGitAdd(gitClient *git.Client) *GitAddTool {
 	return &GitAddTool{
 		spec: spec{
@@ -74,6 +80,8 @@ func NewGitAdd(gitClient *git.Client) *GitAddTool {
 		gitClient: gitClient,
 	}
 }
+
+// Run stages files.
 func (t *GitAddTool) Run(ctx context.Context, args json.RawMessage) (Result, error) {
 	in, err := decodeArgs[struct {
 		Paths []string `json:"paths"`
@@ -91,11 +99,13 @@ func (t *GitAddTool) Run(ctx context.Context, args json.RawMessage) (Result, err
 	return Result{Content: "Staged: " + strings.Join(in.Paths, ", ")}, nil
 }
 
+// GitSwitchTool switches or creates a branch.
 type GitSwitchTool struct {
 	spec
 	gitClient *git.Client
 }
 
+// NewGitSwitch constructs the switch tool.
 func NewGitSwitch(gitClient *git.Client) *GitSwitchTool {
 	return &GitSwitchTool{
 		spec: spec{
@@ -114,6 +124,8 @@ func NewGitSwitch(gitClient *git.Client) *GitSwitchTool {
 		gitClient: gitClient,
 	}
 }
+
+// Run switches branches.
 func (t *GitSwitchTool) Run(ctx context.Context, args json.RawMessage) (Result, error) {
 	in, err := decodeArgs[struct {
 		Branch string `json:"branch"`
@@ -134,11 +146,13 @@ func (t *GitSwitchTool) Run(ctx context.Context, args json.RawMessage) (Result, 
 	return Result{Content: "Switched to " + in.Branch}, nil
 }
 
+// GitStashTool saves or restores stashed changes.
 type GitStashTool struct {
 	spec
 	gitClient *git.Client
 }
 
+// NewGitStash constructs the stash tool.
 func NewGitStash(gitClient *git.Client) *GitStashTool {
 	return &GitStashTool{
 		spec: spec{
@@ -157,6 +171,8 @@ func NewGitStash(gitClient *git.Client) *GitStashTool {
 		gitClient: gitClient,
 	}
 }
+
+// Run manages stashes.
 func (t *GitStashTool) Run(ctx context.Context, args json.RawMessage) (Result, error) {
 	in, err := decodeArgs[struct {
 		Action  string `json:"action"`

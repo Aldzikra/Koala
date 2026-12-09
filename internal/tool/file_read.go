@@ -10,12 +10,14 @@ import (
 	"github.com/aldzikra/koala/pkg/llm"
 )
 
+// ReadFileTool reads a text file from the repository.
 type ReadFileTool struct {
 	spec
 	repoRoot string
 	repoSvc  *repository.Service
 }
 
+// NewReadFile constructs the file reader.
 func NewReadFile(repoRoot string, repoSvc *repository.Service) *ReadFileTool {
 	return &ReadFileTool{
 		spec: spec{
@@ -35,6 +37,7 @@ func NewReadFile(repoRoot string, repoSvc *repository.Service) *ReadFileTool {
 	}
 }
 
+// Run reads the requested file.
 func (t *ReadFileTool) Run(ctx context.Context, args json.RawMessage) (Result, error) {
 	in, err := decodeArgs[struct {
 		Path string `json:"path"`
@@ -49,12 +52,14 @@ func (t *ReadFileTool) Run(ctx context.Context, args json.RawMessage) (Result, e
 	return Result{Content: fc.Content, Truncated: fc.Truncated}, nil
 }
 
+// ListDirTool lists a repository directory.
 type ListDirTool struct {
 	spec
 	repoRoot string
 	repoSvc  *repository.Service
 }
 
+// NewListDir constructs the directory lister.
 func NewListDir(repoRoot string, repoSvc *repository.Service) *ListDirTool {
 	return &ListDirTool{
 		spec: spec{
@@ -73,6 +78,7 @@ func NewListDir(repoRoot string, repoSvc *repository.Service) *ListDirTool {
 	}
 }
 
+// Run lists the requested directory.
 func (t *ListDirTool) Run(ctx context.Context, args json.RawMessage) (Result, error) {
 	in := decodeArgsLenient[struct {
 		Path string `json:"path"`

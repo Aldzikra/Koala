@@ -12,7 +12,7 @@ import (
 
 const diffContext = 3
 
-// lineDiff shows the changed region between two texts.
+// LineDiff shows the changed region between two texts.
 // ponytail: one hunk from first to last change; use go-diff if edits far apart
 // become noisy.
 func LineDiff(before, after string) []string {
@@ -69,7 +69,7 @@ func diffDeletedLine(line int, text string) string {
 
 var hunkRangePattern = regexp.MustCompile(`^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@`)
 
-// renderUnifiedDiff renders a unified patch with colored gutters. It keeps the
+// UnifiedDiff renders a unified patch with colored gutters. It keeps the
 // hunk headers and content lines and drops file metadata.
 func UnifiedDiff(patch string, width int) []string {
 	limit := max(width-10, 10)

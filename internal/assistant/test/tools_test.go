@@ -38,7 +38,7 @@ func TestStreamToolLoop(t *testing.T) {
 	} {
 		t.Run(name, func(t *testing.T) {
 			provider := &mockProvider{}
-			provider.streamFn = func(_ context.Context, req llm.ChatRequest) (<-chan llm.StreamChunk, error) {
+			provider.streamFn = func(_ context.Context, _ llm.ChatRequest) (<-chan llm.StreamChunk, error) {
 				ch := make(chan llm.StreamChunk, 1)
 				defer close(ch)
 				if provider.streamCalls == 1 {

@@ -23,7 +23,7 @@ func ToolTitle(name string) string {
 	return strings.Join(words, " ")
 }
 
-// toolCategory maps a tool to the label shown on its tree branch.
+// ToolCategory maps a tool to the label shown on its tree branch.
 func ToolCategory(name string, args json.RawMessage) string {
 	switch name {
 	case "read_file", "list_dir", "grep":
@@ -46,7 +46,7 @@ func ToolCategory(name string, args json.RawMessage) string {
 	return "tool"
 }
 
-// toolLabel is the bold name shown after the category label.
+// ToolLabel is the bold name shown after the category label.
 func ToolLabel(name string, args json.RawMessage) string {
 	switch name {
 	case "read_file", "write_file":
@@ -111,7 +111,7 @@ func ToolLabel(name string, args json.RawMessage) string {
 	return ToolTitle(name)
 }
 
-// toolArgsSummary is the compact fur suffix that keeps the call scannable.
+// ToolArgsSummary is the compact fur suffix that keeps the call scannable.
 func ToolArgsSummary(name string, args json.RawMessage) string {
 	var all map[string]any
 	if err := json.Unmarshal(args, &all); err != nil {
@@ -154,7 +154,7 @@ func ToolArgsSummary(name string, args json.RawMessage) string {
 	return ansi.Truncate(strings.Join(parts, "  "), 48, "…")
 }
 
-// activityColor is the accent of a tool's category.
+// ActivityColor is the accent of a tool's category.
 func ActivityColor(category string) lipgloss.Color {
 	switch category {
 	case "read":
@@ -167,6 +167,7 @@ func ActivityColor(category string) lipgloss.Color {
 	return theme.Tool.Meta
 }
 
+// ToolCall renders a tool invocation line.
 func ToolCall(name string, args json.RawMessage, width int) string {
 	category := ToolCategory(name, args)
 	accent := lipgloss.NewStyle().Foreground(ActivityColor(category))
@@ -195,6 +196,7 @@ func renderGitOpsLabel(args json.RawMessage) string {
 	return label
 }
 
+// ToolResult renders the result block for a finished tool call.
 func ToolResult(tool string, args json.RawMessage, text string, failed bool, width int) string {
 	accent := lipgloss.NewStyle().Foreground(ActivityColor(ToolCategory(tool, args)))
 	if tool == "" {
@@ -244,6 +246,7 @@ func SetProtectedBranches(branches []string) {
 	protectedBranches = append([]string(nil), branches...)
 }
 
+// IsProtectedBranch reports whether name matches a configured protected branch.
 func IsProtectedBranch(name string) bool {
 	name = strings.TrimSpace(name)
 	for _, branch := range protectedBranches {

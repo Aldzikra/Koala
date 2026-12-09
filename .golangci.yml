@@ -7,17 +7,112 @@ linters:
   default: standard
   enable:
     - bodyclose
+    - depguard
     - errorlint
+    - funlen
+    - gocognit
+    - gocyclo
     - gosec
     - misspell
+    - nestif
+    - revive
     - unconvert
     - whitespace
+  settings:
+    funlen:
+      lines: 60
+      statements: 40
+      ignore-comments: true
+    gocyclo:
+      min-complexity: 15
+    gocognit:
+      min-complexity: 20
+    nestif:
+      min-complexity: 5
+    revive:
+      rules:
+        - name: exported
+        - name: var-naming
+        - name: receiver-naming
+        - name: indent-error-flow
+        - name: early-return
+        - name: unused-parameter
+    depguard:
+      rules:
+        llm-stdlib:
+          files:
+            - "pkg/llm/*.go"
+          allow:
+            - $gostd
+        providers-independent:
+          files:
+            - "pkg/openai/*.go"
+            - "pkg/anthropic/*.go"
+          deny:
+            - pkg: "github.com/aldzikra/koala/pkg/gemini"
+              desc: "provider adapters must not import each other"
+        theme-lipgloss:
+          files:
+            - "internal/cli/theme/*.go"
+          allow:
+            - $gostd
+            - github.com/charmbracelet/lipgloss
+        render-pure:
+          files:
+            - "internal/cli/render/*.go"
+          deny:
+            - pkg: "os"
+              desc: "render must stay pure"
+            - pkg: "os/exec"
+              desc: "render must stay pure"
+            - pkg: "github.com/aldzikra/koala/internal/cli/app"
+              desc: "render must not know the app layer"
+            - pkg: "github.com/aldzikra/koala/internal/cli/tui"
+              desc: "render must not know the TUI"
+            - pkg: "github.com/aldzikra/koala/internal/cli"
+              desc: "render must not import the command package"
+        app-no-ui:
+          files:
+            - "internal/cli/app/*.go"
+          deny:
+            - pkg: "github.com/spf13/cobra"
+              desc: "app must stay UI-agnostic"
+            - pkg: "github.com/charmbracelet/bubbletea"
+              desc: "app must stay UI-agnostic"
+            - pkg: "github.com/aldzikra/koala/internal/cli/tui"
+              desc: "app must not depend on the TUI"
+        tui-no-command:
+          files:
+            - "internal/cli/tui/*.go"
+          deny:
+            - pkg: "github.com/spf13/cobra"
+              desc: "tui must not know Cobra"
+            - pkg: "github.com/aldzikra/koala/internal/cli"
+              desc: "tui must not import the command package"
   exclusions:
     rules:
       - path: _test\.go
         linters:
           - gosec
           - errcheck
+          - funlen
+          - gocyclo
+          - gocognit
+          - nestif
+      - path: internal/cli/tui/phrases\.go
+        linters:
+          - funlen
+      - path: internal/projectscan/frameworks\.go
+        linters:
+          - funlen
+      # Temporary during the lint burn-down: the findings are fixed in the
+      # next commit, which removes this rule.
+      - path: .*
+        linters:
+          - funlen
+          - gocyclo
+          - gocognit
+          - nestif
 
 formatters:
   enable:
