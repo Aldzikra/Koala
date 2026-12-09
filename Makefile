@@ -41,7 +41,7 @@ coverage-check:
 	$(GO) test ./... -coverpkg=./... -coverprofile=coverage.out
 	@total=$$($(GO) tool cover -func=coverage.out | tail -1 | awk '{print $$NF}' | tr -d '%'); \
 	echo "total: $${total:-0}%"; \
-	awk -v p="$${total:-0}" 'BEGIN { exit !(p >= 70) }' || { echo "total coverage is below 70%"; exit 1; }
+	awk -v p="$${total:-0}" 'BEGIN { exit !(p >= 72) }' || { echo "total coverage is below 72%"; exit 1; }
 
 lint:
 	@command -v golangci-lint >/dev/null 2>&1 || { \
