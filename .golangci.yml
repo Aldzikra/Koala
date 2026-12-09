@@ -105,7 +105,6 @@ linters:
       - path: internal/projectscan/frameworks\.go
         linters:
           - funlen
-      # Temporary: these splits land in the following commits.
 
 formatters:
   enable:

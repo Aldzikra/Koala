@@ -202,6 +202,39 @@ format output hanya menyentuh `render`, perubahan interaksi hanya menyentuh
 `tui`, dan perubahan wiring hanya menyentuh `app`. Golden TUI byte-identik
 menjadi jaring pengaman bahwa pemecahan ini tidak mengubah tampilan.
 
+## Full Dependency Map
+
+Setelah fase 5, arah dependensi production code adalah:
+
+```
+cmd/koala ─┐
+cmd/api  ──┴─→ internal/cli ─→ internal/cli/tui ─→ internal/cli/app ─┐
+                    │                  │                  │          │
+                    │                  └─→ internal/tool ─┼─→ pkg/git
+                    │                                     ├─→ pkg/llm
+                    ├─→ internal/cli/render ─→ theme      │
+                    ├─→ internal/provider ─→ pkg/{gemini,openai,anthropic}
+                    │                              └─→ pkg/llm (stdlib only)
+                    ├─→ internal/assistant ─→ internal/{prompt,repository,session,tool}
+                    ├─→ internal/config
+                    ├─→ internal/session ─→ migrations
+                    └─→ pkg/{git,llm,logger}
+```
+
+Aturan yang dijaga `depguard`:
+
+- `pkg/*` tidak pernah import `internal/*`.
+- `pkg/llm` hanya standard library; provider adalah adapter tipis di atasnya.
+- `pkg/openai` dan `pkg/anthropic` tidak saling import, dan tidak boleh import
+  `pkg/gemini`; pemilihan adapter hanya di `internal/provider`.
+- `internal/cli/render` hanya boleh import `theme` (dan `pkg/llm` bila perlu);
+  tidak ada I/O atau package aplikasi.
+- `internal/cli/app` tidak boleh import `cobra`, `bubbletea`, atau `tui`.
+- `internal/cli/tui` tidak boleh import `cobra` atau package perintah
+  `internal/cli`.
+- `cmd/*` adalah satu-satunya composition root yang mengenal semua
+  implementasi konkret.
+
 ### White-box TUI tests
 
 Test integrasi repo ini tinggal di folder `test/` dan memakai package
@@ -295,3 +328,55 @@ Keuntungan:
 - Tidak ada magic/reflection.
 
 Jika wiring makin besar, pertimbangkan `google/wire` (compile-time DI).
+
+## Adding Things
+
+Every extension follows the same rule: put behaviour in the owning feature,
+keep `render` pure, and register the new piece in exactly one place.
+
+### Menambah tool baru
+
+1. Buat file baru di `internal/tool/<nama>.go` dengan `package tool`.
+2. Embed `spec` dan isi `name`, `description`, `schema` (pakai `llm.Schema`),
+   dan `confirm` di constructor. Contoh paling kecil: `ReadFileTool`.
+3. Implementasikan `Run(ctx, args)`:
+   - gunakan `decodeArgs[T]` untuk argumen ketat, atau `decodeArgsLenient[T]`
+     bila input rusak boleh diperlakukan sebagai nol;
+   - kembalikan `Result{Error: ...}` untuk kegagalan yang harus dibaca model,
+     dan `error` hanya untuk kegagalan protokol.
+4. Daftarkan constructor di `tool.NewDefaultService` (`internal/tool/service.go`).
+5. Bila tool butuh konfirmasi yang bergantung argumen, implementasikan
+   `ArgsConfirmer` (`NeedsConfirmation`), jangan hanya `RequiresConfirmation`.
+6. Perbarui `internal/tool/test/testdata/declarations.golden` dengan sengaja
+   (test ini menjaga nama, deskripsi, dan schema tetap byte-identik).
+7. Tambahkan formatter output bila tool menghasilkan teks baru (lihat bawah).
+
+### Menambah provider LLM
+
+1. Buat `pkg/<provider>/client.go` dan `convert.go` yang mengimplementasikan
+   `llm.Client` (`Chat`, `Stream`, `Models`). Hanya import standard library dan
+   `pkg/llm`; jangan import provider lain.
+2. Tambahkan entri ke `config.Providers` (`internal/config/provider.go`) dengan
+   `ID`, `Name`, `BaseURL`, `KeyURL`, dan flag `StreamUsage`/`KeyOptional` bila
+   perlu. ID ini yang dipakai `config.Active()` dan `koala provider`.
+3. Tambahkan cabang di `provider.New` (`internal/provider/provider.go`) yang
+   membangun client dari `cfg.Active()` dan `cfg.LLM.*`.
+4. Tambahkan request golden test di `pkg/<provider>/test` beserta
+   `testdata/chat_request.golden`, mengikuti provider yang sudah ada.
+5. Pastikan `pkg/llm/test/imports_test.go` dan aturan `depguard`
+   `providers-independent` tetap lolos: `go list -deps` tidak boleh menemukan
+   import antar-provider.
+
+### Menambah formatter output tool
+
+1. Tulis `formatXLine(line string) string` di `internal/cli/render`, idealnya di
+   file `toolfmt_<grup>.go`. Formatter hanya memakai `theme.Styles`; tidak boleh
+   membaca file, menjalankan proses, atau menyentuh `app`/`tui`.
+2. Daftarkan di `toolFormatter` (`internal/cli/render/toolfmt.go`):
+   `gitToolFormatter` untuk tool git, `fileToolFormatter` untuk file/readme,
+   atau tambahkan grup baru bila perlu.
+3. Tambahkan test di `internal/cli/render/test` dan, bila tampilan TUI berubah,
+   perbarui golden transcript dengan `make golden-update` serta alasan di pesan
+   commit.
+4. Jalankan `make golden` tanpa `-update` untuk memastikan snapshot lain tidak
+   ikut berubah.

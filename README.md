@@ -353,7 +353,14 @@ Tools that change anything are always refused over HTTP. The full reference is i
 | `make build` | Build `bin/koala` and `bin/koala-api` |
 | `make test` | Run all tests with the race detector |
 | `make lint` | Run golangci-lint |
-| `make coverage-check` | Require 70% coverage in the service layer |
+| `make golden` | Check the CLI/TUI golden transcripts |
+| `make golden-update` | Rewrite golden transcripts after an intentional render change |
+| `make coverage-check` | Require at least 72% total statement coverage |
+
+Before committing, run `go test ./... -race`, `go vet ./...`, `make lint`,
+`make golden`, and `make coverage-check`. See [CONTRIBUTING](docs/CONTRIBUTING.md)
+for the full checklist, golden-update policy, and the enforced file/function
+limits.
 
 Read more: [architecture](docs/ARCHITECTURE.md), [clean architecture rules](docs/CLEAN_ARCHITECTURE.md), [libraries](docs/LIBRARIES.md), [product requirements](docs/PRD.md), [scope](docs/MVP_SCOPE.md).
 

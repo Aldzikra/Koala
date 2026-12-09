@@ -405,3 +405,123 @@ split functions plus the new `connect`/`replState`/key-handler branches. The
 
 Every commit in the phase passes `go test ./... -race`, `go vet ./...`,
 `golangci-lint run ./...`, `make golden`, and `make coverage-check`.
+
+## Phase 5 — lint and architecture guards
+
+- Date: 2026-12-09
+- Branch: `refactor`
+- Commits:
+  - `0624931` `chore(lint): enforce function, complexity and import rules`
+  - `6eb2516` `refactor: fix new lint findings`
+  - `6151b38` `refactor(openai): split streamOnce`
+  - `f6464e3` `refactor: shorten remaining long functions`
+  - `3469bda` `refactor(tui): rename inline view file`
+  - `0eac26c` `test(llm): cover error classification`
+  - `3e8f313` `test(arch): file length guard`
+- Scope: every production file; no behaviour change, no new module
+  dependencies, and all five golden files still pass without `-update`.
+
+### Coverage and size
+
+| Item | Before phase 5 | After phase 5 |
+| --- | --- | --- |
+| `make coverage-check` (`-coverpkg=./...`) total | 72.1% | **72.3%** |
+| `pkg/llm` (`-coverpkg=./pkg/llm`) | 36.2% | **100.0%** |
+| Largest non-test file | `internal/config/config.go` 345 lines | `internal/config/config.go` 345 lines |
+| Longest function | `internal/tool/readme.go` `write` 58 lines | `internal/tool/readme.go` `write` 58 lines |
+| Files over 400 lines | several | none outside the two allowlisted tables |
+
+The coverage gate in `make coverage-check` moved from 70% to 72%. The total is
+72.3%; the small buffer keeps normal refactors from failing the gate.
+
+### Lint config
+
+`.golangci.yml` now enables `funlen` (60 lines / 40 statements), `gocyclo`
+(15), `gocognit` (20), `nestif` (5), `revive` (exported, var-naming,
+receiver-naming, indent-error-flow, early-return, unused-parameter), and
+`depguard`. The depguard rules enforce the import boundaries documented in
+`docs/CLEAN_ARCHITECTURE.md`:
+
+- `pkg/llm` imports only the standard library.
+- Provider adapters do not import each other.
+- `internal/cli/theme` imports only the standard library and lipgloss.
+- `internal/cli/render` stays pure (`os`, `os/exec`, `app`, `tui`, `cli` are
+  denied).
+- `internal/cli/app` does not import Cobra, Bubble Tea, or `tui`.
+- `internal/cli/tui` does not import Cobra or the command package.
+
+The only exceptions left are `_test.go` files (gosec, errcheck, and the
+function-size/complexity linters) and the two data tables that are allowed to
+exceed 60 lines:
+
+| File | Linter | Reason |
+| --- | --- | --- |
+| `internal/cli/tui/phrases.go` | `funlen` | one row per mood and language |
+| `internal/projectscan/frameworks.go` | `funlen` | one row per detected framework |
+
+### What changed
+
+- `internal/assistant` split into `service.go`, `turn.go`, `prepare.go`,
+  `stream.go`, and `errors.go`; the streaming loop is now a `streamState` with
+  one method per phase.
+- `internal/config` split into `config.go`, `values.go`, and `normalize.go`.
+- `internal/repository` split into `service.go`, `tree.go`, `listdir.go`,
+  `grep.go`, and `paths.go`.
+- `pkg/openai.streamOnce` split into SSE reading, event parsing, choice
+  handling, and stream finalization. Recorded-SSE tests in
+  `pkg/openai/test/stream_test.go` cover text plus usage, split tool-call
+  deltas, and a mid-stream provider error.
+- `pkg/openai.toMessages` split into `functionResponses`, `textMessage`,
+  `toolCalls`, `marshalArgs`, and `applyReasoning`.
+- `render.ToolLabel`, `app.Build`, and `root.newRootCmd` moved below 60 lines;
+  `cmd/api` removed its unused test seam and split service construction.
+- `internal/cli/tui/tui_view.go` was renamed to `view_inline.go` with no content
+  change (`git mv`), so the file name matches the inline layout it renders.
+- `internal/archtest/filelen_test.go` fails any non-test `.go` file over 400
+  lines unless it is in the justified allowlist above.
+
+### Golden snapshots
+
+The five CLI goldens were not touched in this phase. Their SHA-256 hashes are
+identical to the phase 4b values:
+
+| File | SHA-256 |
+| --- | --- |
+| `format_tool_output.golden` | `245fa66abe68d838b0eeef96c9a733b9fcc28eeb8a6e6acf049eeb62ed5a2cfe` |
+| `inline_permission.golden` | `84043ab93ba12658e38ba943151b9f04ffa5c1d6f3c3ccc07d01115dd2aa2193` |
+| `inline_transcript.golden` | `3272a1203a8ab59b01e5ef3c4de27f82ef667be126362e9edeba1e2941d7a15b` |
+| `split_permission.golden` | `94ef04edd9cbd26f358f9f34075ad3f8b2683003fd5bf3797eb9499db8137572` |
+| `split_transcript.golden` | `8f5a5cbac86a832703abec1c300090f30361107c8a27752ee55048016e4595b8` |
+
+### Gates that now apply
+
+Every commit in the phase passes:
+
+```sh
+go test ./... -race
+go vet ./...
+golangci-lint run ./...
+make golden
+make coverage-check
+```
+
+`make lint` and `make coverage-check` are the same commands CI runs. The new
+`internal/archtest` file-length test runs as part of `go test ./...`.
+
+## Aturan yang sekarang ditegakkan
+
+The refactor is now protected by five mechanical rules rather than convention:
+
+1. **Lint** — `funlen`, `gocyclo`, `gocognit`, and `nestif` keep functions
+   small and readable. `revive` catches missing or stale doc comments, bad
+   receiver names, and unused parameters.
+2. **Import boundaries** — `depguard` fails the build when `pkg/llm` gains a
+   dependency, when a provider imports another provider, or when `theme`,
+   `render`, `app`, or `tui` reach outside their allowed layer.
+3. **File length** — `internal/archtest/filelen_test.go` fails any non-test
+   file over 400 lines. Split by responsibility instead of growing a file.
+4. **Golden output** — `make golden` must pass without `-update`. A deliberate
+   rendering change needs `make golden-update` and a commit message that says
+   why the snapshot changed.
+5. **Coverage** — `make coverage-check` requires at least 72% total statement
+   coverage and is part of the pre-commit routine.
