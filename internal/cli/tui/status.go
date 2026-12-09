@@ -20,6 +20,7 @@ const (
 	phaseGitRemote
 	phaseConflict
 	phaseReadme
+	phaseGitHub
 	phaseWaiting
 	phaseStopping
 )
@@ -164,6 +165,8 @@ func phaseForTool(name string, args json.RawMessage) phase {
 		return phaseWriting
 	case "readme_generate":
 		return phaseReadme
+	case "github_ops", "workflow_generate":
+		return phaseGitHub
 	case "git_status", "git_diff", "git_log", "git_branches":
 		return phaseGitRead
 	case "git_add", "git_commit", "git_switch", "git_stash":

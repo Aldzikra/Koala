@@ -41,10 +41,23 @@ func (m *model) autoAnswer(req app.ConfirmRequest) (allow, decided bool) {
 			}
 		}
 		return false, true
+	case m.explicitApproval(req):
+		// Merge, rerun, and comment always get a fresh dialog, even after
+		// "allow all" or "always for this tool".
+		return false, false
 	case m.perm.mode == modeAll, m.perm.allowed[req.Tool], m.perm.mode == modeEdits && req.Tool == "write_file":
 		return true, true
 	}
 	return false, false
+}
+
+// explicitApproval forwards the tool's own explicit-approval policy.
+func (m *model) explicitApproval(req app.ConfirmRequest) bool {
+	if m.app.Tools == nil {
+		return false
+	}
+	t, ok := m.app.Tools.Get(req.Tool)
+	return ok && toolpkg.RequiresExplicitApproval(t, req.Args)
 }
 
 func (m *model) cycleMode() {

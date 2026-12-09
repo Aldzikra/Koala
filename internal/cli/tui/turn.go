@@ -76,15 +76,7 @@ func (m *model) handleEvent(event assistant.Event) tea.Cmd {
 		}
 		m.emitToolCall(event.Tool, event.Args)
 	case assistant.EventToolResult:
-		m.turn.lastOutput, m.turn.ranTool = event.Text, true
-		m.planResult(event.Tool, event.Text, event.Failed)
-		if !m.turn.interrupted {
-			m.turn.status.Set(phaseThinking, time.Now())
-		}
-		m.emitToolResult(event.Tool, event.Args, event.Text, event.Failed)
-		if isGitTool(event.Tool) {
-			return tea.Batch(m.loadGit(), m.wait())
-		}
+		return m.handleToolResult(event)
 	case assistant.EventDone:
 		if event.Usage != nil {
 			m.turn.usage = *event.Usage
@@ -99,9 +91,41 @@ func (m *model) handleEvent(event assistant.Event) tea.Cmd {
 	return m.wait()
 }
 
+// handleToolResult records a finished tool call, refreshes any snapshot it may
+// have invalidated, and waits for the next event.
+func (m *model) handleToolResult(event assistant.Event) tea.Cmd {
+	m.turn.lastOutput, m.turn.ranTool = event.Text, true
+	m.planResult(event.Tool, event.Text, event.Failed)
+	if !m.turn.interrupted {
+		m.turn.status.Set(phaseThinking, time.Now())
+	}
+	m.emitToolResult(event.Tool, event.Args, event.Text, event.Failed)
+	var cmds []tea.Cmd
+	if isGitTool(event.Tool) {
+		cmds = append(cmds, m.loadGit())
+	}
+	if needsGitHubRefresh(event.Tool) {
+		cmds = append(cmds, m.loadGitHub())
+	}
+	if len(cmds) == 0 {
+		return m.wait()
+	}
+	return tea.Batch(append(cmds, m.wait())...)
+}
+
 // isGitTool reports whether a finished tool may have changed repository state.
 func isGitTool(name string) bool {
 	return name == "git_ops" || strings.HasPrefix(name, "git_")
+}
+
+// needsGitHubRefresh reports whether a finished tool may have changed the PR,
+// its checks, or the repository it points at.
+func needsGitHubRefresh(name string) bool {
+	switch name {
+	case "git_push", "git_fetch", "git_pull", "github_ops", "workflow_generate":
+		return true
+	}
+	return false
 }
 
 // printText moves finished lines into the scrollback, marking the first one.

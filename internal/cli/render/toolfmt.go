@@ -26,6 +26,9 @@ func toolFormatter(tool string, args json.RawMessage) func(string) string {
 	if format := fileToolFormatter(tool, args); format != nil {
 		return format
 	}
+	if format := githubToolFormatter(tool, args); format != nil {
+		return format
+	}
 	return formatFallbackLine
 }
 

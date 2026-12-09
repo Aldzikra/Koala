@@ -39,6 +39,13 @@ func ToolCategory(name string, args json.RawMessage) string {
 			return "write"
 		}
 		return "read"
+	case "github_ops":
+		return "gh"
+	case "workflow_generate":
+		if WorkflowMode(args) == "write" {
+			return "write"
+		}
+		return "read"
 	}
 	if name == "git_ops" || strings.HasPrefix(name, "git_") {
 		return "git"
@@ -57,6 +64,10 @@ func ToolLabel(name string, args json.RawMessage) string {
 		return patternLabel(args, ToolTitle(name))
 	case "readme_generate":
 		return readmeLabel(args)
+	case "github_ops":
+		return githubOpsLabel(args)
+	case "workflow_generate":
+		return workflowLabel(args)
 	case "git_ops":
 		return gitOpsLabel(args)
 	}
@@ -140,6 +151,10 @@ func ToolArgsSummary(name string, args json.RawMessage) string {
 	case "git_ops":
 		skip["action"] = true
 		skip["sub"] = true
+	case "github_ops":
+		skip["action"] = true
+	case "workflow_generate":
+		skip["mode"] = true
 	}
 	keys := make([]string, 0, len(all))
 	for key := range all {
@@ -172,6 +187,8 @@ func ActivityColor(category string) lipgloss.Color {
 		return theme.Tool.Write
 	case "git":
 		return theme.Tool.Git
+	case "gh":
+		return theme.Tool.GitHub
 	}
 	return theme.Tool.Meta
 }
@@ -183,6 +200,9 @@ func ToolCall(name string, args json.RawMessage, width int) string {
 	label := theme.Styles.TextBold.Render(ToolLabel(name, args))
 	if name == "git_ops" {
 		label = renderGitOpsLabel(args)
+	}
+	if name == "github_ops" {
+		label = renderGitHubLabel(args)
 	}
 	line := accent.Render("├─ ") + accent.Bold(true).Render("["+category+"]") + " " + label
 	if summary := ToolArgsSummary(name, args); summary != "" {

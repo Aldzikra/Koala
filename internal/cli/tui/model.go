@@ -29,15 +29,17 @@ const (
 )
 
 type (
-	eventMsg       struct{ event assistant.Event }
-	turnEndMsg     struct{ err error }
-	tickMsg        struct{}
-	filesMsg       []string
-	settingsMsg    struct{ err error }
-	gitSnapshotMsg struct{ snapshot gitSnapshot }
-	repoChangedMsg struct{}
-	highlightMsg   struct{}
-	turnMsg        struct {
+	eventMsg          struct{ event assistant.Event }
+	turnEndMsg        struct{ err error }
+	tickMsg           struct{}
+	filesMsg          []string
+	settingsMsg       struct{ err error }
+	gitSnapshotMsg    struct{ snapshot gitSnapshot }
+	githubSnapshotMsg struct{ snapshot githubSnapshot }
+	githubPollMsg     struct{}
+	repoChangedMsg    struct{}
+	highlightMsg      struct{}
+	turnMsg           struct {
 		events <-chan assistant.Event
 		err    error
 	}
@@ -142,6 +144,7 @@ type model struct {
 	reload        gitReload
 	watch         <-chan struct{}
 	split         splitState
+	githubPolling bool
 }
 
 func newModel(ctx context.Context, application *app.App, opts Options, print func(string)) *model {
@@ -186,7 +189,7 @@ func newModel(ctx context.Context, application *app.App, opts Options, print fun
 	return m
 }
 func (m *model) Init() tea.Cmd {
-	return tea.Batch(textarea.Blink, m.loadFiles, m.loadGit(), waitRepo(m.watch))
+	return tea.Batch(textarea.Blink, m.loadFiles, m.loadGit(), m.loadGitHub(), waitRepo(m.watch))
 }
 
 func (m *model) loadFiles() tea.Msg {

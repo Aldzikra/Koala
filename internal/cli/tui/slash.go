@@ -70,6 +70,14 @@ func (m *model) runCommand(name, rest string) tea.Cmd {
 				Files:    append([]string(nil), m.app.Files...),
 			})
 		})
+	case "/pr", "/checks", "/ci":
+		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
+			return m.app.Assistant.Stream(ctx, assistant.ChatInput{
+				RepoRoot: m.app.Cfg.RepoRoot,
+				Message:  githubMessage(name, rest),
+				Files:    append([]string(nil), m.app.Files...),
+			})
+		})
 	default:
 		m.emit("  └─ " + errorLine(fmt.Sprintf("unknown command %s", name)))
 	}
@@ -134,4 +142,26 @@ func readmeMessage(template string) string {
 		template = "default"
 	}
 	return fmt.Sprintf("Generate a README.md for this repository: call readme_generate with mode=scan, then write it with mode=write following the template %s.", template)
+}
+
+// githubMessage builds the agent prompt for /pr, /checks, and /ci.
+func githubMessage(command, rest string) string {
+	rest = strings.TrimSpace(rest)
+	switch command {
+	case "/pr":
+		if rest != "" {
+			return fmt.Sprintf("Open or update the pull request for this branch with github_ops: %s. Call pr_status first, then pr_create once the title and body are clear. Do not merge it.", rest)
+		}
+		return "Show the pull request status for the current branch with github_ops pr_status. If there is no pull request, propose a concise title and body, then open it with github_ops pr_create and push the branch first when needed. Never merge without an explicit request."
+	case "/checks":
+		if rest != "" {
+			return fmt.Sprintf("Call github_ops runs_list for %s, then call run_view on any failed run and summarize the failing job, the error, and a concrete fix.", rest)
+		}
+		return "Call github_ops runs_list for the current branch, then call run_view on any failed run. Summarize the failing job, the error, and a concrete fix."
+	default:
+		if rest != "" {
+			return fmt.Sprintf("Call workflow_generate with mode=scan for %s, summarize the plan, then call it with mode=write. Do not overwrite an existing workflow without asking.", rest)
+		}
+		return "Call workflow_generate with mode=scan, summarize the planned workflow files and jobs, then call it with mode=write. Do not overwrite an existing workflow without asking."
+	}
 }

@@ -12,10 +12,14 @@ import (
 
 func (m *model) planCall(tool string, args json.RawMessage) {
 	action := ""
-	if tool == "git_ops" {
+	switch tool {
+	case "git_ops":
 		action = render.GitOpsAction(args)
 		m.split.pendingAction = action
-	} else {
+	case "github_ops":
+		action = render.GitHubAction(args)
+		m.split.pendingAction = action
+	default:
 		m.split.pendingAction = ""
 	}
 	switch {
@@ -25,12 +29,23 @@ func (m *model) planCall(tool string, args json.RawMessage) {
 		m.markFirstNow("commit ")
 	case tool == "git_push":
 		m.markFirstNow("push ")
+	case tool == "github_ops" && action == "pr_create":
+		if branch := render.Sanitize(m.git.branch); branch != "" && branch != "(detached)" {
+			m.setPlan("push "+branch, planTodo)
+		}
+		m.setPlan("open PR", planNow)
+	case tool == "github_ops" && action == "run_wait":
+		m.setPlan("wait for checks", planNow)
 	}
 }
 
 func (m *model) planResult(tool, text string, failed bool) {
 	action := ""
-	if tool == "git_ops" {
+	switch tool {
+	case "git_ops":
+		action = m.split.pendingAction
+		m.split.pendingAction = ""
+	case "github_ops":
 		action = m.split.pendingAction
 		m.split.pendingAction = ""
 	}
@@ -45,6 +60,11 @@ func (m *model) planResult(tool, text string, failed bool) {
 		}
 	case tool == "git_push":
 		m.finishFirstNow("push ", resultState(failed))
+	case tool == "github_ops" && action == "pr_create":
+		m.finishPrefix("push ", resultState(failed))
+		m.finishFirstNow("open PR", resultState(failed))
+	case tool == "github_ops" && action == "run_wait":
+		m.finishFirstNow("wait for checks", resultState(failed))
 	}
 }
 
@@ -86,6 +106,18 @@ func (m *model) markFirstNow(prefix string) {
 func (m *model) finishFirstNow(prefix string, state planState) {
 	for i := range m.split.side.plan {
 		if m.split.side.plan[i].State == planNow && strings.HasPrefix(m.split.side.plan[i].Text, prefix) {
+			m.split.side.plan[i].State = state
+			return
+		}
+	}
+}
+
+// finishPrefix completes the first pending item with prefix, whether it is
+// still waiting or already marked as current.
+func (m *model) finishPrefix(prefix string, state planState) {
+	for i := range m.split.side.plan {
+		item := m.split.side.plan[i]
+		if strings.HasPrefix(item.Text, prefix) && item.State != planDone && item.State != planFailed {
 			m.split.side.plan[i].State = state
 			return
 		}
