@@ -82,6 +82,13 @@ func (m *model) runCommand(name, rest string) tea.Cmd {
 				Files:    append([]string(nil), m.app.Files...),
 			})
 		})
+	case "/security":
+		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
+			return m.app.Assistant.Stream(ctx, assistant.ChatInput{
+				RepoRoot: m.app.Cfg.RepoRoot,
+				Message:  securityMessage,
+			})
+		})
 	case "/pr", "/checks", "/ci":
 		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
 			return m.app.Assistant.Stream(ctx, assistant.ChatInput{
@@ -155,6 +162,9 @@ func readmeMessage(template string) string {
 	}
 	return fmt.Sprintf("Generate a README.md for this repository: call readme_generate with mode=scan, then write it with mode=write following the template %s.", template)
 }
+
+// securityMessage is the agent prompt for /security.
+const securityMessage = "Call security_check with action=scan, history=true and history_limit=500. Report every finding by severity with its path, then offer the fix for each one (fix_gitignore or untrack) and wait for my choice. If a secret reached history or a remote, tell me to rotate it first. Never rewrite history."
 
 // refactorMessage builds the agent prompt for /refactor.
 func refactorMessage(rest string) string {

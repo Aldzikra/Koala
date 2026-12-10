@@ -79,6 +79,11 @@ var statusPhrases = map[string]map[phase][]string{
 			"Waiting for your nod…",
 			"Paws off until you say so…",
 		},
+		phaseSecurity: {
+			"Sniffing for stray keys…",
+			"Checking the pouch for secrets…",
+			"Guarding the den…",
+		},
 		phaseStopping: {
 			"Climbing down gently…",
 		},
@@ -159,6 +164,11 @@ var statusPhrases = map[string]map[phase][]string{
 		phaseWaiting: {
 			"Menunggu restumu…",
 			"Cakar diam dulu sampai kamu setuju…",
+		},
+		phaseSecurity: {
+			"Mengendus kunci yang tercecer…",
+			"Memeriksa kantong dari rahasia…",
+			"Menjaga sarang…",
 		},
 		phaseStopping: {
 			"Turun pelan-pelan…",

@@ -23,6 +23,7 @@ var commands = []menuItem{
 	{"/model", "choose the model"},
 	{"/provider", "switch AI provider"},
 	{"/auth", "connect a provider or replace an API key"},
+	{"/security", "scan for leaked secrets and offer fixes"},
 	{"/permissions", "show what is allowed (reset: ask again)"},
 	{"/copy", "copy the last answer to the clipboard"},
 	{"/clear", "archive this conversation and start fresh"},

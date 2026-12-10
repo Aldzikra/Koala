@@ -1,0 +1,72 @@
+package tui
+
+import (
+	"os"
+	"os/exec"
+	"path/filepath"
+	"testing"
+	"time"
+
+	tea "github.com/charmbracelet/bubbletea"
+	"github.com/charmbracelet/x/ansi"
+	"github.com/stretchr/testify/assert"
+	"github.com/stretchr/testify/require"
+
+	"github.com/aldzikra/koala/internal/repository"
+	"github.com/aldzikra/koala/pkg/gitsec"
+)
+
+func TestSecuritySectionAndStatusSegment(t *testing.T) {
+	m, _ := testModel()
+	m.split.enabled = true
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	assert.NotContains(t, ansi.Strip(m.View()), "SECURITY")
+
+	m.Update(securityMsg{findings: []gitsec.Finding{
+		{Kind: gitsec.UnignoredSecretFile, Severity: gitsec.Critical, Path: ".env"},
+		{Kind: gitsec.SecretInStaged, Severity: gitsec.Critical, Path: "config.go", Line: 12},
+		{Kind: gitsec.GitignoreMissing, Severity: gitsec.Warning},
+		{Kind: gitsec.ConfigAuth, Severity: gitsec.Warning},
+	}})
+	view := ansi.Strip(m.View())
+	for _, want := range []string{"SECURITY", "! .env not ignored", "! secret staged in", "config.go:12", "/security to fix", "! 4"} {
+		assert.Contains(t, view, want)
+	}
+	assert.NotContains(t, view, "git config", "only three findings are listed")
+	assert.Contains(t, m.statusBar(), "! 4")
+
+	m.Update(securityMsg{})
+	assert.NotContains(t, ansi.Strip(m.View()), "SECURITY")
+	assert.NotContains(t, ansi.Strip(m.View()), "! 4")
+}
+
+func TestSecurityAuditThrottle(t *testing.T) {
+	root := t.TempDir()
+	cmd := exec.Command("git", "init")
+	cmd.Dir = root
+	require.NoError(t, cmd.Run())
+	require.NoError(t, os.WriteFile(filepath.Join(root, ".env"), []byte("A=1\n"), 0o600))
+
+	m, _ := testModel()
+	m.app.Repo, m.app.RepoRoot = repository.NewService(repository.Options{}), root
+	now := time.Unix(1000, 0)
+	setNow(m, func() time.Time { return now })
+
+	first := m.auditThrottled()
+	require.NotNil(t, first)
+	msg, ok := first().(securityMsg)
+	require.True(t, ok)
+	require.NotEmpty(t, msg.findings)
+	assert.Equal(t, ".env", msg.findings[0].Path)
+
+	now = now.Add(3 * time.Second)
+	assert.NotNil(t, m.auditThrottled(), "one trailing audit is scheduled")
+	assert.True(t, m.audit.scheduled)
+	assert.Nil(t, m.auditThrottled(), "and only one")
+
+	now = now.Add(auditInterval)
+	_, cmd2 := m.Update(securityDueMsg{})
+	assert.False(t, m.audit.scheduled)
+	assert.NotNil(t, cmd2)
+	assert.Equal(t, now, m.audit.last)
+}

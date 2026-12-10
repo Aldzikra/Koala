@@ -16,6 +16,7 @@ import (
 	"github.com/aldzikra/koala/internal/cli/app"
 	"github.com/aldzikra/koala/internal/cli/render"
 	"github.com/aldzikra/koala/internal/cli/theme"
+	"github.com/aldzikra/koala/pkg/gitsec"
 )
 
 const (
@@ -39,6 +40,8 @@ type (
 	githubPollMsg     struct{}
 	repoChangedMsg    struct{}
 	highlightMsg      struct{}
+	securityMsg       struct{ findings []gitsec.Finding }
+	securityDueMsg    struct{}
 	turnMsg           struct {
 		events <-chan assistant.Event
 		err    error
@@ -148,6 +151,7 @@ type model struct {
 	watch         <-chan struct{}
 	split         splitState
 	githubPolling bool
+	audit         auditThrottle
 }
 
 func newModel(ctx context.Context, application *app.App, opts Options, print func(string)) *model {
@@ -192,7 +196,7 @@ func newModel(ctx context.Context, application *app.App, opts Options, print fun
 	return m
 }
 func (m *model) Init() tea.Cmd {
-	return tea.Batch(textarea.Blink, m.loadFiles, m.loadGit(), m.loadGitHub(), waitRepo(m.watch))
+	return tea.Batch(textarea.Blink, m.loadFiles, m.loadGit(), m.loadGitHub(), m.loadSecurity(), waitRepo(m.watch))
 }
 
 func (m *model) loadFiles() tea.Msg {

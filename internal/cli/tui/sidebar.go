@@ -10,6 +10,7 @@ import (
 	"github.com/aldzikra/koala/internal/assistant"
 	"github.com/aldzikra/koala/internal/cli/render"
 	"github.com/aldzikra/koala/internal/cli/theme"
+	"github.com/aldzikra/koala/pkg/gitsec"
 )
 
 const (
@@ -40,11 +41,13 @@ type sidebarState struct {
 	plan   []planItem
 	github githubSnapshot
 	offset int
+	// security holds the open findings, worst first.
+	security []gitsec.Finding
 }
 
 var splitCommitPattern = regexp.MustCompile(`^\d+\.\s+(.+)$`)
 
-// renderSidebar lays out BRANCH, CHANGES, PLAN and CONTEXT for the given
+// renderSidebar lays out SECURITY, BRANCH, CHANGES, PLAN and CONTEXT for the given
 // content width and height. Height includes the section padding, so callers
 // pass the visible text height. It only reads state.
 func renderSidebar(s sidebarState, git gitSnapshot, usage assistant.Usage, width, height int) string {
@@ -80,6 +83,8 @@ func sidebarSections(s sidebarState, git gitSnapshot, usage assistant.Usage, wid
 		}
 	}
 
+	sidebarSecurity(add, s.security, width)
+	blank()
 	sidebarBranch(add, git)
 	sidebarGitHub(add, blank, s.github)
 	sidebarChanges(add, blank, git, width, now)

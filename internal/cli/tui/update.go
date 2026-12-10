@@ -82,7 +82,13 @@ func (m *model) handleSnapshotMsg(msg tea.Msg) (bool, tea.Cmd) {
 	case gitSnapshotMsg:
 		return true, m.finishGitSnapshot(msg.snapshot)
 	case repoChangedMsg:
-		return true, tea.Batch(m.loadGit(), waitRepo(m.watch))
+		return true, tea.Batch(m.loadGit(), m.auditThrottled(), waitRepo(m.watch))
+	case securityMsg:
+		m.split.side.security = msg.findings
+		return true, nil
+	case securityDueMsg:
+		m.audit.scheduled = false
+		return true, m.loadSecurity()
 	case highlightMsg:
 		return true, nil
 	case githubSnapshotMsg:
