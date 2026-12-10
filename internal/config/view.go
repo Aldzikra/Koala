@@ -45,6 +45,7 @@ func (c Config) JSON() (string, error) {
 		Refactor RefactorConfig `json:"refactor"`
 		Checks   checksView     `json:"checks"`
 		UI       UIConfig       `json:"ui"`
+		Security SecurityConfig `json:"security"`
 		RepoRoot string         `json:"repo_root"`
 	}{}
 	view.Provider, view.Model = redacted.Provider, redacted.Active().Model
@@ -67,6 +68,7 @@ func (c Config) JSON() (string, error) {
 	view.Refactor = redacted.Refactor
 	view.Checks = redacted.Checks.view()
 	view.UI = redacted.UI
+	view.Security = redacted.Security
 	view.RepoRoot = redacted.RepoRoot
 
 	b, err := json.MarshalIndent(view, "", "  ")

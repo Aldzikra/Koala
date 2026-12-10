@@ -48,6 +48,7 @@ type Config struct {
 	Refactor   RefactorConfig `mapstructure:"refactor" json:"refactor"`
 	Checks     ChecksConfig   `mapstructure:"checks" json:"checks"`
 	UI         UIConfig       `mapstructure:"ui" json:"ui"`
+	Security   SecurityConfig `mapstructure:"security" json:"security"`
 	RepoRoot   string         `mapstructure:"repo_root" json:"repo_root"`
 	ConfigFile string         `mapstructure:"-" json:"-"`
 }
@@ -203,6 +204,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("refactor.limits.nesting", 4)
 	v.SetDefault("refactor.limits.params", 5)
 	v.SetDefault("checks.timeout", defaultChecksTimeout)
+	v.SetDefault("security.allow_paths", []string{})
 	v.SetDefault("ui.status_lang", "en")
 	v.SetDefault("ui.layout", "auto")
 	v.SetDefault("ui.watch", true)

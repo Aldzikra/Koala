@@ -1164,6 +1164,64 @@
     }
   },
   {
+    "Name": "security_check",
+    "Description": "Check the repository for secrets: scan reports findings (secrets are redacted), fix_gitignore adds missing .gitignore entries, untrack stops tracking secret files without deleting them (writes require confirmation)",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": {
+        "action": {
+          "Type": "STRING",
+          "Description": "",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "scan",
+            "fix_gitignore",
+            "untrack"
+          ],
+          "Required": null
+        },
+        "history": {
+          "Type": "BOOLEAN",
+          "Description": "Also scan commit history (scan)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "history_limit": {
+          "Type": "INTEGER",
+          "Description": "Newest commits to scan (default 500)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "paths": {
+          "Type": "ARRAY",
+          "Description": "Tracked secret files to untrack (default: all of them)",
+          "Properties": null,
+          "Items": {
+            "Type": "STRING",
+            "Description": "",
+            "Properties": null,
+            "Items": null,
+            "Enum": null,
+            "Required": null
+          },
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": [
+        "action"
+      ]
+    }
+  },
+  {
     "Name": "workflow_generate",
     "Description": "Generate GitHub Actions workflows from repository facts: scan plans ci, pr-checks, and release files, then write validates YAML and previews the diff (write requires confirmation)",
     "Parameters": {

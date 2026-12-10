@@ -77,6 +77,7 @@ func NewDefaultServiceWithConfig(repoRoot string, repoSvc *repository.Service, c
 		NewGitOps(gitClient, policy),
 		NewReadme(repoRoot, repoSvc, gitClient, prompts.FS),
 		NewWorkflowGenerate(repoRoot, repoSvc, gitClient, prompts.FS),
+		NewSecurityCheck(repoRoot, repoSvc, gitClient, cfg.Security.AllowPaths),
 	}
 	if cfg.GitHub.Client != nil {
 		tools = append(tools, NewGitHubOps(cfg.GitHub.Client, gitClient, GitHubOptions{
@@ -85,7 +86,8 @@ func NewDefaultServiceWithConfig(repoRoot string, repoSvc *repository.Service, c
 			ProtectedBranches:   cfg.GitHub.ProtectedBranches,
 		}))
 	}
-	return NewService(repoRoot, tools...)
+	guard := &commitGuard{client: gitClient, repoSvc: repoSvc, root: repoRoot, allow: cfg.Security.AllowPaths}
+	return NewService(repoRoot, guard.wrap(tools)...)
 }
 
 // Declarations returns Gemini tool declarations for all registered tools.

@@ -14,6 +14,7 @@ type Config struct {
 	GitHub   GitHubConfig
 	Refactor RefactorConfig
 	Checks   ChecksConfig
+	Security SecurityConfig
 }
 
 // RefactorConfig carries the inspection thresholds.

@@ -147,24 +147,6 @@ func (t *GitOpsTool) semanticCommit(ctx context.Context, in gitOpsArgs) (Result,
 	if len(stats) == 0 {
 		return Result{Error: "nothing staged"}, nil
 	}
-	var secretFiles []string
-	for _, stat := range stats {
-		if stat.Binary || stat.Status == "D" {
-			continue
-		}
-		diff, diffErr := t.gitClient.DiffFile(ctx, stat.Path, true)
-		if diffErr != nil {
-			return Result{Error: diffErr.Error()}, nil
-		}
-		if git.ContainsSecret(git.DiffAddedText(diff)) {
-			secretFiles = append(secretFiles, stat.Path)
-		}
-	}
-	if len(secretFiles) > 0 {
-		sort.Strings(secretFiles)
-		return Result{Error: "refusing to commit: staged lines look like secrets in " + strings.Join(secretFiles, ", ")}, nil
-	}
-
 	if err := t.gitClient.Commit(ctx, git.CommitOptions{Message: message}); err != nil {
 		return Result{Error: err.Error()}, nil
 	}
