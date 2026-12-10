@@ -1262,6 +1262,14 @@
           "Enum": null,
           "Required": null
         },
+        "security": {
+          "Type": "BOOLEAN",
+          "Description": "Add a security job that runs koala security, or gitleaks when koala is not installed",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
         "workflow": {
           "Type": "STRING",
           "Description": "Workflow to write: ci (default), pr-checks, release, or all",

@@ -51,7 +51,7 @@ func newRootCmd() *cobra.Command {
 	flags.StringArrayVar(&opts.files, "file", nil, "repository-relative file to include as context (repeatable)")
 	flags.StringVar(&opts.layout, "layout", "", "interface layout: auto, split, or inline")
 
-	cmd.AddCommand(newAuthCmd(), newProviderCmd(), newModelCmd(), newConfigCmd(), newVersionCmd(), newCommitCmd(), newPushCmd(), newPullCmd())
+	cmd.AddCommand(newAuthCmd(), newProviderCmd(), newModelCmd(), newConfigCmd(), newVersionCmd(), newCommitCmd(), newPushCmd(), newPullCmd(), newSecurityCmd())
 	return cmd
 }
 

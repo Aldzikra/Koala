@@ -52,6 +52,10 @@ func NewWorkflowGenerate(repoRoot string, repoSvc *repository.Service, gitClient
 						Items:       &llm.Schema{Type: llm.SchemaString},
 						Description: "Run jobs on this OS matrix, for example ubuntu-latest, windows-latest (default: ubuntu-latest only)",
 					},
+					"security": {
+						Type:        llm.SchemaBoolean,
+						Description: "Add a security job that runs koala security, or gitleaks when koala is not installed",
+					},
 				},
 				Required: []string{"mode"},
 			},
@@ -68,6 +72,7 @@ type workflowArgs struct {
 	Workflow  string   `json:"workflow"`
 	Overwrite bool     `json:"overwrite"`
 	MatrixOS  []string `json:"matrix_os"`
+	Security  bool     `json:"security"`
 }
 
 // NeedsConfirmation keeps scan approval-free and requires approval for writes.

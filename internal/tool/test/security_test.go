@@ -137,3 +137,13 @@ func readFile(t *testing.T, root, name string) string {
 	require.NoError(t, err)
 	return string(data)
 }
+
+func TestWorkflowSecurityJob(t *testing.T) {
+	root, svc := setupSecurity(t)
+	writeRepoFile(t, root, "go.mod", "module x\n\ngo 1.27\n")
+	res := run(t, svc, "workflow_generate", `{"mode":"write","security":true}`)
+	require.Empty(t, res.Error)
+	body := readFile(t, root, ".github/workflows/ci.yml")
+	assert.Contains(t, body, "koala security")
+	assert.Contains(t, body, "gitleaks/gitleaks-action@v2")
+}
