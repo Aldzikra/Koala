@@ -75,7 +75,7 @@ func (t *GitDiffTool) Run(ctx context.Context, args json.RawMessage) (Result, er
 	if strings.TrimSpace(out) == "" {
 		out = "no diff"
 	}
-	return truncated(out), nil
+	return truncated(git.MaskSecrets(out)), nil
 }
 
 // GitLogTool shows recent commits.

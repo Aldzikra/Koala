@@ -20,6 +20,41 @@ func (c *Client) Fetch(ctx context.Context, remote string) error {
 	return err
 }
 
+// FetchPrune fetches and drops tracking refs whose remote branch is gone.
+func (c *Client) FetchPrune(ctx context.Context, remote string) error {
+	if err := checkRef(remote); err != nil {
+		return err
+	}
+	_, _, err := c.run(ctx, "fetch", "--prune", remote)
+	return err
+}
+
+// PullFFOnly fast-forwards the current branch, never creating a merge.
+func (c *Client) PullFFOnly(ctx context.Context, remote, branch string) error {
+	for _, ref := range []string{remote, branch} {
+		if err := checkRef(ref); err != nil {
+			return err
+		}
+	}
+	_, _, err := c.run(ctx, "pull", "--ff-only", remote, branch)
+	return err
+}
+
+// DeleteRemoteBranch deletes branch on remote. It is the only path that may
+// pass --delete to git push; callers must have verified that it is merged.
+func (c *Client) DeleteRemoteBranch(ctx context.Context, remote, branch string) error {
+	for _, ref := range []string{remote, branch} {
+		if err := checkRef(ref); err != nil {
+			return err
+		}
+	}
+	// refs/heads/ keeps a tag of the same name out of reach.
+	if _, _, err := c.execGit(ctx, "", "push", remote, "--delete", "refs/heads/"+branch); err != nil {
+		return fmt.Errorf("delete %s/%s: %w", remote, branch, err)
+	}
+	return nil
+}
+
 // Pull pulls from remote. An empty branch means the current branch.
 func (c *Client) Pull(ctx context.Context, opts PullOptions) error {
 	remote, branch, hasUpstream, err := c.target(ctx, opts.Remote, opts.Branch)

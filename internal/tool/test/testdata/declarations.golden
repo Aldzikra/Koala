@@ -803,6 +803,8 @@
             "pr_comment",
             "pr_ready",
             "pr_merge",
+            "branch_cleanup",
+            "branch_cleanup_all",
             "runs_list",
             "run_view",
             "run_rerun",
@@ -836,7 +838,7 @@
         },
         "branch": {
           "Type": "STRING",
-          "Description": "Filter runs by branch (runs_list)",
+          "Description": "Filter runs by branch (runs_list), or the branch to delete (branch_cleanup; default: current)",
           "Properties": null,
           "Items": null,
           "Enum": null,
@@ -921,6 +923,14 @@
           "Enum": null,
           "Required": null
         },
+        "local": {
+          "Type": "BOOLEAN",
+          "Description": "Delete the local branch (branch_cleanup; default true)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
         "method": {
           "Type": "STRING",
           "Description": "Merge method (default from github.default_merge)",
@@ -936,6 +946,14 @@
         "number": {
           "Type": "INTEGER",
           "Description": "Pull request number",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "remote": {
+          "Type": "BOOLEAN",
+          "Description": "Delete the remote branch (branch_cleanup; default true)",
           "Properties": null,
           "Items": null,
           "Enum": null,
@@ -1164,6 +1182,64 @@
     }
   },
   {
+    "Name": "security_check",
+    "Description": "Check the repository for secrets: scan reports findings (secrets are redacted), fix_gitignore adds missing .gitignore entries, untrack stops tracking secret files without deleting them (writes require confirmation)",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": {
+        "action": {
+          "Type": "STRING",
+          "Description": "",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "scan",
+            "fix_gitignore",
+            "untrack"
+          ],
+          "Required": null
+        },
+        "history": {
+          "Type": "BOOLEAN",
+          "Description": "Also scan commit history (scan)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "history_limit": {
+          "Type": "INTEGER",
+          "Description": "Newest commits to scan (default 500)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "paths": {
+          "Type": "ARRAY",
+          "Description": "Tracked secret files to untrack (default: all of them)",
+          "Properties": null,
+          "Items": {
+            "Type": "STRING",
+            "Description": "",
+            "Properties": null,
+            "Items": null,
+            "Enum": null,
+            "Required": null
+          },
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": [
+        "action"
+      ]
+    }
+  },
+  {
     "Name": "workflow_generate",
     "Description": "Generate GitHub Actions workflows from repository facts: scan plans ci, pr-checks, and release files, then write validates YAML and previews the diff (write requires confirmation)",
     "Parameters": {
@@ -1199,6 +1275,14 @@
         "overwrite": {
           "Type": "BOOLEAN",
           "Description": "Replace an existing workflow file (default false)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "security": {
+          "Type": "BOOLEAN",
+          "Description": "Add a security job that runs koala security, or gitleaks when koala is not installed",
           "Properties": null,
           "Items": null,
           "Enum": null,

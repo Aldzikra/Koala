@@ -33,13 +33,16 @@
 - **Refactor with a safety net:** `/refactor` measures file and function size, complexity, nesting, parameters and duplication, proposes a numbered plan, edits in small steps, and runs only the test/lint commands you saved.
 - **Docs without code changes:** `/docs` finds undocumented exported symbols and related docs, then writes doc comments or `docs/*.md` and rejects any change that touches code.
 - **Pull requests and CI:** open, inspect, and merge pull requests, watch checks, read failing Actions logs, and generate GitHub Actions workflows through your own `gh` login.
+- **Secret protection:** audits the repository for secrets, blocks commits that would leak one, reminds you in the sidebar, and installs a pre-commit hook.
+- **Branch cleanup:** deletes a branch, remote and local, once its pull request is merged.
+- **Live status:** the sidebar follows the working tree and the Git index as files change.
 - **Any provider:** Gemini, OpenAI, Claude, OpenRouter, Groq, DeepSeek, Mistral, Grok, local Ollama, or any OpenAI-compatible server.
 - **Set up once:** enter an API key one time and use it in every project; switch provider or model mid-chat.
 - **Knows your repo:** lists, reads and searches files for context, respects `.gitignore`, and stays inside the repository.
 - **You stay in control:** approve once, per tool, or everything; plan mode is read-only. Force push, rebase and arbitrary shell commands are not available.
 - **Remembers:** one conversation per repository, stored locally and resumed automatically, even after a provider error.
 - **Small file edits:** can write files too, with a diff preview first.
-- **Split interface:** conversation on the left, a live sidebar with branch, pull request, changes, the current plan and context use on the right; falls back to a plain inline view on narrow terminals.
+- **Split interface:** conversation on the left, a live sidebar with security reminders, branch, changes, pull request, the current plan and context use on the right; falls back to a plain inline view on narrow terminals.
 - **Comfortable terminal:** streaming Markdown, history search, multi-line editing, and Tab completion for commands and files.
 
 ## Tech stack
@@ -219,15 +222,19 @@ Several providers can be connected at once, each with its own key and model. Pic
 On a terminal at least 100 columns wide, Koala opens a full-screen split layout:
 
 ```text
- koala │ main  A2 M3 U1 D0 │ gemini-2.5-pro │ 12.4k tok │ ask        ctrl+b sidebar · ctrl+o output
- you › split my changes into clean commits                       │ BRANCH
-                                                                  │ feat/refresh → origin
- koala › There are 3 groups of changes.                           │ ↑2 ↓0 · base main
-   ├─ [git] ops analyze_diff                                      │
-   │    4 files · +118 -14 · code                                 │ CHANGES  2 staged · 3 changed · 1 untracked
-   ├─ [git] ops split_commits                                     │   M internal/auth/refresh.go
-   │    3 commits planned                                         │  ±M docs/API.md
-   └─ done in 3s · 2 tools                                        │ U  notes.txt
+ koala │ ! 1 │ main  A0 M2 U1 D0 │ gemini-2.5-pro │ ask          ctrl+b sidebar · ctrl+o output
+ you › split my changes into clean commits                       │ SECURITY
+                                                                  │ ! .env not ignored
+ koala › There are 3 groups of changes.                           │ /security to fix
+   ├─ [git] ops analyze_diff                                      │ BRANCH
+   │    4 files · +118 -14 · code                                 │ feat/refresh → origin
+   ├─ [git] ops split_commits                                     │ ↑2 ↓0 · base main
+   │    3 commits planned                                         │ CHANGES  2 staged · 3 changed · 1 untracked
+   └─ done in 3s · 2 tools                                        │   M internal/auth/refresh.go
+                                                                  │  ±M docs/API.md
+                                                                  │ U  notes.txt
+                                                                  │ PR
+                                                                  │ #12 open · checks ✓3
                                                                   │ PLAN
  [  =  ] Pruning branches… (4s · esc to interrupt)                │ [x] analyze diff
                                                                   │ [>] commit 1/3 feat(auth)
@@ -238,7 +245,15 @@ On a terminal at least 100 columns wide, Koala opens a full-screen split layout:
 
 - **Status bar:** branch with `A` added, `M` modified, `U` untracked and `D` deleted counts, the model, tokens used and the permission mode. The letters keep the same colours as the sidebar.
 - **Conversation:** your messages after `you ›`, answers after `koala ›`, and every tool call as a branch of a tree, with its result underneath. The thinking line names what Koala is doing, such as reading files, committing or pushing.
-- **Sidebar:** `BRANCH` (upstream, ahead and behind), `PR` (the pull request for this branch and its check counts), `CHANGES` (files with their display letter), `PLAN` (the steps of the current task, ticked off as they finish) and `CONTEXT` (token use and the number of safety backups Koala made before risky Git actions). `ctrl+b` hides it.
+- **Sidebar**, top to bottom:
+  - `SECURITY`, only when there is something to fix: up to three findings and `/security to fix`. The status bar shows the total as a red `! N`.
+  - `BRANCH`: upstream, ahead and behind.
+  - `CHANGES`: files with their display letter.
+  - `PR`: the pull request for this branch and its check counts; after a merge it says `merged · /cleanup to delete branch`.
+  - `PLAN`: the steps of the current task, ticked off as they finish.
+  - `CONTEXT`: token use and the number of safety backups.
+
+  `ctrl+b` hides it.
 - **File status:** `U` untracked, `M` modified, `A` added, `D` deleted, `R`/`C` renamed or copied, and `!` a merge conflict. `±` marks a file that is only partly staged, and a fully staged file has its letter underlined. A file whose status just changed is highlighted for two seconds. The sidebar, `git_status` and `analyze_diff` all use these letters.
 - **Permission card:** anything that changes files or Git state opens a card with a preview or diff. Answer with `y` (allow), `t` (always for this tool), `a` (allow all) or `n` (no, and tell Koala what to do instead).
 
@@ -266,6 +281,11 @@ The split layout uses the terminal's alternate screen, so scroll the conversatio
 | – | `/pr [hint]` | Show the pull request for this branch, or open one |
 | – | `/checks [branch]` | Summarize the latest workflow runs and explain failures |
 | – | `/ci [hint]` | Scan, then generate GitHub Actions workflows |
+| – | `/security` | Scan for secrets, including 500 commits of history, then offer fixes |
+| `koala security [--history] [--json] [--staged]` | – | Audit the repository; exit status 1 on a critical finding |
+| `koala security hook install [--force]` | – | Add a pre-commit hook that runs `koala security --staged` |
+| `koala security hook uninstall` | – | Remove that hook, only if Koala wrote it |
+| – | `/cleanup [branch\|--all]` | Delete branches whose pull request is merged |
 | – | `/copy` | Copy the last answer to the clipboard |
 | – | `/clear` | Archive the conversation and start fresh |
 | – | `/help`, `/exit` | Help, leave |
@@ -285,7 +305,9 @@ Reading never asks. Anything that changes a file or Git shows a preview first:
 
 `shift+tab` cycles between **ask**, **accept edits** and **plan** (read-only).
 
-GitHub merges, workflow reruns and pull request comments always ask once more, even after **allow all**, unless `github.require_confirm_merge` is turned off. Koala uses the `gh` login already on your machine and never stores a GitHub token.
+GitHub merges, workflow reruns and pull request comments always ask once more, even after **allow all**, unless `github.require_confirm_merge` is turned off. Branch cleanup always asks, whatever that setting says, and its card names the pull request and the branch tip.
+
+The **security guard** is not a permission and no mode skips it. `git_add`, `git_commit`, `git_ops` `stage_hunks` and `semantic_commit`, `github_ops` `pr_create`, and creating a file with `write_file`, `edit_file` or `apply_changes` are refused while a secret file is exposed or a secret is staged. Only `security.allow_paths` lets a file through. Koala uses the `gh` login already on your machine and never stores a GitHub token.
 
 ## Keyboard
 
@@ -344,6 +366,22 @@ Priority, highest first: flags → environment → `~/.koala/config.yaml` → de
 For Gemini, `GEMINI_API_KEY` and `GOOGLE_API_KEY` also override the saved key.
 The same settings are available in the config file as `ui.status_lang`, `ui.layout`, `ui.watch`, `ui.watch_debounce` and `ui.watch_poll`.
 
+Other settings in the config file:
+
+| Key | Default | Description |
+|---|---|---|
+| `ui.watch`, `ui.watch_debounce`, `ui.watch_poll` | `true`, `300ms`, `2s` | Live sidebar |
+| `github.enabled`, `github.poll_checks`, `github.default_merge`, `github.require_confirm_merge` | `true`, `60s`, `squash`, `true` | GitHub integration |
+| `checks.test`, `checks.lint`, `checks.build`, `checks.timeout` | empty, `10m` | The only commands `run_checks` may run |
+| `refactor.limits.file`, `.function`, `.complexity`, `.nesting`, `.params` | 400, 60, 15, 4, 5 | `code_inspect` thresholds |
+| `security.allow_paths` | empty | Files tracked on purpose, such as test fixtures: paths, `dir/` or patterns |
+
+```yaml
+security:
+  allow_paths:
+    - testdata/
+```
+
 GitHub settings live under `github.*`: `enabled` (default `true`), `poll_checks` (default `60s`), `default_merge` (`squash`, `merge`, or `rebase`) and `require_confirm_merge` (default `true`). With `github.enabled: false`, Koala does not register the GitHub tools or poll the sidebar; the rest of Git still works. GitHub calls fail with a clear hint when `gh` is missing, not logged in, or the remote is not GitHub.
 
 Shared model settings live under `llm.*` (or the `KOALA_LLM_*` variables above). Configs written before `llm.*` existed keep working: `gemini.timeout`, `gemini.max_retries`, `gemini.temperature` and `gemini.max_output_tokens` (and their `KOALA_GEMINI_*` variables) are used when the matching `llm.*` value is unset. Koala prints one `config: gemini.<key> is deprecated, use llm.<key>` warning per process. `koala config set` writes the new `llm.*` keys.
@@ -374,12 +412,36 @@ refactor:
 
 When `pr_create` is asked to open a pull request from a protected branch or from its own base, it refuses and returns a deterministic `<type>/<slug>` branch name derived from the dominant conventional commit (`feat`, `fix`, `docs`, `chore`, `refactor`) and the 3–5 word title, plus the unpushed local commits and uncommitted changes. Koala then offers to create and switch to that branch, commit pending work, move unpushed local commits onto it (a local reset of the protected branch is destructive and needs `git.allow_destructive` and explicit permission), push, and open the PR. Nothing runs until the developer agrees to the name.
 
-## Security and privacy
+## Security
+
+Koala looks for secrets in four places:
+
+- **Files:** `.env` and `.env.*` (not `.example`, `.sample`, `.template` or `.dist`), keys and keystores, `credentials.json`, service account files, Terraform state, `.aws/credentials`, and `.npmrc`/`.pypirc` holding a token. Both tracked files and files that `git add .` would pick up count.
+- **Content:** staged changes, and with `--history` the last 500 commits, for cloud, GitHub, Slack and Stripe keys, JWTs, private keys, URLs with a password and assigned secrets.
+- **Git settings:** credentials in remote URLs or `.git/config`.
+- **`.gitignore`:** missing entries for your stack.
+
+Findings show only the first four characters of a secret.
+
+- **Fix:** `security_check` can add the missing `.gitignore` entries (`fix_gitignore`) or stop tracking a secret file without deleting it (`untrack`). Both show a preview first.
+- **Guard:** commits and pull requests that would leak a secret are blocked, see [Permissions](#permissions).
+- **Reminder:** a quick audit runs when Koala starts and as files change, at most every 10 seconds.
+- **Hook and CI:** `koala security hook install` protects commits made outside Koala. `workflow_generate` with `security: true` adds a job that runs `koala security`, or gitleaks when Koala is not installed.
+
+The checks match known shapes; they do not prove a repository is clean.
+
+### A key already leaked
+
+1. **Rotate or revoke it at the provider first.** Anything pushed must be treated as public, and removing it from Git does not make it safe.
+2. Stop tracking the file (`security_check` `untrack`) and commit.
+3. Only then, if you want it gone from history, use `git filter-repo`. It rewrites every later commit, needs a force push, and every collaborator must clone again. Koala never does this for you.
+
+## Privacy
 
 - Keys are stored in `~/.koala/config.yaml`, readable only by your user.
 - GitHub access goes through your own `gh` CLI login; Koala never asks for or stores a GitHub token.
 - Your messages, file context and tool results are sent to the active provider. History stays on your machine.
-- Secret files such as `.env`, `*.pem` and `*.key` are refused by the file tools. Secrets already tracked by Git can still appear in a diff.
+- Secret files such as `.env`, `*.pem` and `*.key` are refused by the file tools. Secrets already tracked by Git can still appear in a diff, though known key shapes are redacted.
 - A project's `.env` is never loaded, so a repository cannot redirect your key or change what Git runs.
 - Provider addresses must use HTTPS, except on local and private networks.
 

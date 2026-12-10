@@ -38,6 +38,9 @@ func (t *WorkflowTool) write(ctx context.Context, in workflowArgs) (Result, erro
 	if err != nil {
 		return Result{Error: err.Error()}, nil
 	}
+	if in.Security {
+		addSecurityJob(plans)
+	}
 	if err := validateWorkflowPlans(plans, in.Overwrite); err != nil {
 		return Result{Error: err.Error()}, nil
 	}

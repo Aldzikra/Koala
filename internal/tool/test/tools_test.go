@@ -54,7 +54,7 @@ func TestRegistry(t *testing.T) {
 		"code_inspect": true,
 	}
 	decls := svc.Declarations()
-	require.Len(t, decls, 24)
+	require.Len(t, decls, 25)
 	for _, decl := range decls {
 		registered, ok := svc.Get(decl.Name)
 		require.True(t, ok)

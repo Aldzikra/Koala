@@ -1,0 +1,34 @@
+package tool
+
+import (
+	"context"
+	"encoding/json"
+)
+
+// Preview is what a tool will do, for the approval card.
+type Preview struct {
+	Notes  []string
+	Path   string
+	Before string
+	After  string
+}
+
+// Previewer is implemented by tools whose effect is not visible from the
+// arguments alone.
+type Previewer interface {
+	Preview(ctx context.Context, args json.RawMessage) (Preview, error)
+}
+
+// PreviewerOf finds the Previewer behind any wrapper around t.
+func PreviewerOf(t Tool) (Previewer, bool) {
+	for {
+		if p, ok := t.(Previewer); ok {
+			return p, true
+		}
+		wrapper, ok := t.(interface{ Unwrap() Tool })
+		if !ok {
+			return nil, false
+		}
+		t = wrapper.Unwrap()
+	}
+}

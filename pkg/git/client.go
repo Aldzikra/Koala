@@ -27,6 +27,8 @@ var whitelistedSubcommands = map[string]bool{
 	"diff-tree":    true,
 	"remote":       true,
 	"mv":           true,
+	"check-ignore": true,
+	"rm":           true,
 }
 
 // Client wraps git operations in a repository sandbox.
@@ -38,3 +40,6 @@ type Client struct {
 func New(repoRoot string) *Client {
 	return &Client{repoRoot: repoRoot}
 }
+
+// Root is the repository directory the client runs in.
+func (c *Client) Root() string { return c.repoRoot }

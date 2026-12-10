@@ -129,7 +129,8 @@ func buildTools(cfg *config.Config, repoRoot string, repoSvc *repository.Service
 			AllowDestructive:  cfg.Git.AllowDestructive,
 			ProtectedBranches: cfg.Git.ProtectedBranches,
 		},
-		GitHub: gitHubCfg,
+		GitHub:   gitHubCfg,
+		Security: tool.SecurityConfig{AllowPaths: cfg.Security.AllowPaths},
 		Refactor: tool.RefactorConfig{Limits: codeinspect.Limits{
 			File:       cfg.Refactor.Limits.File,
 			Function:   cfg.Refactor.Limits.Function,

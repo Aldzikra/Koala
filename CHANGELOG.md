@@ -5,6 +5,38 @@ All notable changes to Koala are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [1.3.0] - 2026-12-10
+
+### Added
+
+- Live file status: the sidebar and status bar follow the working tree and the
+  Git index, with editor-style letters (`ui.watch*`).
+- Pull requests and GitHub Actions through `gh` (`github_ops`, `/pr`,
+  `/checks`).
+- `workflow_generate` and `/ci`, with an optional `security` job.
+- `code_inspect`, `edit_file`, `apply_changes`, `run_checks` and
+  `docs_generate`, with `/refactor` and `/docs`.
+- A suggested feature branch when a pull request would start from a protected
+  branch.
+- `security_check`, `/security`, `koala security`, a pre-commit hook, and a
+  security reminder in the TUI.
+- `branch_cleanup`, `branch_cleanup_all` and `/cleanup` for branches whose
+  pull request is merged.
+
+### Changed
+
+- The sidebar order is SECURITY, BRANCH, CHANGES, PR, PLAN, CONTEXT.
+- `pr_merge` with `delete_branch` deletes through the same verified path as
+  `branch_cleanup`.
+
+### Security
+
+- A guard blocks adding, committing, opening a pull request or creating a file
+  while a secret would be exposed. No permission mode skips it; only
+  `security.allow_paths` does.
+- Secret redaction covers more GitHub, Slack and Stripe tokens, JWTs and URLs
+  with a password.
+
 ## [1.2.0] - 2026-12-09
 
 This release is an internal refactor. User-facing behaviour, CLI output, API
@@ -65,5 +97,6 @@ byte-identical to 1.1.0.
 
 - `git_ops` behaviour and tool schema aligned with the documented spec.
 
+[1.3.0]: https://github.com/aldzikra/koala/compare/v1.2.0...v1.3.0
 [1.2.0]: https://github.com/aldzikra/koala/compare/v1.1.0...v1.2.0
 [1.1.0]: https://github.com/aldzikra/koala/compare/v1.0.0...v1.1.0

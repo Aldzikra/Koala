@@ -58,6 +58,12 @@ refactor:
 #   build: go build ./...
 #   timeout: 10m
 
+# security.allow_paths lists files tracked on purpose, such as test fixtures.
+# It is the only way past the commit guard.
+# security:
+#   allow_paths:
+#     - testdata/
+
 log:
   level: info
 

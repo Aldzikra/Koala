@@ -188,7 +188,7 @@ func TestGitHubMergeGuards(t *testing.T) {
 	forced := run(t, strict, "github_ops",
 		`{"action":"pr_merge","number":42,"force_checks":true,"confirm_text":"42","delete_branch":true}`)
 	require.Empty(t, forced.Error)
-	assert.Contains(t, forced.Content, "deleted the remote branch")
+	assert.Contains(t, forced.Content, "branch not deleted")
 }
 
 func TestGitHubRunActions(t *testing.T) {

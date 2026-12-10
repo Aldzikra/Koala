@@ -87,6 +87,9 @@ func (m *model) workingView() []string {
 // reads state; git is refreshed asynchronously by loadGit.
 func (m *model) statusBar() string {
 	segments := []string{"koala"}
+	if count := len(m.split.side.security); count > 0 {
+		segments = append(segments, "! "+itoa(count))
+	}
 	if m.git.isRepo {
 		branch := render.Sanitize(m.git.branch)
 		if branch == "" {

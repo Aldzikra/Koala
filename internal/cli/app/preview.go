@@ -22,6 +22,7 @@ func (a *App) PreviewLines(ctx context.Context, name string, args json.RawMessag
 		oldContent, oldOK := a.previewData(ctx, name, args)
 		lines = render.PreviewLines(name, args, oldContent, oldOK, width)
 	}
+	lines = append(lines, a.toolPreview(ctx, name, args, width)...)
 	if name == "git_push" {
 		var in struct {
 			Branch string `json:"branch"`

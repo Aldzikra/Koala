@@ -45,6 +45,8 @@ func ToolCategory(name string, args json.RawMessage) string {
 		return "code"
 	case "run_checks":
 		return "check"
+	case "security_check":
+		return "sec"
 	case "workflow_generate":
 		if WorkflowMode(args) == "write" {
 			return "write"
@@ -82,6 +84,8 @@ func ToolLabel(name string, args json.RawMessage) string {
 		return docsLabel(args)
 	case "run_checks":
 		return checksLabel(args)
+	case "security_check":
+		return securityLabel(args)
 	case "git_ops":
 		return gitOpsLabel(args)
 	}
@@ -176,6 +180,8 @@ func toolArgSkip(name string) map[string]bool {
 		skip["changes"] = true
 	case "run_checks":
 		skip["which"] = true
+	case "security_check":
+		skip["action"] = true
 	}
 	return skip
 }
@@ -224,6 +230,8 @@ func ActivityColor(category string) lipgloss.Color {
 		return theme.Tool.Code
 	case "check":
 		return theme.Tool.Check
+	case "sec":
+		return theme.Tool.Sec
 	}
 	return theme.Tool.Meta
 }

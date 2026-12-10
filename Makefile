@@ -3,7 +3,7 @@
 GO        ?= go
 BIN_DIR   := bin
 PREFIX    ?= $(HOME)/.local
-VERSION   ?= 1.2.0
+VERSION   ?= 1.3.0
 LDFLAGS   := -s -w -X github.com/aldzikra/koala/internal/version.Version=$(VERSION)
 
 all: test build

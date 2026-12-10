@@ -34,6 +34,9 @@ func joinBar(segments []barSegment) (string, string) {
 
 func (m *model) splitStatusBar() string {
 	segments := []barSegment{barText("koala")}
+	if count := len(m.split.side.security); count > 0 {
+		segments = append(segments, securitySegment(count))
+	}
 	if m.git.isRepo {
 		segments = append(segments, m.branchSegment())
 	}

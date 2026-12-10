@@ -8,6 +8,7 @@ type PullRequest struct {
 	IsDraft        bool    `json:"isDraft"`
 	URL            string  `json:"url"`
 	HeadRefName    string  `json:"headRefName"`
+	HeadRefOid     string  `json:"headRefOid"`
 	BaseRefName    string  `json:"baseRefName"`
 	ReviewDecision string  `json:"reviewDecision"`
 	Mergeable      string  `json:"mergeable"`

@@ -45,6 +45,7 @@ var knownKeys = map[string]bool{
 	"checks.lint":                  true,
 	"checks.build":                 true,
 	"checks.timeout":               true,
+	"security.allow_paths":         true,
 	"ui.status_lang":               true,
 	"ui.layout":                    true,
 	"ui.watch":                     true,
@@ -171,6 +172,8 @@ func (c Config) gitValue(key string) (any, bool) {
 	switch key {
 	case "git.allow_destructive":
 		return c.Git.AllowDestructive, true
+	case "security.allow_paths":
+		return c.Security.AllowPaths, true
 	case "git.protected_branches":
 		return c.Git.ProtectedBranches, true
 	case "github.enabled":

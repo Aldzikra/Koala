@@ -10,6 +10,7 @@ import (
 	"github.com/aldzikra/koala/internal/assistant"
 	"github.com/aldzikra/koala/internal/cli/render"
 	"github.com/aldzikra/koala/internal/cli/theme"
+	"github.com/aldzikra/koala/pkg/gitsec"
 )
 
 const (
@@ -40,11 +41,13 @@ type sidebarState struct {
 	plan   []planItem
 	github githubSnapshot
 	offset int
+	// security holds the open findings, worst first.
+	security []gitsec.Finding
 }
 
 var splitCommitPattern = regexp.MustCompile(`^\d+\.\s+(.+)$`)
 
-// renderSidebar lays out BRANCH, CHANGES, PLAN and CONTEXT for the given
+// renderSidebar lays out SECURITY, BRANCH, CHANGES, PR, PLAN and CONTEXT for the given
 // content width and height. Height includes the section padding, so callers
 // pass the visible text height. It only reads state.
 func renderSidebar(s sidebarState, git gitSnapshot, usage assistant.Usage, width, height int) string {
@@ -80,9 +83,11 @@ func sidebarSections(s sidebarState, git gitSnapshot, usage assistant.Usage, wid
 		}
 	}
 
+	sidebarSecurity(add, s.security, width)
+	blank()
 	sidebarBranch(add, git)
-	sidebarGitHub(add, blank, s.github)
 	sidebarChanges(add, blank, git, width, now)
+	sidebarGitHub(add, blank, s.github, width)
 	sidebarPlan(add, blank, s)
 	sidebarContext(add, blank, git, usage)
 	return lines
@@ -118,7 +123,7 @@ func sidebarBranch(add func(string), git gitSnapshot) {
 	}
 }
 
-func sidebarGitHub(add func(string), blank func(), snapshot githubSnapshot) {
+func sidebarGitHub(add func(string), blank func(), snapshot githubSnapshot, width int) {
 	blank()
 	add(theme.Styles.EarBold.Render("PR"))
 	if !snapshot.available {
@@ -147,6 +152,9 @@ func sidebarGitHub(add func(string), blank func(), snapshot githubSnapshot) {
 		line += theme.Styles.Fur.Render(" · review: " + render.Sanitize(review))
 	}
 	add(line)
+	if state == "merged" {
+		sidebarMerged(add, width)
+	}
 	if len(snapshot.checks) == 0 {
 		add(theme.Styles.Fur.Render("checks -"))
 		return
@@ -323,4 +331,12 @@ func clamp(value, low, high int) int {
 		return high
 	}
 	return value
+}
+
+// sidebarMerged points at the cleanup of a branch merged on GitHub.
+func sidebarMerged(add func(string), width int) {
+	const hint = "merged · /cleanup to delete branch"
+	for _, line := range strings.Split(ansi.Wrap(hint, max(width, 10), ""), "\n") {
+		add(theme.Styles.ToolLav.Render(line))
+	}
 }

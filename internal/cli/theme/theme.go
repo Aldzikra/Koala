@@ -23,7 +23,7 @@ var (
 
 // Tool palette: brighter colours for everything a tool prints.
 var Tool = struct {
-	Meta, Dim, Bark, Sky, Lav, Write, Code, Check, Git, GitHub lipgloss.Color
+	Meta, Dim, Bark, Sky, Lav, Write, Code, Check, Git, GitHub, Sec lipgloss.Color
 }{
 	Meta:   lipgloss.Color("#C8D1DB"),
 	Dim:    lipgloss.Color("#B0BAC5"),
@@ -35,6 +35,7 @@ var Tool = struct {
 	Check:  lipgloss.Color("#FFE066"),
 	Git:    lipgloss.Color("#FF8A3D"),
 	GitHub: lipgloss.Color("#A371F7"),
+	Sec:    lipgloss.Color("#FF5D5D"),
 }
 
 // Diff palette: vivid colours so changes stand out from prose.
