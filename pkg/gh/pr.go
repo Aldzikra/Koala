@@ -7,7 +7,7 @@ import (
 	"strings"
 )
 
-const prViewFields = "number,title,state,isDraft,url,headRefName,baseRefName,reviewDecision,mergeable,statusCheckRollup"
+const prViewFields = "number,title,state,isDraft,url,headRefName,headRefOid,baseRefName,reviewDecision,mergeable,statusCheckRollup"
 
 type checkRollup struct {
 	TypeName   string `json:"__typename"`
@@ -209,4 +209,20 @@ func (c *Client) PRComment(ctx context.Context, number int, body string) error {
 func (c *Client) PRReady(ctx context.Context, number int) error {
 	_, err := c.run(ctx, "pr", "ready", strconv.Itoa(number))
 	return err
+}
+
+// DefaultBranch returns the repository's default branch on GitHub.
+func (c *Client) DefaultBranch(ctx context.Context) (string, error) {
+	var wire struct {
+		DefaultBranchRef struct {
+			Name string `json:"name"`
+		} `json:"defaultBranchRef"`
+	}
+	if err := c.runJSON(ctx, &wire, "repo", "view", "--json", "defaultBranchRef"); err != nil {
+		return "", err
+	}
+	if wire.DefaultBranchRef.Name == "" {
+		return "", fmt.Errorf("%w: default branch is unknown", ErrNotFound)
+	}
+	return wire.DefaultBranchRef.Name, nil
 }

@@ -803,6 +803,8 @@
             "pr_comment",
             "pr_ready",
             "pr_merge",
+            "branch_cleanup",
+            "branch_cleanup_all",
             "runs_list",
             "run_view",
             "run_rerun",
@@ -836,7 +838,7 @@
         },
         "branch": {
           "Type": "STRING",
-          "Description": "Filter runs by branch (runs_list)",
+          "Description": "Filter runs by branch (runs_list), or the branch to delete (branch_cleanup; default: current)",
           "Properties": null,
           "Items": null,
           "Enum": null,
@@ -921,6 +923,14 @@
           "Enum": null,
           "Required": null
         },
+        "local": {
+          "Type": "BOOLEAN",
+          "Description": "Delete the local branch (branch_cleanup; default true)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
         "method": {
           "Type": "STRING",
           "Description": "Merge method (default from github.default_merge)",
@@ -936,6 +946,14 @@
         "number": {
           "Type": "INTEGER",
           "Description": "Pull request number",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "remote": {
+          "Type": "BOOLEAN",
+          "Description": "Delete the remote branch (branch_cleanup; default true)",
           "Properties": null,
           "Items": null,
           "Enum": null,

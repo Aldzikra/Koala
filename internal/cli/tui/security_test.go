@@ -1,6 +1,7 @@
 package tui
 
 import (
+	"encoding/json"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -69,4 +70,29 @@ func TestSecurityAuditThrottle(t *testing.T) {
 	assert.False(t, m.audit.scheduled)
 	assert.NotNil(t, cmd2)
 	assert.Equal(t, now, m.audit.last)
+}
+
+func TestMergedPRHintAndCleanupPlan(t *testing.T) {
+	m, _ := testModel()
+	m.split.enabled = true
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	m.Update(githubSnapshotMsg{snapshot: githubSnapshot{available: true, number: 3, state: "MERGED"}})
+	view := ansi.Strip(m.View())
+	assert.Contains(t, view, "merged · /cleanup to delete")
+
+	m.git.branch = "feat/x"
+	args := json.RawMessage(`{"action":"branch_cleanup"}`)
+	m.planCall("github_ops", args)
+	var steps []string
+	for _, item := range m.split.side.plan {
+		steps = append(steps, item.Text)
+	}
+	assert.Equal(t, []string{"switch to main", "delete remote", "delete local"}, steps)
+	m.planResult("github_ops", "ok", false)
+	for _, item := range m.split.side.plan {
+		assert.Equal(t, planDone, item.State, item.Text)
+	}
+	assert.Contains(t, cleanupMessage("--all"), "branch_cleanup_all")
+	assert.Contains(t, cleanupMessage("feat/y"), `branch="feat/y"`)
+	assert.Contains(t, cleanupMessage(""), "current branch")
 }

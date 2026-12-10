@@ -79,7 +79,7 @@ func githubSchema() *llm.Schema {
 				Type: llm.SchemaString,
 				Enum: []string{
 					"pr_status", "pr_list", "pr_create", "pr_comments", "pr_comment",
-					"pr_ready", "pr_merge", "runs_list", "run_view", "run_rerun", "run_wait",
+					"pr_ready", "pr_merge", "branch_cleanup", "branch_cleanup_all", "runs_list", "run_view", "run_rerun", "run_wait",
 				},
 				Description: "The GitHub workflow to run",
 			},
@@ -100,7 +100,9 @@ func githubSchema() *llm.Schema {
 			"force_checks":  {Type: llm.SchemaBoolean, Description: "Merge even when checks are failing or the review is not approved"},
 			"confirm_text":  str("Exact pull request number required to force a merge"),
 			"run_id":        {Type: llm.SchemaInteger, Description: "Workflow run database id"},
-			"branch":        str("Filter runs by branch (runs_list)"),
+			"branch":        str("Filter runs by branch (runs_list), or the branch to delete (branch_cleanup; default: current)"),
+			"local":         {Type: llm.SchemaBoolean, Description: "Delete the local branch (branch_cleanup; default true)"},
+			"remote":        {Type: llm.SchemaBoolean, Description: "Delete the remote branch (branch_cleanup; default true)"},
 			"workflow":      str("Filter runs by workflow name or file (runs_list)"),
 			"failed_only":   {Type: llm.SchemaBoolean, Description: "Rerun only the failed jobs"},
 			"timeout":       {Type: llm.SchemaInteger, Description: "Minutes to wait for a run (default 10, maximum 30)"},
@@ -132,6 +134,8 @@ type githubOpsArgs struct {
 	Workflow     string   `json:"workflow"`
 	FailedOnly   bool     `json:"failed_only"`
 	Timeout      int      `json:"timeout"`
+	Local        *bool    `json:"local"`
+	Remote       *bool    `json:"remote"`
 }
 
 // NeedsConfirmation keeps read-only actions approval-free.
@@ -151,16 +155,15 @@ func (t *GitHubOpsTool) NeedsConfirmation(raw json.RawMessage) bool {
 // RequiresExplicitApproval keeps merge, rerun, and comment behind a fresh
 // confirmation even when the user has allowed every tool.
 func (t *GitHubOpsTool) RequiresExplicitApproval(raw json.RawMessage) bool {
-	if !t.opts.RequireConfirmMerge {
-		return false
-	}
 	in, err := decodeArgs[githubOpsArgs](raw)
 	if err != nil {
 		return true
 	}
 	switch strings.TrimSpace(in.Action) {
+	case "branch_cleanup", "branch_cleanup_all":
+		return true // deleting a branch is always a fresh decision
 	case "pr_merge", "run_rerun", "pr_comment":
-		return true
+		return t.opts.RequireConfirmMerge
 	default:
 		return false
 	}
@@ -178,10 +181,13 @@ func (t *GitHubOpsTool) handlers() map[string]gitHubHandler {
 		"pr_comment":  t.prComment,
 		"pr_ready":    t.prReady,
 		"pr_merge":    t.prMerge,
-		"runs_list":   t.runsList,
-		"run_view":    t.runView,
-		"run_rerun":   t.runRerun,
-		"run_wait":    t.runWait,
+
+		"branch_cleanup":     t.branchCleanup,
+		"branch_cleanup_all": t.branchCleanupAll,
+		"runs_list":          t.runsList,
+		"run_view":           t.runView,
+		"run_rerun":          t.runRerun,
+		"run_wait":           t.runWait,
 	}
 }
 

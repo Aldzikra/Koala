@@ -86,7 +86,7 @@ func sidebarSections(s sidebarState, git gitSnapshot, usage assistant.Usage, wid
 	sidebarSecurity(add, s.security, width)
 	blank()
 	sidebarBranch(add, git)
-	sidebarGitHub(add, blank, s.github)
+	sidebarGitHub(add, blank, s.github, width)
 	sidebarChanges(add, blank, git, width, now)
 	sidebarPlan(add, blank, s)
 	sidebarContext(add, blank, git, usage)
@@ -123,7 +123,7 @@ func sidebarBranch(add func(string), git gitSnapshot) {
 	}
 }
 
-func sidebarGitHub(add func(string), blank func(), snapshot githubSnapshot) {
+func sidebarGitHub(add func(string), blank func(), snapshot githubSnapshot, width int) {
 	blank()
 	add(theme.Styles.EarBold.Render("PR"))
 	if !snapshot.available {
@@ -152,6 +152,9 @@ func sidebarGitHub(add func(string), blank func(), snapshot githubSnapshot) {
 		line += theme.Styles.Fur.Render(" · review: " + render.Sanitize(review))
 	}
 	add(line)
+	if state == "merged" {
+		sidebarMerged(add, width)
+	}
 	if len(snapshot.checks) == 0 {
 		add(theme.Styles.Fur.Render("checks -"))
 		return
@@ -328,4 +331,12 @@ func clamp(value, low, high int) int {
 		return high
 	}
 	return value
+}
+
+// sidebarMerged points at the cleanup of a branch merged on GitHub.
+func sidebarMerged(add func(string), width int) {
+	const hint = "merged · /cleanup to delete branch"
+	for _, line := range strings.Split(ansi.Wrap(hint, max(width, 10), ""), "\n") {
+		add(theme.Styles.ToolLav.Render(line))
+	}
 }

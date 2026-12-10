@@ -15,6 +15,9 @@ func (m *model) planCall(tool string, args json.RawMessage) {
 	action := m.beginAction(tool, args)
 	m.planGitCall(tool, action)
 	m.planRefactorCall(tool)
+	if action == "branch_cleanup" {
+		m.planCleanup(args)
+	}
 }
 
 // beginAction records the git/github action so the result can match it.
@@ -117,6 +120,10 @@ func (m *model) planGitResult(tool, action string, failed bool) {
 			m.finishFirstNow("open PR", resultState(failed))
 		case "run_wait":
 			m.finishFirstNow("wait for checks", resultState(failed))
+		case "branch_cleanup":
+			for _, step := range []string{"switch to ", "delete remote", "delete local"} {
+				m.finishPrefix(step, resultState(failed))
+			}
 		}
 	}
 }
@@ -258,4 +265,27 @@ func (m *model) clearFinishedPlan() {
 	}
 	m.split.side.plan = nil
 	m.split.side.offset = 0
+}
+
+// planCleanup lists the steps of a branch_cleanup call.
+func (m *model) planCleanup(args json.RawMessage) {
+	var in struct {
+		Branch string `json:"branch"`
+		Local  *bool  `json:"local"`
+		Remote *bool  `json:"remote"`
+	}
+	_ = json.Unmarshal(args, &in)
+	if target := strings.TrimSpace(in.Branch); target == "" || target == m.git.branch {
+		base := render.Sanitize(m.git.base)
+		if base == "" || base == render.Sanitize(m.git.branch) {
+			base = "main"
+		}
+		m.setPlan("switch to "+base, planNow)
+	}
+	if in.Remote == nil || *in.Remote {
+		m.setPlan("delete remote", planNow)
+	}
+	if in.Local == nil || *in.Local {
+		m.setPlan("delete local", planNow)
+	}
 }

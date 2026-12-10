@@ -185,12 +185,12 @@ func (t *GitHubOpsTool) prMerge(ctx context.Context, in githubOpsArgs) (Result, 
 	if method == "" {
 		method = t.opts.DefaultMerge
 	}
-	if err := t.client.PRMerge(ctx, number, method, in.DeleteBranch); err != nil {
+	if err := t.client.PRMerge(ctx, number, method, false); err != nil {
 		return Result{Error: err.Error()}, nil
 	}
 	message := fmt.Sprintf("merged #%d with %s", number, method)
 	if in.DeleteBranch {
-		message += " and deleted the remote branch"
+		message += "\n" + t.cleanupAfterMerge(ctx, pr.HeadRefName)
 	}
 	return truncated(message + "\n" + formatPR(pr)), nil
 }

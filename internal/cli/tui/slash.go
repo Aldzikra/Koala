@@ -63,44 +63,32 @@ func (m *model) runCommand(name, rest string) tea.Cmd {
 			return m.app.GitTurn(ctx, name, strings.TrimSpace(rest))
 		})
 	case "/readme":
-		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
-			return m.app.Assistant.Stream(ctx, assistant.ChatInput{
-				RepoRoot: m.app.Cfg.RepoRoot,
-				Message:  readmeMessage(rest),
-				Files:    append([]string(nil), m.app.Files...),
-			})
-		})
-	case "/refactor", "/docs":
-		message := refactorMessage(rest)
-		if name == "/docs" {
-			message = docsMessage(rest)
-		}
-		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
-			return m.app.Assistant.Stream(ctx, assistant.ChatInput{
-				RepoRoot: m.app.Cfg.RepoRoot,
-				Message:  message,
-				Files:    append([]string(nil), m.app.Files...),
-			})
-		})
+		return m.ask(readmeMessage(rest))
+	case "/refactor":
+		return m.ask(refactorMessage(rest))
+	case "/docs":
+		return m.ask(docsMessage(rest))
+	case "/cleanup":
+		return m.ask(cleanupMessage(rest))
 	case "/security":
-		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
-			return m.app.Assistant.Stream(ctx, assistant.ChatInput{
-				RepoRoot: m.app.Cfg.RepoRoot,
-				Message:  securityMessage,
-			})
-		})
+		return m.ask(securityMessage)
 	case "/pr", "/checks", "/ci":
-		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
-			return m.app.Assistant.Stream(ctx, assistant.ChatInput{
-				RepoRoot: m.app.Cfg.RepoRoot,
-				Message:  githubMessage(name, rest),
-				Files:    append([]string(nil), m.app.Files...),
-			})
-		})
+		return m.ask(githubMessage(name, rest))
 	default:
 		m.emit("  └─ " + errorLine(fmt.Sprintf("unknown command %s", name)))
 	}
 	return nil
+}
+
+// ask starts a turn with a prompt built by a slash command.
+func (m *model) ask(message string) tea.Cmd {
+	return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
+		return m.app.Assistant.Stream(ctx, assistant.ChatInput{
+			RepoRoot: m.app.Cfg.RepoRoot,
+			Message:  message,
+			Files:    append([]string(nil), m.app.Files...),
+		})
+	})
 }
 
 // clearConversation archives the session and starts from an empty transcript.
@@ -165,6 +153,18 @@ func readmeMessage(template string) string {
 
 // securityMessage is the agent prompt for /security.
 const securityMessage = "Call security_check with action=scan, history=true and history_limit=500. Report every finding by severity with its path, then offer the fix for each one (fix_gitignore or untrack) and wait for my choice. If a secret reached history or a remote, tell me to rotate it first. Never rewrite history."
+
+// cleanupMessage builds the agent prompt for /cleanup [branch|--all].
+func cleanupMessage(rest string) string {
+	switch target := strings.TrimSpace(rest); target {
+	case "--all":
+		return "Call github_ops with action=branch_cleanup_all, then report which branches were deleted and which failed."
+	case "":
+		return "Call github_ops with action=branch_cleanup for the current branch and report what was deleted."
+	default:
+		return fmt.Sprintf("Call github_ops with action=branch_cleanup and branch=%q, then report what was deleted.", target)
+	}
+}
 
 // refactorMessage builds the agent prompt for /refactor.
 func refactorMessage(rest string) string {

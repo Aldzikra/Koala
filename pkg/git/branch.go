@@ -135,3 +135,12 @@ func metricValue(text, name string) int {
 	n, _ := strconv.Atoi(strings.TrimSpace(value))
 	return n
 }
+
+// LocalBranches lists local branch names.
+func (c *Client) LocalBranches(ctx context.Context) ([]string, error) {
+	out, _, err := c.run(ctx, "for-each-ref", "refs/heads", "--format=%(refname:lstrip=2)")
+	if err != nil {
+		return nil, fmt.Errorf("list local branches: %w", err)
+	}
+	return nonEmptyLines(strings.TrimSpace(out)), nil
+}
