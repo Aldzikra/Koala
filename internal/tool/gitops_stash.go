@@ -54,7 +54,7 @@ func (t *GitOpsTool) stashShow(ctx context.Context, ref string) (Result, error) 
 	if err != nil {
 		return Result{Error: err.Error()}, nil
 	}
-	return truncated(patch), nil
+	return truncated(git.MaskSecrets(patch)), nil
 }
 
 func (t *GitOpsTool) stashPush(ctx context.Context, in gitOpsArgs) (Result, error) {

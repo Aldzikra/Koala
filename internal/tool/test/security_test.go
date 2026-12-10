@@ -138,6 +138,20 @@ func readFile(t *testing.T, root, name string) string {
 	return string(data)
 }
 
+func TestDiffsAreMasked(t *testing.T) {
+	root, svc := setupSecurity(t)
+	writeRepoFile(t, root, "a.txt", "token := client.Token()\n"+fakeKey+"\n-----BEGIN PRIVATE KEY-----\nMIIabc\n-----END PRIVATE KEY-----\n")
+	for name, args := range map[string]string{
+		"git_diff": `{}`,
+		"git_ops":  `{"action":"hunks","path":"a.txt"}`,
+	} {
+		out := run(t, svc, name, args).Content
+		assert.NotContains(t, out, fakeKey, name)
+		assert.NotContains(t, out, "MIIabc", name)
+		assert.Contains(t, out, "client.Token()", name)
+	}
+}
+
 func TestWorkflowSecurityJob(t *testing.T) {
 	root, svc := setupSecurity(t)
 	writeRepoFile(t, root, "go.mod", "module x\n\ngo 1.27\n")

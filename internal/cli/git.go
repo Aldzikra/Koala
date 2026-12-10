@@ -57,6 +57,10 @@ func commit(ctx context.Context, cfg *config.Config, o commitOptions) error {
 		return errors.New("no staged changes found; run 'git add' first")
 	}
 
+	if err := guardCommit(ctx, client, cfg.Security.AllowPaths, o.all); err != nil {
+		return err
+	}
+
 	message, err := commitMessage(ctx, cfg, diff, o.message)
 	if err != nil {
 		return err

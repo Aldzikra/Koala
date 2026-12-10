@@ -176,3 +176,16 @@ func uninstallHook(out io.Writer, path string) error {
 	_, _ = fmt.Fprintln(out, "removed "+path)
 	return nil
 }
+
+// guardCommit applies the commit guard to "koala commit".
+func guardCommit(ctx context.Context, client *git.Client, allow []string, all bool) error {
+	findings, err := gitsec.Audit(ctx, client, gitsec.Options{Scope: gitsec.ScopeGuard, Worktree: all, AllowPaths: allow})
+	if err != nil {
+		return err
+	}
+	if !gitsec.HasCritical(findings) {
+		return nil
+	}
+	return fmt.Errorf("%w; nothing was committed (security.allow_paths lets a file through)\n%s",
+		errCriticalFindings, tool.FormatFindings(gitsec.Actionable(findings)))
+}

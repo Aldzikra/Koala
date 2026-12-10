@@ -91,3 +91,27 @@ func DiffAddedText(diff string) string {
 	}
 	return sb.String()
 }
+
+// MaskSecrets replaces what FindSecret recognises, and whole private key
+// blocks, so a diff can be shown without leaking them. Unlike RedactSecrets it
+// leaves ordinary code readable.
+func MaskSecrets(text string) string {
+	lines := strings.Split(text, "\n")
+	inKey := false
+	for i, line := range lines {
+		begins := strings.Contains(line, "-----BEGIN ") && strings.Contains(line, "PRIVATE KEY-----")
+		if inKey || begins {
+			inKey = !strings.Contains(line, "-----END ")
+			lines[i] = line[:min(len(line), 1)] + "[REDACTED]"
+			continue
+		}
+		for range 8 { // more than one credential can share a line
+			secret, ok := FindSecret(lines[i])
+			if !ok {
+				break
+			}
+			lines[i] = strings.ReplaceAll(lines[i], secret, "[REDACTED]")
+		}
+	}
+	return strings.Join(lines, "\n")
+}

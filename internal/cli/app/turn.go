@@ -30,6 +30,7 @@ func GenerateCommitMessage(ctx context.Context, cfg *config.Config, diff string)
 	if err != nil {
 		return "", err
 	}
+	diff = git.MaskSecrets(diff)
 	if len(diff) > maxCommitDiffBytes {
 		diff = strings.ToValidUTF8(diff[:maxCommitDiffBytes], "") + "\n(diff truncated)"
 	}

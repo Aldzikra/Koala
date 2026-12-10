@@ -79,7 +79,7 @@ func (t *GitOpsTool) hunks(ctx context.Context, in gitOpsArgs) (Result, error) {
 		}
 		sb.WriteString(strings.Join(lines, "\n") + "\n")
 	}
-	return truncated(sb.String()), nil
+	return truncated(git.MaskSecrets(sb.String())), nil
 }
 
 func orderedHunkIndexes(hunks []git.Hunk, indexes []int) ([]int, error) {
