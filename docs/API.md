@@ -52,7 +52,7 @@ Header `X-Request-ID` ada di setiap respons dan sama dengan `meta.request_id`.
 ### `GET /health`
 
 ```json
-{ "data": { "status": "ok", "version": "1.2.0" }, "meta": { "request_id": "req_01H..." } }
+{ "data": { "status": "ok", "version": "1.3.0" }, "meta": { "request_id": "req_01H..." } }
 ```
 
 ## Session
