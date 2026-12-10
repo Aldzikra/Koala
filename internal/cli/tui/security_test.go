@@ -5,6 +5,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
 	"time"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
+	"github.com/aldzikra/koala/internal/assistant"
 	"github.com/aldzikra/koala/internal/repository"
 	"github.com/aldzikra/koala/pkg/gitsec"
 )
@@ -95,4 +97,15 @@ func TestMergedPRHintAndCleanupPlan(t *testing.T) {
 	assert.Contains(t, cleanupMessage("--all"), "branch_cleanup_all")
 	assert.Contains(t, cleanupMessage("feat/y"), `branch="feat/y"`)
 	assert.Contains(t, cleanupMessage(""), "current branch")
+}
+
+func TestSidebarSectionOrder(t *testing.T) {
+	state := sidebarState{security: []gitsec.Finding{{Kind: gitsec.GitignoreMissing, Severity: gitsec.Warning}}}
+	text := ansi.Strip(strings.Join(sidebarSections(state, gitSnapshot{isRepo: true, branch: "main"}, assistant.Usage{}, 30, time.Time{}), "\n"))
+	last := -1
+	for _, header := range []string{"SECURITY", "BRANCH", "CHANGES", "PR\n", "PLAN", "CONTEXT"} {
+		at := strings.Index(text, header)
+		assert.Greater(t, at, last, header)
+		last = at
+	}
 }
