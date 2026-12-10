@@ -17,7 +17,7 @@ var tokenPatterns = []*regexp.Regexp{
 	regexp.MustCompile(`-----BEGIN [A-Z ]*PRIVATE KEY-----`),
 }
 
-// urlSecretPattern captures the password of a scheme://user:password@ URL.
+// urlSecretPattern captures the password of a scheme://user:pw@ URL.
 var urlSecretPattern = regexp.MustCompile(`[a-zA-Z][a-zA-Z0-9+.-]*://[^/\s:@'"]*:([^/\s:@'"]{3,})@`)
 
 // secretPatterns drive redaction, which errs on the side of hiding too much.
@@ -29,7 +29,7 @@ var secretPatterns = append(append([]*regexp.Regexp(nil), tokenPatterns...),
 // assignedSecretPattern is the strict form of the generic rule: a quoted
 // literal, or a bare value that ends the line. Code such as
 // "token := client.Token()" must not block a commit.
-var assignedSecretPattern = regexp.MustCompile(`(?i)(?:api_key|secret|password|passwd|token)["']?\s*(?::=|[:=])\s*(?:"([^"\s]{8,})"|'([^'\s]{8,})'|([A-Za-z0-9+/_-]{8,})\s*$)`)
+var assignedSecretPattern = regexp.MustCompile(`(?i)(?:api_key|secret|password|passwd|token)["']?\s*(?::=|[:=])\s*(?:"([^"\\\s]{8,})"|'([^'\\\s]{8,})'|([A-Za-z0-9+/_-]{8,})\s*$)`)
 
 // FindSecret returns the first likely credential on one line. It is stricter
 // than ContainsSecret, so it can be used to block an operation.

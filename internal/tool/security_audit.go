@@ -78,10 +78,25 @@ func leakedPaths(findings []gitsec.Finding) []string {
 	return paths
 }
 
+// manualSteps only suggests removing whole files that are secret files; a
+// source file with a leaked value must keep its history.
 func manualSteps(paths []string) string {
-	return "\nmanual steps (Koala never rewrites history):\n" +
+	var files, sources []string
+	for _, path := range paths {
+		if gitsec.IsSensitive(path, nil) {
+			files = append(files, path)
+		} else {
+			sources = append(sources, path)
+		}
+	}
+	out := "\nmanual steps (Koala never rewrites history):\n" +
 		"1. Rotate or revoke the key at its provider NOW. Anything pushed must be treated as public.\n" +
-		"2. Optionally purge it from history: git filter-repo --invert-paths --path " + strings.Join(paths, " --path ") + "\n" +
-		"   Warning: this rewrites every later commit, needs a force push, and every collaborator must clone again.\n" +
-		"   For a secret inside a source file, use git filter-repo --replace-text instead of removing the file.\n"
+		"2. Optionally purge it from history:\n"
+	if len(files) > 0 {
+		out += "   git filter-repo --invert-paths --path " + strings.Join(files, " --path ") + "\n"
+	}
+	if len(sources) > 0 {
+		out += "   git filter-repo --replace-text <file listing each leaked value>  (for " + strings.Join(sources, ", ") + ")\n"
+	}
+	return out + "   Warning: this rewrites every later commit, needs a force push, and every collaborator must clone again.\n"
 }

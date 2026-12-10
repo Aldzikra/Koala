@@ -186,6 +186,7 @@ func TestFindSecretIgnoresCode(t *testing.T) {
 	for _, line := range []string{
 		"token := client.Token()", "Token: userToken,", "password = ${DB_PASSWORD}",
 		"url := \"postgres://user:$PASS@db\"", "secret := loadSecret",
+		`"var token = \""+fake+"\""`,
 	} {
 		_, found := git.FindSecret(line)
 		assert.False(t, found, line)
