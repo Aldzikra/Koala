@@ -26,6 +26,7 @@ var whitelistedSubcommands = map[string]bool{
 	"for-each-ref": true,
 	"diff-tree":    true,
 	"remote":       true,
+	"mv":           true,
 }
 
 // Client wraps git operations in a repository sandbox.

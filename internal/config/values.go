@@ -36,6 +36,15 @@ var knownKeys = map[string]bool{
 	"github.poll_checks":           true,
 	"github.default_merge":         true,
 	"github.require_confirm_merge": true,
+	"refactor.limits.file":         true,
+	"refactor.limits.function":     true,
+	"refactor.limits.complexity":   true,
+	"refactor.limits.nesting":      true,
+	"refactor.limits.params":       true,
+	"checks.test":                  true,
+	"checks.lint":                  true,
+	"checks.build":                 true,
+	"checks.timeout":               true,
 	"ui.status_lang":               true,
 	"ui.layout":                    true,
 	"ui.watch":                     true,
@@ -149,6 +158,16 @@ func (c Config) serverValue(key string) (any, bool) {
 }
 
 func (c Config) workspaceValue(key string) (any, bool) {
+	if value, ok := c.gitValue(key); ok {
+		return value, true
+	}
+	if value, ok := c.refactorValue(key); ok {
+		return value, true
+	}
+	return c.uiValue(key)
+}
+
+func (c Config) gitValue(key string) (any, bool) {
 	switch key {
 	case "git.allow_destructive":
 		return c.Git.AllowDestructive, true
@@ -162,6 +181,38 @@ func (c Config) workspaceValue(key string) (any, bool) {
 		return c.GitHub.DefaultMerge, true
 	case "github.require_confirm_merge":
 		return c.GitHub.RequireConfirmMerge, true
+	default:
+		return nil, false
+	}
+}
+
+func (c Config) refactorValue(key string) (any, bool) {
+	switch key {
+	case "refactor.limits.file":
+		return c.Refactor.Limits.File, true
+	case "refactor.limits.function":
+		return c.Refactor.Limits.Function, true
+	case "refactor.limits.complexity":
+		return c.Refactor.Limits.Complexity, true
+	case "refactor.limits.nesting":
+		return c.Refactor.Limits.Nesting, true
+	case "refactor.limits.params":
+		return c.Refactor.Limits.Params, true
+	case "checks.test":
+		return c.Checks.Test, true
+	case "checks.lint":
+		return c.Checks.Lint, true
+	case "checks.build":
+		return c.Checks.Build, true
+	case "checks.timeout":
+		return c.Checks.Timeout.String(), true
+	default:
+		return nil, false
+	}
+}
+
+func (c Config) uiValue(key string) (any, bool) {
+	switch key {
 	case "ui.status_lang":
 		return c.UI.StatusLang, true
 	case "ui.layout":

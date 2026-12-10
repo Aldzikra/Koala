@@ -70,6 +70,18 @@ func (m *model) runCommand(name, rest string) tea.Cmd {
 				Files:    append([]string(nil), m.app.Files...),
 			})
 		})
+	case "/refactor", "/docs":
+		message := refactorMessage(rest)
+		if name == "/docs" {
+			message = docsMessage(rest)
+		}
+		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
+			return m.app.Assistant.Stream(ctx, assistant.ChatInput{
+				RepoRoot: m.app.Cfg.RepoRoot,
+				Message:  message,
+				Files:    append([]string(nil), m.app.Files...),
+			})
+		})
 	case "/pr", "/checks", "/ci":
 		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
 			return m.app.Assistant.Stream(ctx, assistant.ChatInput{
@@ -142,6 +154,33 @@ func readmeMessage(template string) string {
 		template = "default"
 	}
 	return fmt.Sprintf("Generate a README.md for this repository: call readme_generate with mode=scan, then write it with mode=write following the template %s.", template)
+}
+
+// refactorMessage builds the agent prompt for /refactor.
+func refactorMessage(rest string) string {
+	scope := strings.TrimSpace(rest)
+	target := "code_inspect without a path"
+	if scope != "" {
+		target = fmt.Sprintf("code_inspect with path=%q", scope)
+	}
+	return fmt.Sprintf("Refactor %s in small, verifiable steps. First call %s and summarize the findings. Then propose a numbered plan with one behavior-preserving change per step. Apply each step with edit_file or apply_changes, never by rewriting a whole file when a unique edit is enough. After every applied step call run_checks with which=test and which=lint when they are configured, and stop on failure to show the output. Do not change behavior unless I explicitly ask.", scopeLabel(scope), target)
+}
+
+// docsMessage builds the agent prompt for /docs.
+func docsMessage(rest string) string {
+	scope := strings.TrimSpace(rest)
+	target := "docs_generate with mode=scan"
+	if scope != "" {
+		target = fmt.Sprintf("docs_generate with mode=scan and path=%q", scope)
+	}
+	return fmt.Sprintf("Document %s. Call %s, summarize the undocumented exported symbols and the relevant docs, then call docs_generate with mode=write. Only add or fix doc comments and .md files under docs/ or README; never change code, and use unique edit_file or apply_changes steps. After writing, call run_checks with which=lint when it is configured.", scopeLabel(scope), target)
+}
+
+func scopeLabel(scope string) string {
+	if scope == "" {
+		return "the whole repository"
+	}
+	return scope
 }
 
 // githubMessage builds the agent prompt for /pr, /checks, and /ci.

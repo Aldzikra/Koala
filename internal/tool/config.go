@@ -1,12 +1,32 @@
 // config.go holds the registry configuration shared by the built-in tools.
 package tool
 
-import "github.com/aldzikra/koala/pkg/gh"
+import (
+	"time"
+
+	"github.com/aldzikra/koala/internal/codeinspect"
+	"github.com/aldzikra/koala/pkg/gh"
+)
 
 // Config configures the built-in tool registry.
 type Config struct {
-	GitOps GitOpsPolicy
-	GitHub GitHubConfig
+	GitOps   GitOpsPolicy
+	GitHub   GitHubConfig
+	Refactor RefactorConfig
+	Checks   ChecksConfig
+}
+
+// RefactorConfig carries the inspection thresholds.
+type RefactorConfig struct {
+	Limits codeinspect.Limits
+}
+
+// ChecksConfig names the only commands run_checks may execute.
+type ChecksConfig struct {
+	Test    string
+	Lint    string
+	Build   string
+	Timeout time.Duration
 }
 
 // GitHubConfig configures the github_ops tool. A nil Client leaves the tool

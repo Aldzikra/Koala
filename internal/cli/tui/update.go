@@ -31,6 +31,8 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 		return m, m.handleConfirm(msg)
 	case turnEndMsg:
 		return m, m.endTurn(msg.err)
+	case rollbackMsg:
+		return m, m.applyRollbackMsg(msg)
 	case settingsMsg:
 		return m, m.applySettings(msg)
 	case tea.MouseMsg:

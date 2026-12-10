@@ -116,6 +116,62 @@ func TestGitHubCreate(t *testing.T) {
 	assert.Contains(t, protected.Error, "protected")
 }
 
+// setupGitHubProtectedMain publishes main, then leaves the checkout on it.
+func setupGitHubProtectedMain(t *testing.T) (string, *tool.Service) {
+	t.Helper()
+	root, svc := setup(t)
+	remote := t.TempDir()
+	git(t, remote, "init", "--bare")
+	git(t, root, "remote", "add", "origin", remote)
+	git(t, root, "push", "-u", "origin", "main")
+	return root, svc
+}
+
+func TestPRCreateSuggestsBranchOnProtectedMain(t *testing.T) {
+	cases := []struct {
+		name    string
+		file    string
+		message string
+		want    string
+	}{
+		{
+			name: "feat", file: "feature.go",
+			message: "feat: add branch suggestions for pull requests",
+			want:    "feat/add-branch-suggestions-pull-requests",
+		},
+		{
+			name: "fix", file: "config.go",
+			message: "fix: nil pointer in config loader",
+			want:    "fix/nil-pointer-config-loader",
+		},
+		{
+			name: "docs", file: "docs/refactor.md",
+			message: "docs: document refactor and docs tools",
+			want:    "docs/document-refactor-docs-tools",
+		},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			root, svc := setupGitHubProtectedMain(t)
+			require.NoError(t, os.MkdirAll(filepath.Dir(filepath.Join(root, tc.file)), 0o755))
+			require.NoError(t, os.WriteFile(filepath.Join(root, tc.file), []byte("body\n"), 0o600))
+			git(t, root, "add", tc.file)
+			git(t, root, "commit", "-m", tc.message)
+			require.NoError(t, os.WriteFile(filepath.Join(root, "uncommitted.txt"), []byte("wip\n"), 0o600))
+
+			out := run(t, svc, "github_ops", `{"action":"pr_create","title":"x"}`)
+			require.NotEmpty(t, out.Error)
+			assert.Contains(t, out.Error, "suggested branch: "+tc.want)
+			assert.Contains(t, out.Error, "local commits not pushed to base (1)")
+			assert.Contains(t, out.Error, "uncommitted changes: 0 staged")
+			assert.Contains(t, out.Error, "git_ops {action: \"branch\"")
+			assert.Contains(t, out.Error, "semantic_commit")
+			assert.Contains(t, out.Error, "destructive")
+			assert.Contains(t, out.Error, "pr_create")
+		})
+	}
+}
+
 func TestGitHubMergeGuards(t *testing.T) {
 	_, svc := setupGitHub(t, "ok")
 	merged := run(t, svc, "github_ops", `{"action":"pr_merge","number":42}`)

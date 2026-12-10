@@ -3,6 +3,7 @@ package tui
 import (
 	"encoding/json"
 	"fmt"
+	"regexp"
 	"strings"
 
 	"github.com/aldzikra/koala/internal/cli/render"
@@ -11,60 +12,128 @@ import (
 // --- plan ---------------------------------------------------------------
 
 func (m *model) planCall(tool string, args json.RawMessage) {
-	action := ""
+	action := m.beginAction(tool, args)
+	m.planGitCall(tool, action)
+	m.planRefactorCall(tool)
+}
+
+// beginAction records the git/github action so the result can match it.
+func (m *model) beginAction(tool string, args json.RawMessage) string {
 	switch tool {
 	case "git_ops":
-		action = render.GitOpsAction(args)
+		action := render.GitOpsAction(args)
 		m.split.pendingAction = action
+		return action
 	case "github_ops":
-		action = render.GitHubAction(args)
+		action := render.GitHubAction(args)
 		m.split.pendingAction = action
-	default:
-		m.split.pendingAction = ""
+		return action
 	}
-	switch {
-	case tool == "git_ops" && action == "analyze_diff":
-		m.setPlan("analyze diff", planNow)
-	case tool == "git_ops" && action == "semantic_commit", tool == "git_commit":
-		m.markFirstNow("commit ")
-	case tool == "git_push":
-		m.markFirstNow("push ")
-	case tool == "github_ops" && action == "pr_create":
-		if branch := render.Sanitize(m.git.branch); branch != "" && branch != "(detached)" {
-			m.setPlan("push "+branch, planTodo)
+	m.split.pendingAction = ""
+	return ""
+}
+
+func (m *model) planGitCall(tool, action string) {
+	switch tool {
+	case "git_ops":
+		switch action {
+		case "analyze_diff":
+			m.setPlan("analyze diff", planNow)
+		case "semantic_commit":
+			m.markFirstNow("commit ")
 		}
-		m.setPlan("open PR", planNow)
-	case tool == "github_ops" && action == "run_wait":
-		m.setPlan("wait for checks", planNow)
+	case "git_commit":
+		m.markFirstNow("commit ")
+	case "git_push":
+		m.markFirstNow("push ")
+	case "github_ops":
+		switch action {
+		case "pr_create":
+			if branch := render.Sanitize(m.git.branch); branch != "" && branch != "(detached)" {
+				m.setPlan("push "+branch, planTodo)
+			}
+			m.setPlan("open PR", planNow)
+		case "run_wait":
+			m.setPlan("wait for checks", planNow)
+		}
+	}
+}
+
+func (m *model) planRefactorCall(tool string) {
+	switch tool {
+	case "code_inspect":
+		m.setPlan("inspect code", planNow)
+	case "docs_generate":
+		m.setPlan("scan docs", planNow)
+	case "edit_file", "apply_changes":
+		if !m.markFirstNow("step ") {
+			m.setPlan("apply changes", planNow)
+		}
+	case "run_checks":
+		m.setPlan("run checks", planNow)
 	}
 }
 
 func (m *model) planResult(tool, text string, failed bool) {
-	action := ""
-	switch tool {
-	case "git_ops":
-		action = m.split.pendingAction
-		m.split.pendingAction = ""
-	case "github_ops":
-		action = m.split.pendingAction
-		m.split.pendingAction = ""
-	}
-	switch {
-	case tool == "git_ops" && action == "analyze_diff":
-		m.setState("analyze diff", resultState(failed))
-	case tool == "git_ops" && action == "semantic_commit", tool == "git_commit":
-		m.finishFirstNow("commit ", resultState(failed))
-	case tool == "git_ops" && action == "split_commits":
+	action := m.consumeAction(tool)
+	if tool == "git_ops" && action == "split_commits" {
 		if !failed {
 			m.loadSplitPlan(text)
 		}
-	case tool == "git_push":
+		return
+	}
+	m.planGitResult(tool, action, failed)
+	m.planRefactorResult(tool, failed)
+}
+
+// consumeAction returns the action recorded by beginAction, if any.
+func (m *model) consumeAction(tool string) string {
+	switch tool {
+	case "git_ops", "github_ops":
+		action := m.split.pendingAction
+		m.split.pendingAction = ""
+		return action
+	}
+	return ""
+}
+
+func (m *model) planGitResult(tool, action string, failed bool) {
+	switch tool {
+	case "git_ops":
+		switch action {
+		case "analyze_diff":
+			m.setState("analyze diff", resultState(failed))
+		case "semantic_commit":
+			m.finishFirstNow("commit ", resultState(failed))
+		}
+	case "git_commit":
+		m.finishFirstNow("commit ", resultState(failed))
+	case "git_push":
 		m.finishFirstNow("push ", resultState(failed))
-	case tool == "github_ops" && action == "pr_create":
-		m.finishPrefix("push ", resultState(failed))
-		m.finishFirstNow("open PR", resultState(failed))
-	case tool == "github_ops" && action == "run_wait":
-		m.finishFirstNow("wait for checks", resultState(failed))
+	case "github_ops":
+		switch action {
+		case "pr_create":
+			m.finishPrefix("push ", resultState(failed))
+			m.finishFirstNow("open PR", resultState(failed))
+		case "run_wait":
+			m.finishFirstNow("wait for checks", resultState(failed))
+		}
+	}
+}
+
+func (m *model) planRefactorResult(tool string, failed bool) {
+	switch tool {
+	case "code_inspect", "docs_generate":
+		m.finishFirstNow("inspect code", resultState(failed))
+		m.finishFirstNow("scan docs", resultState(failed))
+		if !failed {
+			m.turn.inspectDone = true
+		}
+	case "edit_file", "apply_changes":
+		m.finishFirstNow("step ", resultState(failed))
+		m.finishFirstNow("apply changes", resultState(failed))
+	case "run_checks":
+		m.finishFirstNow("run checks", resultState(failed))
 	}
 }
 
@@ -94,13 +163,14 @@ func (m *model) setState(prefix string, state planState) {
 	}
 }
 
-func (m *model) markFirstNow(prefix string) {
+func (m *model) markFirstNow(prefix string) bool {
 	for i := range m.split.side.plan {
 		if m.split.side.plan[i].State == planTodo && strings.HasPrefix(m.split.side.plan[i].Text, prefix) {
 			m.split.side.plan[i].State = planNow
-			return
+			return true
 		}
 	}
+	return false
 }
 
 func (m *model) finishFirstNow(prefix string, state planState) {
@@ -122,6 +192,31 @@ func (m *model) finishPrefix(prefix string, state planState) {
 			return
 		}
 	}
+}
+
+var numberedPlanPattern = regexp.MustCompile(`^\s*\d+[.)]\s+(.+)$`)
+
+// loadPlanFromAnswer turns the model's numbered refactor plan into PLAN items,
+// keeping the finished inspect step at the top.
+func (m *model) loadPlanFromAnswer(text string) {
+	var steps []string
+	for _, line := range strings.Split(text, "\n") {
+		if match := numberedPlanPattern.FindStringSubmatch(strings.TrimSpace(line)); match != nil {
+			steps = append(steps, strings.TrimSpace(match[1]))
+		}
+	}
+	if len(steps) == 0 {
+		return
+	}
+	kept := make([]planItem, 0, len(steps)+1)
+	kept = append(kept, planItem{Text: "inspect code", State: planDone})
+	for i, step := range steps {
+		kept = append(kept, planItem{
+			Text:  fmt.Sprintf("step %d/%d %s", i+1, len(steps), render.Sanitize(step)),
+			State: planTodo,
+		})
+	}
+	m.split.side.plan = kept
 }
 
 // loadSplitPlan replaces the commit queue after split_commits succeeds.

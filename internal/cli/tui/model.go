@@ -95,6 +95,9 @@ type turnState struct {
 	queue       []string
 	pendingCmd  string
 	lastOutput  string
+	rollback    string
+	offerRoll   bool
+	inspectDone bool
 	usage       assistant.Usage
 	status      *statusPicker
 	turns       int

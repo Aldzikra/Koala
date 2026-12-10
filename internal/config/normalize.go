@@ -11,6 +11,17 @@ import (
 )
 
 func normalize(c *Config) error {
+	if err := normalizePaths(c); err != nil {
+		return err
+	}
+	normalizeText(c)
+	normalizeProtected(c)
+	normalizeGitHub(c)
+	c.applyRefactorDefaults()
+	return nil
+}
+
+func normalizePaths(c *Config) error {
 	c.RepoRoot = expandHome(strings.TrimSpace(c.RepoRoot))
 	if c.RepoRoot == "" {
 		c.RepoRoot = "."
@@ -31,7 +42,10 @@ func normalize(c *Config) error {
 		}
 		c.Prompts.Dir = promptsDir
 	}
+	return nil
+}
 
+func normalizeText(c *Config) {
 	c.Provider = strings.ToLower(strings.TrimSpace(c.Provider))
 	c.Log.Level = strings.ToLower(strings.TrimSpace(c.Log.Level))
 	c.Log.Format = strings.ToLower(strings.TrimSpace(c.Log.Format))
@@ -50,7 +64,9 @@ func normalize(c *Config) error {
 	if c.UI.WatchPoll <= 0 {
 		c.UI.WatchPoll = defaultWatchPoll
 	}
+}
 
+func normalizeProtected(c *Config) {
 	protected := make([]string, 0, len(c.Git.ProtectedBranches))
 	seen := make(map[string]bool, len(c.Git.ProtectedBranches))
 	for _, raw := range c.Git.ProtectedBranches {
@@ -64,9 +80,6 @@ func normalize(c *Config) error {
 		}
 	}
 	c.Git.ProtectedBranches = protected
-
-	normalizeGitHub(c)
-	return nil
 }
 
 func envFiles(configured []string) []string {

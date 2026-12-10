@@ -51,9 +51,10 @@ func TestRegistry(t *testing.T) {
 	readOnly := map[string]bool{
 		"read_file": true, "list_dir": true, "grep": true,
 		"git_status": true, "git_diff": true, "git_log": true, "git_branches": true,
+		"code_inspect": true,
 	}
 	decls := svc.Declarations()
-	require.Len(t, decls, 19)
+	require.Len(t, decls, 24)
 	for _, decl := range decls {
 		registered, ok := svc.Get(decl.Name)
 		require.True(t, ok)
