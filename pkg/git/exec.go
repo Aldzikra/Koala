@@ -18,24 +18,60 @@ func (c *Client) run(ctx context.Context, args ...string) (string, string, error
 // runInput runs git with optional stdin. Arguments are validated exactly like
 // run so patch input cannot bypass the subcommand whitelist.
 func (c *Client) runInput(ctx context.Context, input string, args ...string) (string, string, error) {
+	if err := validateArgs(args); err != nil {
+		return "", "", err
+	}
+	return c.execGit(ctx, input, args...)
+}
+
+func validateArgs(args []string) error {
 	if len(args) == 0 {
-		return "", "", fmt.Errorf("%w: empty subcommand", ErrInvalidSubcommand)
+		return fmt.Errorf("%w: empty subcommand", ErrInvalidSubcommand)
 	}
 	subcmd := args[0]
 	if !whitelistedSubcommands[subcmd] {
-		return "", "", fmt.Errorf("%w: %s", ErrInvalidSubcommand, subcmd)
+		return fmt.Errorf("%w: %s", ErrInvalidSubcommand, subcmd)
 	}
 
 	// Reject force flags
 	for _, arg := range args {
 		if arg == "--force" || arg == "-f" || strings.HasPrefix(arg, "--force=") || strings.HasPrefix(arg, "--force-with-lease") {
-			return "", "", fmt.Errorf("%w: force flag not allowed", ErrForbidden)
+			return fmt.Errorf("%w: force flag not allowed", ErrForbidden)
 		}
 	}
+	switch subcmd {
+	case "rm":
+		// Only untracking is allowed; the file on disk must survive.
+		if len(args) < 4 || args[1] != "--cached" || args[2] != "--" {
+			return fmt.Errorf("%w: rm is only allowed as rm --cached -- <paths>", ErrForbidden)
+		}
+	case "push":
+		return validatePush(args[1:])
+	}
+	return nil
+}
 
+// validatePush refuses every way of deleting or rewriting remote refs.
+// DeleteRemoteBranch is the one exception and does not go through here.
+func validatePush(args []string) error {
+	for _, arg := range args {
+		if arg == "--delete" || arg == "-d" || arg == "--mirror" || arg == "--prune" ||
+			strings.HasPrefix(arg, ":") || strings.HasPrefix(arg, "+") {
+			return fmt.Errorf("%w: push %s not allowed", ErrForbidden, arg)
+		}
+	}
+	return nil
+}
+
+func (c *Client) command(ctx context.Context, args ...string) *exec.Cmd {
 	cmd := exec.CommandContext(ctx, "git", args...) //nolint:gosec // git subcommand execution with whitelisted subcommands and args slice
 	cmd.Dir = c.repoRoot
 	cmd.Env = append(os.Environ(), "GIT_TERMINAL_PROMPT=0", "GIT_EDITOR=true", "LC_ALL=C")
+	return cmd
+}
+
+func (c *Client) execGit(ctx context.Context, input string, args ...string) (string, string, error) {
+	cmd := c.command(ctx, args...)
 	if input != "" {
 		cmd.Stdin = strings.NewReader(input)
 	}
