@@ -94,7 +94,8 @@ func NewDefaultServiceWithConfig(repoRoot string, repoSvc *repository.Service, c
 		rec := &recorder{repo: repo, journal: cfg.Journal, store: changes}
 		tools = append(rec.wrap(tools), newUndo(repo, cfg.Journal, cfg.Security.AllowPaths))
 	}
-	return NewService(repoRoot, guard.wrap(tools)...)
+	conflicts := newConflictGuard(repoRoot, repoSvc, changes)
+	return NewService(repoRoot, guard.wrap(conflicts.wrap(tools))...)
 }
 
 // Declarations returns Gemini tool declarations for all registered tools.

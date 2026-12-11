@@ -24,6 +24,9 @@ type UndoTool struct {
 	allow   []string
 	// entry is the journal entry whose saved bodies are being read.
 	entry int64
+	// ofConflict is set while undoing conflict_resolve, which may put a
+	// conflicted file back.
+	ofConflict bool
 }
 
 func newUndo(repo journalRepo, svc *journal.Service, allow []string) *UndoTool {
@@ -188,7 +191,7 @@ func (u *UndoTool) undo(ctx context.Context, in undoArgs) (string, error) {
 	if err := u.ordered(ctx, entry.ID, entry.Data); err != nil {
 		return "", err
 	}
-	u.entry = entry.ID
+	u.entry, u.ofConflict = entry.ID, entry.Tool == conflictTool
 	change := entry.Data.Invert()
 	err = u.check(ctx, change)
 	var pushed pushedError
@@ -236,7 +239,7 @@ func (u *UndoTool) redo(ctx context.Context, _ undoArgs) (string, error) {
 	if err := u.ordered(ctx, undo.ID, entry.Data); err != nil {
 		return "", err
 	}
-	u.entry = entry.ID
+	u.entry, u.ofConflict = entry.ID, entry.Tool == conflictTool
 	change := entry.Data
 	if err := u.check(ctx, change); err != nil {
 		return "", err
