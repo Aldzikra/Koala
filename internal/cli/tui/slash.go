@@ -3,6 +3,7 @@ package tui
 import (
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -72,7 +73,7 @@ func (m *model) runCommand(name, rest string) tea.Cmd {
 		return m.ask(cleanupMessage(rest))
 	case "/security":
 		return m.ask(securityMessage)
-	case "/pr", "/checks", "/ci":
+	case "/pr", "/checks", "/ci", "/review":
 		return m.ask(githubMessage(name, rest))
 	default:
 		return m.runJournalCommand(name, rest)
@@ -193,10 +194,38 @@ func scopeLabel(scope string) string {
 	return scope
 }
 
+// reviewMessage is the prompt of /review [number]. It must not itself read as
+// a request to approve; pr_review checks the user's message for one.
+func reviewMessage(rest string) string {
+	return strings.TrimSpace(fmt.Sprintf("Review pull request %s: call pr_review action=prepare, then action=draft with your findings, then action=submit so I get the approval card. %s",
+		reviewTarget(rest), reviewNote(rest)))
+}
+
+func reviewTarget(rest string) string {
+	if first, _, _ := strings.Cut(rest, " "); isNumber(first) {
+		return "number " + strings.TrimPrefix(first, "#")
+	}
+	return "of the current branch"
+}
+
+func reviewNote(rest string) string {
+	if first, note, _ := strings.Cut(rest, " "); isNumber(first) {
+		return strings.TrimSpace(note)
+	}
+	return rest
+}
+
+func isNumber(text string) bool {
+	n, err := strconv.Atoi(strings.TrimPrefix(text, "#"))
+	return err == nil && n > 0
+}
+
 // githubMessage builds the agent prompt for /pr, /checks, and /ci.
 func githubMessage(command, rest string) string {
 	rest = strings.TrimSpace(rest)
 	switch command {
+	case "/review":
+		return reviewMessage(rest)
 	case "/pr":
 		if rest != "" {
 			return fmt.Sprintf("Open or update the pull request for this branch with github_ops: %s. Call pr_status first, then pr_create once the title and body are clear. Do not merge it.", rest)

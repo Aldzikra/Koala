@@ -17,6 +17,8 @@ type dialog struct {
 	opened       time.Time
 	confirmInput string   // branch name typed for a destructive action
 	preview      []string // computed once, so View never touches the filesystem
+	scroll       int      // first preview line of a long review card
+	editing      bool     // typing what a review draft should change
 }
 
 // dialogDestructive reports the branch that must be typed before a destructive
@@ -52,11 +54,10 @@ func (m *model) handleConfirm(req app.ConfirmRequest) tea.Cmd {
 		// Refusing /commit puts the message back in the input for editing.
 		m.turn.pendingCmd = "/commit " + app.CommitMessage(req.Args)
 	}
-	inner := max(min(m.width, 96), 40) - 2
 	m.dialog = &dialog{
 		req:     req,
 		opened:  time.Now(),
-		preview: m.app.PreviewLines(m.ctx, req.Tool, req.Args, inner-4),
+		preview: m.app.PreviewLines(m.ctx, req.Tool, req.Args, m.previewWidth(req.Tool)),
 	}
 	if m.split.enabled {
 		m.input.Blur()
@@ -66,7 +67,10 @@ func (m *model) handleConfirm(req app.ConfirmRequest) tea.Cmd {
 	return nil
 }
 
-func dialogOptions(string) []string {
+func dialogOptions(tool string) []string {
+	if tool == reviewTool {
+		return reviewOptions
+	}
 	return []string{
 		"[y] allow",
 		"[t] always for this tool",
@@ -107,6 +111,9 @@ func (m *model) answer(choice int) tea.Cmd {
 func (m *model) dialogKey(msg tea.KeyMsg) tea.Cmd {
 	if time.Since(m.dialog.opened) < dialogGuard {
 		return nil
+	}
+	if m.dialog.req.Tool == reviewTool {
+		return m.reviewKey(msg)
 	}
 	if _, destructive := dialogDestructive(m.dialog.req); destructive {
 		// Typing the branch name takes precedence over the y/t/a/n hotkeys.

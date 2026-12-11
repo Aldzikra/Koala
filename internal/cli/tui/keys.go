@@ -18,6 +18,7 @@ var commands = []menuItem{
 	{"/refactor", "inspect, plan, edit in small steps, then run checks"},
 	{"/docs", "scan documentation gaps, then write docs"},
 	{"/pr", "show or open the pull request for this branch"},
+	{"/review", "review a pull request (default: this branch's)"},
 	{"/cleanup", "delete merged branches (branch or --all)"},
 	{"/checks", "summarize the latest workflow runs"},
 	{"/ci", "scan then generate GitHub Actions workflows"},

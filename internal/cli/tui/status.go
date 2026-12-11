@@ -26,6 +26,7 @@ const (
 	phaseWaiting
 	phaseStopping
 	phaseSecurity
+	phaseReview
 )
 
 const (
@@ -181,6 +182,8 @@ func phaseForTool(name string, args json.RawMessage) phase {
 		return phaseChecks
 	case "security_check":
 		return phaseSecurity
+	case "pr_review":
+		return phaseReview
 	case "git_status", "git_diff", "git_log", "git_branches":
 		return phaseGitRead
 	case "git_add", "git_commit", "git_switch", "git_stash":
