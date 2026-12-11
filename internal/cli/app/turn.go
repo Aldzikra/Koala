@@ -10,6 +10,7 @@ import (
 	"github.com/aldzikra/koala/internal/assistant"
 	"github.com/aldzikra/koala/internal/config"
 	"github.com/aldzikra/koala/internal/provider"
+	"github.com/aldzikra/koala/internal/tool"
 	"github.com/aldzikra/koala/pkg/git"
 	"github.com/aldzikra/koala/pkg/llm"
 )
@@ -60,7 +61,12 @@ func (a *App) GitTurn(ctx context.Context, name, message string) (<-chan assista
 		return nil, err
 	}
 
-	toolName := "git_" + strings.TrimPrefix(name, "/")
+	return a.ToolTurn(ctx, "git_"+strings.TrimPrefix(name, "/"), name, raw), nil
+}
+
+// ToolTurn runs one tool call for a slash command, asking first when the tool
+// needs it.
+func (a *App) ToolTurn(ctx context.Context, toolName, slash string, raw json.RawMessage) <-chan assistant.Event {
 	events := make(chan assistant.Event)
 	go func() {
 		defer close(events)
@@ -71,7 +77,7 @@ func (a *App) GitTurn(ctx context.Context, name, message string) (<-chan assista
 			}
 		}
 		emit(assistant.Event{Type: assistant.EventToolCall, Tool: toolName, Args: raw})
-		if !AskUser(ctx, a.Confirms, ConfirmRequest{Tool: toolName, Args: raw, Slash: name}) {
+		if a.needsApproval(toolName, raw) && !AskUser(ctx, a.Confirms, ConfirmRequest{Tool: toolName, Args: raw, Slash: slash}) {
 			emit(assistant.Event{Type: assistant.EventToolResult, Tool: toolName, Text: "not approved", Failed: true})
 			return
 		}
@@ -85,7 +91,12 @@ func (a *App) GitTurn(ctx context.Context, name, message string) (<-chan assista
 		}
 		emit(assistant.Event{Type: assistant.EventToolResult, Tool: toolName, Text: text, Failed: result.Error != ""})
 	}()
-	return events, nil
+	return events
+}
+
+func (a *App) needsApproval(name string, args json.RawMessage) bool {
+	t, ok := a.Tools.Get(name)
+	return !ok || tool.NeedsConfirmation(t, args)
 }
 
 func (a *App) gitTurnArgs(ctx context.Context, name, message string) (map[string]any, error) {

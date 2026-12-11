@@ -33,7 +33,7 @@ type gitSnapshot struct {
 	deleted   int
 	untracked int
 	noCommits bool
-	backups   int
+	undoable  int
 	files     []fileState
 }
 
@@ -45,7 +45,7 @@ func (m *model) loadGit() tea.Cmd {
 		return nil
 	}
 	m.reload.inFlight = true
-	root := m.app.RepoRoot
+	root, log := m.app.RepoRoot, m.app.Journal
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, 2*time.Second)
 		defer cancel()
@@ -53,7 +53,10 @@ func (m *model) loadGit() tea.Cmd {
 		if err != nil {
 			return gitSnapshotMsg{}
 		}
-		backups, _ := git.New(root).ListBackups(ctx)
+		undoable := 0
+		if log != nil {
+			undoable, _ = log.CountUndoable(ctx, root)
+		}
 		files := make([]fileState, 0, len(snapshot.Files))
 		untracked := 0
 		for _, file := range snapshot.Files {
@@ -74,7 +77,7 @@ func (m *model) loadGit() tea.Cmd {
 			deleted:   snapshot.Deleted,
 			untracked: untracked,
 			noCommits: snapshot.NoCommits,
-			backups:   len(backups),
+			undoable:  undoable,
 			files:     files,
 		}}
 	}

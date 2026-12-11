@@ -215,7 +215,7 @@ func sidebarContext(add func(string), blank func(), git gitSnapshot, usage assis
 	total := usage.InputTokens + usage.OutputTokens
 	add(theme.Styles.Ear.Render(tokenBar(total, contextLimit)))
 	add(theme.Styles.Fur.Render(formatTokens(total) + " / " + formatTokens(contextLimit)))
-	add(theme.Styles.Fur.Render("backups " + itoa(git.backups)))
+	add(theme.Styles.Fur.Render("undo " + itoa(git.undoable) + " · /undo"))
 }
 
 func renderSidebarFile(file fileState, width int, now time.Time) string {

@@ -47,6 +47,8 @@ func ToolCategory(name string, args json.RawMessage) string {
 		return "check"
 	case "security_check":
 		return "sec"
+	case "undo":
+		return "undo"
 	case "workflow_generate":
 		if WorkflowMode(args) == "write" {
 			return "write"
@@ -59,8 +61,17 @@ func ToolCategory(name string, args json.RawMessage) string {
 	return "tool"
 }
 
+// actionLabels name the tools whose label comes from their action argument.
+var actionLabels = map[string]func(json.RawMessage) string{
+	"security_check": securityLabel,
+	"undo":           undoLabel,
+}
+
 // ToolLabel is the bold name shown after the category label.
 func ToolLabel(name string, args json.RawMessage) string {
+	if label, ok := actionLabels[name]; ok {
+		return label(args)
+	}
 	switch name {
 	case "read_file", "write_file":
 		return pathLabel(args, ToolTitle(name))
@@ -84,8 +95,6 @@ func ToolLabel(name string, args json.RawMessage) string {
 		return docsLabel(args)
 	case "run_checks":
 		return checksLabel(args)
-	case "security_check":
-		return securityLabel(args)
 	case "git_ops":
 		return gitOpsLabel(args)
 	}
@@ -182,6 +191,8 @@ func toolArgSkip(name string) map[string]bool {
 		skip["which"] = true
 	case "security_check":
 		skip["action"] = true
+	case "undo":
+		skip["action"], skip["id"], skip["last"] = true, true, true
 	}
 	return skip
 }
@@ -232,6 +243,8 @@ func ActivityColor(category string) lipgloss.Color {
 		return theme.Tool.Check
 	case "sec":
 		return theme.Tool.Sec
+	case "undo":
+		return theme.Tool.Undo
 	}
 	return theme.Tool.Meta
 }

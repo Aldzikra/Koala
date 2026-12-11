@@ -25,6 +25,8 @@ var commands = []menuItem{
 	{"/provider", "switch AI provider"},
 	{"/auth", "connect a provider or replace an API key"},
 	{"/security", "scan for leaked secrets and offer fixes"},
+	{"/undo", "undo Koala's last action (list or <id>)"},
+	{"/redo", "redo the last undo"},
 	{"/permissions", "show what is allowed (reset: ask again)"},
 	{"/copy", "copy the last answer to the clipboard"},
 	{"/clear", "archive this conversation and start fresh"},

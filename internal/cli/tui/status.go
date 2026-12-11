@@ -168,6 +168,11 @@ func phaseForTool(name string, args json.RawMessage) phase {
 		return phaseWriting
 	case "readme_generate":
 		return phaseReadme
+	case "undo":
+		if strings.Contains(string(args), `"list"`) {
+			return phaseGitRead
+		}
+		return phaseGitWrite
 	case "github_ops", "workflow_generate":
 		return phaseGitHub
 	case "code_inspect", "edit_file", "apply_changes", "docs_generate":
