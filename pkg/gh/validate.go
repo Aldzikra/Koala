@@ -22,11 +22,14 @@ var allowedFlags = map[string]bool{
 	"--method": true, "--paginate": true, "--exit-status": true,
 	"--log-failed": true, "--failed": true, "--branch": true,
 	"--workflow": true, "--interval": true, "--squash": true, "--merge": true,
-	"--rebase": true, "--delete-branch": true,
+	"--rebase": true, "--delete-branch": true, "--search": true,
 }
 
-// apiPathPattern limits gh api to read-only review and discussion comments.
-var apiPathPattern = regexp.MustCompile(`^repos/[^/]+/[^/]+/(pulls|issues)/\d+/comments$`)
+// apiPathPattern limits gh api reads to comments and changed files.
+var apiPathPattern = regexp.MustCompile(`^repos/[^/]+/[^/]+/((pulls|issues)/\d+/comments|pulls/\d+/files)$`)
+
+// reviewPathPattern is the only endpoint that may be written with gh api.
+var reviewPathPattern = regexp.MustCompile(`^repos/[^/]+/[^/]+/pulls/\d+/reviews$`)
 
 func validateArgs(args []string) error {
 	if len(args) == 0 {
@@ -49,47 +52,47 @@ func validateArgs(args []string) error {
 	return validateFlags(args[2:])
 }
 
+type apiCall struct {
+	path, method, input string
+}
+
+// validateAPI allows GET on the read paths, and POST of a stdin body to the
+// reviews endpoint. Nothing else.
 func validateAPI(args []string) error {
-	path, err := apiPath(args)
+	call, err := parseAPI(args)
 	if err != nil {
 		return err
 	}
-	if !apiPathPattern.MatchString(path) {
-		return fmt.Errorf("%w: gh api path %q", ErrForbidden, path)
+	read := call.method == "GET" && call.input == "" && apiPathPattern.MatchString(call.path)
+	review := call.method == "POST" && call.input == "-" && reviewPathPattern.MatchString(call.path)
+	if !read && !review {
+		return fmt.Errorf("%w: gh api %s %q", ErrForbidden, call.method, call.path)
 	}
 	return nil
 }
 
-func apiPath(args []string) (string, error) {
-	var path string
+func parseAPI(args []string) (apiCall, error) {
+	call := apiCall{method: "GET"}
 	for i := 0; i < len(args); i++ {
 		arg := args[i]
 		if !strings.HasPrefix(arg, "-") {
-			if path != "" {
-				return "", fmt.Errorf("%w: too many gh api arguments", ErrForbidden)
+			if call.path != "" {
+				return call, fmt.Errorf("%w: too many gh api arguments", ErrForbidden)
 			}
-			path = arg
+			call.path = arg
 			continue
 		}
-		name, value, hasValue := strings.Cut(arg, "=")
-		switch name {
-		case "--paginate":
-		case "--method":
-			if !hasValue {
-				if i+1 >= len(args) {
-					return "", fmt.Errorf("%w: gh api --method needs a value", ErrForbidden)
-				}
-				i++
-				value = args[i]
-			}
-			if !strings.EqualFold(strings.TrimSpace(value), "GET") {
-				return "", fmt.Errorf("%w: gh api only allows GET", ErrForbidden)
-			}
-		default:
-			return "", fmt.Errorf("%w: gh api flag %s", ErrForbidden, name)
+		if arg == "--paginate" {
+			continue
 		}
+		target := map[string]*string{"--method": &call.method, "--input": &call.input}[arg]
+		if target == nil || i+1 >= len(args) {
+			return call, fmt.Errorf("%w: gh api flag %s", ErrForbidden, arg)
+		}
+		i++
+		*target = strings.ToUpper(args[i])
 	}
-	return path, nil
+	return call, nil
 }
 
 func validateFlags(args []string) error {

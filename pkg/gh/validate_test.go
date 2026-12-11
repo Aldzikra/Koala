@@ -31,3 +31,20 @@ func TestValidateArgsAllowlist(t *testing.T) {
 	assert.NoError(t, validateArgs([]string{"api", "--method", "GET", "repos/acme/demo/pulls/1/comments"}))
 	assert.NoError(t, validateArgs([]string{"api", "repos/acme/demo/issues/1/comments"}))
 }
+
+func TestValidateAPIWritesOnlyReviews(t *testing.T) {
+	assert.NoError(t, validateArgs([]string{"api", "--method", "GET", "--paginate", "repos/a/b/pulls/1/files"}))
+	assert.NoError(t, validateArgs([]string{"api", "--method", "POST", "repos/a/b/pulls/1/reviews", "--input", "-"}))
+	for _, args := range [][]string{
+		{"api", "--method", "POST", "repos/a/b/pulls/1/reviews"},
+		{"api", "--method", "POST", "repos/a/b/pulls/1/reviews", "--input", "secrets.json"},
+		{"api", "--method", "POST", "repos/a/b/pulls/1/merge", "--input", "-"},
+		{"api", "--method", "POST", "repos/a/b/issues/1/comments", "--input", "-"},
+		{"api", "--method", "PUT", "repos/a/b/pulls/1/reviews", "--input", "-"},
+		{"api", "--method", "DELETE", "repos/a/b/pulls/1/reviews"},
+		{"api", "--method", "POST", "repos/a/b/pulls/1/reviews", "-f", "event=APPROVE"},
+		{"api", "--method", "GET", "repos/a/b/pulls/1/files", "--input", "-"},
+	} {
+		assert.ErrorIs(t, validateArgs(args), ErrForbidden, strings.Join(args, " "))
+	}
+}

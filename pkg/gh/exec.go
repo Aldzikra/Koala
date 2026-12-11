@@ -18,6 +18,11 @@ func (c *Client) run(ctx context.Context, args ...string) (string, error) {
 	return c.runWithTimeout(ctx, c.timeout, args...)
 }
 
+// runInput is run with a request body on stdin.
+func (c *Client) runInput(ctx context.Context, input string, args ...string) (string, error) {
+	return c.exec(ctx, c.timeout, input, args...)
+}
+
 func (c *Client) runLong(ctx context.Context, timeout time.Duration, args ...string) (string, error) {
 	if timeout <= 0 {
 		timeout = c.timeout
@@ -26,6 +31,10 @@ func (c *Client) runLong(ctx context.Context, timeout time.Duration, args ...str
 }
 
 func (c *Client) runWithTimeout(ctx context.Context, timeout time.Duration, args ...string) (string, error) {
+	return c.exec(ctx, timeout, "", args...)
+}
+
+func (c *Client) exec(ctx context.Context, timeout time.Duration, input string, args ...string) (string, error) {
 	if err := validateArgs(args); err != nil {
 		return "", err
 	}
@@ -40,6 +49,9 @@ func (c *Client) runWithTimeout(ctx context.Context, timeout time.Duration, args
 	cmd.Env = append(os.Environ(), "GH_PROMPT_DISABLED=1", "GH_NO_UPDATE_NOTIFIER=1", "NO_COLOR=1")
 
 	var stdout, stderr bytes.Buffer
+	if input != "" {
+		cmd.Stdin = strings.NewReader(input)
+	}
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr
 
