@@ -35,6 +35,9 @@ func toolFormatter(tool string, args json.RawMessage) func(string) string {
 	if tool == "pr_review" {
 		return formatReviewLine
 	}
+	if tool == "conflict_resolve" {
+		return formatResolveLine
+	}
 	if tool == "undo" {
 		return formatUndoLine
 	}

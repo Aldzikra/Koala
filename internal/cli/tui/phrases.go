@@ -50,6 +50,8 @@ var statusPhrases = map[string]map[phase][]string{
 		phaseConflict: {
 			"Untangling knotted vines…",
 			"Untying conflict knots…",
+			"Weighing both branches…",
+			"Grafting two histories…",
 		},
 		phaseReadme: {
 			"Painting the trail sign…",
@@ -141,6 +143,8 @@ var statusPhrases = map[string]map[phase][]string{
 		phaseConflict: {
 			"Mengurai sulur kusut…",
 			"Membuka simpul konflik…",
+			"Menimbang dua cabang…",
+			"Menyambung dua riwayat…",
 		},
 		phaseReadme: {
 			"Melukis papan penunjuk…",

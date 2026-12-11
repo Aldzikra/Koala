@@ -13,6 +13,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Pull request review: the `pr_review` tool, `/review`, inline comments checked
   against the diff, and a submit card that is always shown (`review.signature`).
 - A sidebar notice when pull requests are waiting for your review.
+- Conflict resolution: the `conflict_resolve` tool, `/resolve`, and a CONFLICT
+  sidebar section with a status bar segment.
+- `/undo` can restore a file to its conflicted state.
+- File writing tools refuse a conflicted file in every permission mode.
 
 ### Changed
 

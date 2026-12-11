@@ -37,6 +37,7 @@
 - **Branch cleanup:** deletes a branch, remote and local, once its pull request is merged.
 - **Undo:** `/undo` reverts what Koala did (staging, commits, branches, stashes, file edits) after checking nothing changed since.
 - **PR review:** `/review` reads a pull request, drafts inline comments checked against the diff, and posts them only after you approve.
+- **Conflict help:** `/resolve` explains each merge, rebase, cherry-pick or revert conflict, proposes a result, and writes it only after you approve.
 - **Live status:** the sidebar follows the working tree and the Git index as files change.
 - **Any provider:** Gemini, OpenAI, Claude, OpenRouter, Groq, DeepSeek, Mistral, Grok, local Ollama, or any OpenAI-compatible server.
 - **Set up once:** enter an API key one time and use it in every project; switch provider or model mid-chat.
@@ -287,6 +288,7 @@ The split layout uses the terminal's alternate screen, so scroll the conversatio
 | `koala security [--history] [--json] [--staged]` | – | Audit the repository; exit status 1 on a critical finding |
 | `koala security hook install [--force]` | – | Add a pre-commit hook that runs `koala security --staged` |
 | `koala security hook uninstall` | – | Remove that hook, only if Koala wrote it |
+| – | `/resolve [path]` | Resolve merge, rebase, cherry-pick or revert conflicts |
 | – | `/review [number]` | Review a pull request and submit it after approval |
 | – | `/cleanup [branch\|--all]` | Delete branches whose pull request is merged |
 | – | `/undo [list\|<id>] [revert]` | Undo the last action or a chosen one, after approval |
@@ -305,6 +307,16 @@ Useful flags: `--file path` adds a file as context, `--layout auto|split|inline`
 Lockfiles, generated, vendored, minified and binary files are only listed. A diff above 3000 changed lines is split into batches, riskiest files first, and the files left out are named.
 
 Every inline comment must point at a line in the diff. The submit card always appears, even in "allow all": `y` submit, `e` send it back with an instruction, `c` change the event, `n` cancel. `APPROVE` needs your explicit request, and GitHub refuses it on your own pull request. `review.signature: true` adds "reviewed with koala" to inline comments. A submitted review cannot be undone from Koala.
+
+## Conflict resolution
+
+While files are in conflict the sidebar shows a **CONFLICT** section and the status bar a segment such as `rebase 3/7 2!`. `/resolve` walks through them. During a rebase "ours" is the upstream and "theirs" is your commit being replayed; both are named that way.
+
+Only certain blocks are resolved without judgement: both sides equal, one side unchanged from the base, or trailing whitespace only. A block needs a known base: from diff3 markers, or recovered from the index when the surrounding lines place it uniquely. add/add has none. Everything else is proposed block by block with a reason. Every write shows a card, even in "allow all": `y` apply, `o` take ours, `t` take theirs, `e` send back with an instruction, `s` skip. Applied resolutions can be undone with `/undo` until you continue.
+
+Other tools, and `/undo` of other actions, refuse to write a conflicted file or one that still holds markers, in every permission mode.
+
+Binary, delete/modify and rename conflicts, and secret files, take a whole side or are removed. Configured checks run before `continue`. `abort` first saves the current files under `refs/koala/backup/`. Submodule and symlink conflicts must be resolved by hand.
 
 ## Undo
 

@@ -43,6 +43,9 @@ func undoArgs(command, rest string) (json.RawMessage, error) {
 
 // runJournalCommand handles /undo and /redo; anything else is unknown.
 func (m *model) runJournalCommand(name, rest string) tea.Cmd {
+	if name == "/resolve" {
+		return m.startResolve(rest)
+	}
 	if name == "/undo" || name == "/redo" {
 		return m.runUndo(name, rest)
 	}

@@ -47,9 +47,20 @@ func validateArgs(args []string) error {
 
 // argumentRules narrow the subcommands that could otherwise destroy work.
 var argumentRules = map[string]func([]string) error{
-	"rm":     validateRm,
-	"revert": validateRevert,
-	"push":   validatePush,
+	"rm":          validateRm,
+	"revert":      validateRevert,
+	"push":        validatePush,
+	"merge":       validateSequence,
+	"rebase":      validateSequence,
+	"cherry-pick": validateSequence,
+}
+
+// validateSequence only lets an unfinished operation be continued or aborted.
+func validateSequence(args []string) error {
+	if len(args) != 1 || (args[0] != "--continue" && args[0] != "--abort") {
+		return fmt.Errorf("%w: only --continue or --abort is allowed", ErrForbidden)
+	}
+	return nil
 }
 
 // validateRm only allows untracking; the file on disk must survive.
@@ -61,7 +72,7 @@ func validateRm(args []string) error {
 }
 
 func validateRevert(args []string) error {
-	abort := len(args) == 1 && args[0] == "--abort"
+	abort := len(args) == 1 && (args[0] == "--abort" || args[0] == "--continue")
 	commit := len(args) == 2 && args[0] == "--no-edit"
 	if !abort && !commit {
 		return fmt.Errorf("%w: only revert --no-edit <commit> is allowed", ErrForbidden)

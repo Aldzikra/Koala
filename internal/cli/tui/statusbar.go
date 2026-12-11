@@ -40,6 +40,9 @@ func (m *model) splitStatusBar() string {
 	if m.git.isRepo {
 		segments = append(segments, m.branchSegment())
 	}
+	if len(m.git.conflict.files) > 0 {
+		segments = append(segments, barText(m.git.conflict.segment()))
+	}
 	if m.width >= 60 {
 		if model := render.Sanitize(m.app.Cfg.Active().Model); model != "" {
 			segments = append(segments, barText(model))

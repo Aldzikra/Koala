@@ -123,9 +123,6 @@ func diffIndex(change *journal.Change, before, after repoSnapshot) {
 		return
 	}
 	change.IndexHead = after.head
-	if before.unmerged {
-		change.Undoable, change.Reason = false, "the index had unresolved conflicts"
-	}
 }
 
 func (r journalRepo) diffStash(ctx context.Context, change *journal.Change, before, after repoSnapshot) {

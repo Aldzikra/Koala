@@ -48,6 +48,7 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 func (m *model) finishGitSnapshot(snapshot gitSnapshot) tea.Cmd {
 	m.reload.inFlight = false
 	changed := m.applyGitSnapshot(snapshot)
+	m.finishResolved(m.git.conflict)
 	cmds := make([]tea.Cmd, 0, 2)
 	if m.reload.queued {
 		m.reload.queued = false

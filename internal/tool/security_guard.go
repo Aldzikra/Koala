@@ -48,6 +48,7 @@ func (g *commitGuard) wrap(tools []Tool) []Tool {
 		"write_file":    g.writeRequest,
 		"edit_file":     editRequest,
 		"apply_changes": changesRequest,
+		conflictTool:    conflictRequest,
 	}
 	for i, t := range tools {
 		if request, ok := requests[t.Name()]; ok {
@@ -148,6 +149,11 @@ func addRequest(_ context.Context, raw json.RawMessage) guardRequest {
 		Paths []string `json:"paths"`
 	}](raw)
 	return guardRequest{audit: true, replacing: in.Paths}
+}
+
+// conflictRequest audits what continue is about to commit.
+func conflictRequest(_ context.Context, raw json.RawMessage) guardRequest {
+	return guardRequest{audit: conflictAction(raw) == "continue"}
 }
 
 func commitRequest(_ context.Context, raw json.RawMessage) guardRequest {

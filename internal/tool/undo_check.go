@@ -121,7 +121,16 @@ func (u *UndoTool) checkIndex(ctx context.Context, c journal.Change) error {
 	return nil
 }
 
-func (u *UndoTool) checkFiles(_ context.Context, c journal.Change) error {
+func (u *UndoTool) checkFiles(ctx context.Context, c journal.Change) error {
+	if !u.ofConflict {
+		paths := make([]string, len(c.Files))
+		for i, f := range c.Files {
+			paths[i] = f.Path
+		}
+		if err := u.repo.refuseConflicted(ctx, paths, nil); err != nil {
+			return err
+		}
+	}
 	for _, f := range c.Files {
 		if u.repo.readFile(f.Path).sha != f.BeforeSHA {
 			return changed("%s was modified since", f.Path)

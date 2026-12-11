@@ -31,6 +31,9 @@ var whitelistedSubcommands = map[string]bool{
 	"rm":           true,
 	"update-index": true,
 	"revert":       true,
+	"merge":        true,
+	"rebase":       true,
+	"cherry-pick":  true,
 }
 
 // Client wraps git operations in a repository sandbox.

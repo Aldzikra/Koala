@@ -159,9 +159,17 @@ func (s *statusPicker) pool(patience bool) []string {
 	}
 }
 
+// toolPhases are the tools with one phase whatever their arguments.
+var toolPhases = map[string]phase{
+	"security_check": phaseSecurity, conflictTool: phaseConflict, reviewTool: phaseReview,
+}
+
 // phaseForTool maps a tool call to the phase that describes it. Unknown tools
 // fall back to thinking rather than inventing a phrase.
 func phaseForTool(name string, args json.RawMessage) phase {
+	if p, ok := toolPhases[name]; ok {
+		return p
+	}
 	switch name {
 	case "read_file", "list_dir", "grep":
 		return phaseReading
@@ -180,10 +188,6 @@ func phaseForTool(name string, args json.RawMessage) phase {
 		return phaseRefactor
 	case "run_checks":
 		return phaseChecks
-	case "security_check":
-		return phaseSecurity
-	case "pr_review":
-		return phaseReview
 	case "git_status", "git_diff", "git_log", "git_branches":
 		return phaseGitRead
 	case "git_add", "git_commit", "git_switch", "git_stash":

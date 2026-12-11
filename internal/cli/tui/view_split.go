@@ -163,7 +163,7 @@ func (m *model) splitDialog(width int) []string {
 		add("branch: " + m.dialog.confirmInput + "▏")
 	}
 
-	for i, option := range dialogOptions(name) {
+	for i, option := range m.options() {
 		enabled := i != 0 || !m.destructiveBlocked()
 		line := option
 		switch {

@@ -35,6 +35,7 @@ type gitSnapshot struct {
 	noCommits bool
 	undoable  int
 	files     []fileState
+	conflict  conflictState
 }
 
 // loadGit refreshes the status bar snapshot without blocking View. While one
@@ -79,6 +80,7 @@ func (m *model) loadGit() tea.Cmd {
 			noCommits: snapshot.NoCommits,
 			undoable:  undoable,
 			files:     files,
+			conflict:  loadConflicts(ctx, git.New(root)),
 		}}
 	}
 }

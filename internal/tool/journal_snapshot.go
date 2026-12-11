@@ -37,7 +37,6 @@ type repoSnapshot struct {
 	branch, head string
 	tips         map[string]string
 	index        map[string]string
-	unmerged     bool
 	stashes      []git.LogEntry
 	files        map[string]fileSnapshot
 }
@@ -59,7 +58,7 @@ func (r journalRepo) snapshot(ctx context.Context, scope journalScope, paths []s
 	if s.tips, err = r.client.BranchTips(ctx); err != nil {
 		return s, err
 	}
-	if s.index, s.unmerged, err = r.client.IndexEntries(ctx); err != nil {
+	if s.index, _, err = r.client.IndexEntries(ctx); err != nil {
 		return s, err
 	}
 	s.stashes, err = r.client.Stashes(ctx)

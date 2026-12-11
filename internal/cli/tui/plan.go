@@ -16,6 +16,7 @@ func (m *model) planCall(tool string, args json.RawMessage) {
 	m.planGitCall(tool, action)
 	m.planRefactorCall(tool)
 	m.planReviewCall(tool, action)
+	m.planConflict(tool, args)
 	if action == "branch_cleanup" {
 		m.planCleanup(args)
 	}
@@ -32,7 +33,7 @@ func (m *model) beginAction(tool string, args json.RawMessage) string {
 		action := render.GitHubAction(args)
 		m.split.pendingAction = action
 		return action
-	case reviewTool:
+	case reviewTool, conflictTool:
 		m.split.pendingAction = render.ReviewAction(args)
 		return m.split.pendingAction
 	}
@@ -92,12 +93,13 @@ func (m *model) planResult(tool, text string, failed bool) {
 	m.planGitResult(tool, action, failed)
 	m.planRefactorResult(tool, failed)
 	m.planReviewResult(tool, action, failed)
+	m.planConflictResult(tool, action, failed)
 }
 
 // consumeAction returns the action recorded by beginAction, if any.
 func (m *model) consumeAction(tool string) string {
 	switch tool {
-	case "git_ops", "github_ops", reviewTool:
+	case "git_ops", "github_ops", reviewTool, conflictTool:
 		action := m.split.pendingAction
 		m.split.pendingAction = ""
 		return action
