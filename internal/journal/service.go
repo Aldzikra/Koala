@@ -96,12 +96,12 @@ func (s *Service) List(ctx context.Context, repoRoot string, limit int) ([]Entry
 	if limit <= 0 || limit > maxEntries {
 		limit = maxEntries
 	}
-	return s.repo.query(ctx, "WHERE repo_root = ? ORDER BY id DESC LIMIT ?", repoRoot, limit)
+	return s.repo.query(ctx, selectEntries+"WHERE repo_root = ? ORDER BY id DESC LIMIT ?", repoRoot, limit)
 }
 
 // Get returns one entry of a repository.
 func (s *Service) Get(ctx context.Context, repoRoot string, id int64) (Entry, error) {
-	entries, err := s.repo.query(ctx, "WHERE repo_root = ? AND id = ?", repoRoot, id)
+	entries, err := s.repo.query(ctx, selectEntries+"WHERE repo_root = ? AND id = ?", repoRoot, id)
 	if err != nil {
 		return Entry{}, err
 	}
@@ -137,7 +137,7 @@ func (s *Service) CountUndoable(ctx context.Context, repoRoot string) (int, erro
 	if s.Session != nil {
 		session = s.Session(ctx, repoRoot)
 	}
-	entries, err := s.repo.query(ctx, "WHERE repo_root = ? AND session_id = ?", repoRoot, session)
+	entries, err := s.repo.query(ctx, selectEntries+"WHERE repo_root = ? AND session_id = ?", repoRoot, session)
 	count := 0
 	for _, e := range entries {
 		if e.Undoable() {
@@ -147,11 +147,13 @@ func (s *Service) CountUndoable(ctx context.Context, repoRoot string) (int, erro
 	return count, err
 }
 
+// expired matches what retention drops.
+const expired = `WHERE repo_root = ? AND (created_at < ? OR id NOT IN (
+	SELECT id FROM actions WHERE repo_root = ? ORDER BY id DESC LIMIT ?))`
+
 func (s *Service) prune(ctx context.Context, repoRoot string) error {
-	where := `WHERE repo_root = ? AND (created_at < ? OR id NOT IN (
-		SELECT id FROM actions WHERE repo_root = ? ORDER BY id DESC LIMIT ?))`
 	args := []any{repoRoot, s.now().Add(-maxAge).UnixMilli(), repoRoot, maxEntries}
-	old, err := s.repo.query(ctx, where, args...)
+	old, err := s.repo.query(ctx, selectEntries+expired, args...)
 	if err != nil {
 		return err
 	}
@@ -160,5 +162,5 @@ func (s *Service) prune(ctx context.Context, repoRoot string) error {
 			return fmt.Errorf("journal: prune: %w", err)
 		}
 	}
-	return s.repo.exec(ctx, "DELETE FROM actions "+where, args...)
+	return s.repo.exec(ctx, "DELETE FROM actions "+expired, args...)
 }

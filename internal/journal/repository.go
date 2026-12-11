@@ -15,7 +15,8 @@ type Repository struct{ db *sql.DB }
 // NewRepository wraps an already migrated database handle.
 func NewRepository(db *sql.DB) *Repository { return &Repository{db: db} }
 
-const columns = `id, repo_root, session_id, created_at, tool, action, summary, kind, undo_data, undone_at, undone_by`
+const selectEntries = `SELECT id, repo_root, session_id, created_at, tool, action, summary, kind,
+	undo_data, undone_at, undone_by FROM actions `
 
 func (r *Repository) insert(ctx context.Context, e Entry) (int64, error) {
 	data, err := json.Marshal(e.Data)
@@ -32,8 +33,9 @@ func (r *Repository) insert(ctx context.Context, e Entry) (int64, error) {
 	return res.LastInsertId()
 }
 
-func (r *Repository) query(ctx context.Context, where string, args ...any) ([]Entry, error) {
-	rows, err := r.db.QueryContext(ctx, "SELECT "+columns+" FROM actions "+where, args...)
+// query runs a statement built from selectEntries and a constant clause.
+func (r *Repository) query(ctx context.Context, query string, args ...any) ([]Entry, error) {
+	rows, err := r.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, fmt.Errorf("journal: query: %w", err)
 	}
