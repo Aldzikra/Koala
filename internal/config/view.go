@@ -46,6 +46,7 @@ func (c Config) JSON() (string, error) {
 		Checks   checksView     `json:"checks"`
 		UI       UIConfig       `json:"ui"`
 		Security SecurityConfig `json:"security"`
+		Review   ReviewConfig   `json:"review"`
 		RepoRoot string         `json:"repo_root"`
 	}{}
 	view.Provider, view.Model = redacted.Provider, redacted.Active().Model
@@ -59,8 +60,7 @@ func (c Config) JSON() (string, error) {
 	view.HTTP = redacted.HTTP
 	view.DB = redacted.DB
 	view.Log = redacted.Log
-	view.Prompts = redacted.Prompts
-	view.Git = redacted.Git
+	view.Prompts, view.Git = redacted.Prompts, redacted.Git
 	view.GitHub.Enabled = redacted.GitHub.Enabled
 	view.GitHub.PollChecks = redacted.GitHub.PollChecks.String()
 	view.GitHub.DefaultMerge = redacted.GitHub.DefaultMerge
@@ -68,7 +68,7 @@ func (c Config) JSON() (string, error) {
 	view.Refactor = redacted.Refactor
 	view.Checks = redacted.Checks.view()
 	view.UI = redacted.UI
-	view.Security = redacted.Security
+	view.Security, view.Review = redacted.Security, redacted.Review
 	view.RepoRoot = redacted.RepoRoot
 
 	b, err := json.MarshalIndent(view, "", "  ")

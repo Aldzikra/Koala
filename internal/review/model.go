@@ -68,6 +68,8 @@ type Context struct {
 	// Anchors are the lines of every changed file that may take a comment,
 	// including files outside this batch.
 	Anchors Anchors
+	// All holds the masked hunks of every file, for the approval card.
+	All []Hunk
 }
 
 // Anchors maps a path to its commentable lines on each side.

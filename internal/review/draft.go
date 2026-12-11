@@ -122,7 +122,7 @@ func (d Draft) Counts() string {
 
 // Submission converts the draft into the GitHub request.
 func (d Draft) Submission(commit, event, signature string) gh.Review {
-	review := gh.Review{CommitID: commit, Event: event, Body: d.Summary + signature}
+	review := gh.Review{CommitID: commit, Event: event, Body: d.Summary}
 	for _, c := range d.Comments {
 		comment := gh.LineComment{Path: c.Path, Line: c.Line, Side: c.Side, Body: c.Body + signature}
 		if c.StartLine > 0 {

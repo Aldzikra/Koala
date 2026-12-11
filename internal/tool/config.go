@@ -16,6 +16,8 @@ type Config struct {
 	Refactor RefactorConfig
 	Checks   ChecksConfig
 	Security SecurityConfig
+	// ReviewSignature adds a footer to submitted review comments.
+	ReviewSignature bool
 	// Journal records state changes and enables the undo tool; nil disables both.
 	Journal *journal.Service
 }

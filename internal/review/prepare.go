@@ -33,6 +33,7 @@ func Prepare(in Input, opts Options) Context {
 	var kept []fileDiff
 	for _, file := range files {
 		anchor(out.Anchors, file)
+		out.All = append(out.All, maskHunks(file.hunks, len(in.Diff)*2+1)...)
 		if reason := skipReason(file, in.Contents[file.path]); reason != "" {
 			out.Skipped = append(out.Skipped, Skipped{Path: file.path, Reason: reason})
 			continue

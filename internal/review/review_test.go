@@ -137,6 +137,6 @@ func TestDraftComments(t *testing.T) {
 	draft := Draft{Summary: "s", Comments: out}
 	assert.Equal(t, "1 blocker, 1 question", draft.Counts())
 	sent := draft.Submission("abc", gh.EventComment, "\n\nsig")
-	assert.Equal(t, "s\n\nsig", sent.Body)
+	assert.Equal(t, "s", sent.Body)
 	assert.Equal(t, SideLeft, sent.Comments[1].Side)
 }

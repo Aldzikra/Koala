@@ -64,6 +64,10 @@ refactor:
 #   allow_paths:
 #     - testdata/
 
+# review.signature adds "reviewed with koala" to submitted review comments.
+# review:
+#   signature: false
+
 log:
   level: info
 

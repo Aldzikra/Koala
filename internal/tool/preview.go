@@ -3,6 +3,8 @@ package tool
 import (
 	"context"
 	"encoding/json"
+
+	"github.com/aldzikra/koala/internal/review"
 )
 
 // Preview is what a tool will do, for the approval card.
@@ -13,6 +15,8 @@ type Preview struct {
 	After  string
 	// Patch is a ready unified diff, for changes spanning several files.
 	Patch string
+	// Review is set for a pull request review about to be submitted.
+	Review *review.Card
 }
 
 // Previewer is implemented by tools whose effect is not visible from the
