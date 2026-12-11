@@ -58,8 +58,12 @@ func (c *Client) SetBranch(ctx context.Context, name, sha, old string) error {
 	return nil
 }
 
-// IndexEntries maps every index path to "mode hash". Unmerged paths are
-// reported through the second result.
+// unmergedPrefix marks an index entry made of conflict stages, written as
+// "u:mode hash stage;" for each stage present.
+const unmergedPrefix = "u:"
+
+// IndexEntries maps every index path to "mode hash", or to its conflict stages
+// when unmerged, which the second result also reports.
 func (c *Client) IndexEntries(ctx context.Context) (map[string]string, bool, error) {
 	out, _, err := c.run(ctx, "ls-files", "-s", "-z", "--full-name")
 	if err != nil {
@@ -72,18 +76,28 @@ func (c *Client) IndexEntries(ctx context.Context) (map[string]string, bool, err
 		if len(fields) != 3 {
 			continue
 		}
-		unmerged = unmerged || fields[2] != "0"
-		entries[path] = fields[0] + " " + fields[1]
+		if fields[2] == "0" {
+			entries[path] = fields[0] + " " + fields[1]
+			continue
+		}
+		unmerged = true
+		if entries[path] == "" {
+			entries[path] = unmergedPrefix
+		}
+		entries[path] += strings.Join(fields, " ") + ";"
 	}
 	return entries, unmerged, nil
 }
 
-// SetIndexEntry writes one "mode hash" index entry, or removes the path from
-// the index when entry is empty. The file on disk is untouched.
+// SetIndexEntry writes one entry as returned by IndexEntries, or removes the
+// path from the index when entry is empty. The file on disk is untouched.
 func (c *Client) SetIndexEntry(ctx context.Context, path, entry string) error {
 	clean, err := checkPath(path)
 	if err != nil {
 		return err
+	}
+	if stages, ok := strings.CutPrefix(entry, unmergedPrefix); ok {
+		return c.setStages(ctx, clean, stages)
 	}
 	args := []string{"update-index", "--force-remove", "--", clean}
 	if entry != "" {
@@ -95,6 +109,28 @@ func (c *Client) SetIndexEntry(ctx context.Context, path, entry string) error {
 	}
 	if _, _, err := c.run(ctx, args...); err != nil {
 		return fmt.Errorf("restore index entry %s: %w", clean, err)
+	}
+	return nil
+}
+
+// setStages puts a path back into its conflicted state.
+func (c *Client) setStages(ctx context.Context, path, stages string) error {
+	if strings.ContainsAny(path, "\n\t") {
+		return fmt.Errorf("%w: invalid path %q", ErrForbidden, path)
+	}
+	var info strings.Builder
+	for _, stage := range strings.Split(strings.TrimSuffix(stages, ";"), ";") {
+		fields := strings.Fields(stage)
+		if len(fields) != 3 || checkHash(fields[1]) != nil {
+			return fmt.Errorf("%w: invalid index stage %q", ErrForbidden, stage)
+		}
+		if info.Len() == 0 {
+			fmt.Fprintf(&info, "0 %s\t%s\n", strings.Repeat("0", len(fields[1])), path)
+		}
+		fmt.Fprintf(&info, "%s\t%s\n", stage, path)
+	}
+	if _, _, err := c.runInput(ctx, info.String(), "update-index", "--index-info"); err != nil {
+		return fmt.Errorf("restore conflict of %s: %w", path, err)
 	}
 	return nil
 }
