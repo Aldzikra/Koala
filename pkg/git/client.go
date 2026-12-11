@@ -29,6 +29,8 @@ var whitelistedSubcommands = map[string]bool{
 	"mv":           true,
 	"check-ignore": true,
 	"rm":           true,
+	"update-index": true,
+	"revert":       true,
 }
 
 // Client wraps git operations in a repository sandbox.

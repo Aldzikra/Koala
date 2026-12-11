@@ -87,6 +87,11 @@ func NewDefaultServiceWithConfig(repoRoot string, repoSvc *repository.Service, c
 		}))
 	}
 	guard := &commitGuard{client: gitClient, repoSvc: repoSvc, root: repoRoot, allow: cfg.Security.AllowPaths}
+	if cfg.Journal != nil {
+		repo := journalRepo{root: repoRoot, repoSvc: repoSvc, client: gitClient}
+		rec := &recorder{repo: repo, journal: cfg.Journal, store: changes}
+		tools = append(rec.wrap(tools), newUndo(repo, cfg.Journal, cfg.Security.AllowPaths))
+	}
 	return NewService(repoRoot, guard.wrap(tools)...)
 }
 

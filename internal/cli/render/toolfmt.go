@@ -32,6 +32,9 @@ func toolFormatter(tool string, args json.RawMessage) func(string) string {
 	if format := codeToolFormatter(tool, args); format != nil {
 		return format
 	}
+	if tool == "undo" {
+		return formatUndoLine
+	}
 	if tool == "security_check" {
 		return formatSecurityLine
 	}

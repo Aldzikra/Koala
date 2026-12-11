@@ -39,14 +39,32 @@ func validateArgs(args []string) error {
 			return fmt.Errorf("%w: force flag not allowed", ErrForbidden)
 		}
 	}
-	switch subcmd {
-	case "rm":
-		// Only untracking is allowed; the file on disk must survive.
-		if len(args) < 4 || args[1] != "--cached" || args[2] != "--" {
-			return fmt.Errorf("%w: rm is only allowed as rm --cached -- <paths>", ErrForbidden)
-		}
-	case "push":
-		return validatePush(args[1:])
+	if check, ok := argumentRules[subcmd]; ok {
+		return check(args[1:])
+	}
+	return nil
+}
+
+// argumentRules narrow the subcommands that could otherwise destroy work.
+var argumentRules = map[string]func([]string) error{
+	"rm":     validateRm,
+	"revert": validateRevert,
+	"push":   validatePush,
+}
+
+// validateRm only allows untracking; the file on disk must survive.
+func validateRm(args []string) error {
+	if len(args) < 3 || args[0] != "--cached" || args[1] != "--" {
+		return fmt.Errorf("%w: rm is only allowed as rm --cached -- <paths>", ErrForbidden)
+	}
+	return nil
+}
+
+func validateRevert(args []string) error {
+	abort := len(args) == 1 && args[0] == "--abort"
+	commit := len(args) == 2 && args[0] == "--no-edit"
+	if !abort && !commit {
+		return fmt.Errorf("%w: only revert --no-edit <commit> is allowed", ErrForbidden)
 	}
 	return nil
 }

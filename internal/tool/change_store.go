@@ -61,6 +61,22 @@ func (s *ChangeStore) LastToken() string {
 	return s.order[len(s.order)-1]
 }
 
+// paths lists the files a rollback of token would touch.
+func (s *ChangeStore) paths(token string) []string {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	var paths []string
+	if snapshot, ok := s.entries[token]; ok {
+		for path := range snapshot.before {
+			paths = append(paths, path)
+		}
+		for _, rename := range snapshot.renames {
+			paths = append(paths, rename[1])
+		}
+	}
+	return paths
+}
+
 // take removes and returns one snapshot.
 func (s *ChangeStore) take(token string) (*changeSnapshot, bool) {
 	s.mu.Lock()

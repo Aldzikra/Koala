@@ -36,5 +36,8 @@ func (a *App) toolPreview(ctx context.Context, name string, args json.RawMessage
 		patch := editplan.Unified(preview.Path, preview.Before, preview.After)
 		lines = append(lines, render.UnifiedDiff(patch, width)...)
 	}
+	if preview.Patch != "" {
+		lines = append(lines, render.UnifiedDiff(preview.Patch, width)...)
+	}
 	return lines
 }

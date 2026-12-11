@@ -83,7 +83,7 @@ func TestRenderSidebar(t *testing.T) {
 		assert.Contains(t, out, "working tree clean")
 		assert.Contains(t, out, "no active plan")
 		assert.Contains(t, out, "12.4k / 1M")
-		assert.Contains(t, out, "backups 0")
+		assert.Contains(t, out, "undo 0 · /undo")
 	})
 
 	t.Run("more than twelve files", func(t *testing.T) {

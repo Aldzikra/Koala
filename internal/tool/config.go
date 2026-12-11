@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"github.com/aldzikra/koala/internal/codeinspect"
+	"github.com/aldzikra/koala/internal/journal"
 	"github.com/aldzikra/koala/pkg/gh"
 )
 
@@ -15,6 +16,8 @@ type Config struct {
 	Refactor RefactorConfig
 	Checks   ChecksConfig
 	Security SecurityConfig
+	// Journal records state changes and enables the undo tool; nil disables both.
+	Journal *journal.Service
 }
 
 // RefactorConfig carries the inspection thresholds.

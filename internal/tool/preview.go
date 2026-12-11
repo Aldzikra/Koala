@@ -11,6 +11,8 @@ type Preview struct {
 	Path   string
 	Before string
 	After  string
+	// Patch is a ready unified diff, for changes spanning several files.
+	Patch string
 }
 
 // Previewer is implemented by tools whose effect is not visible from the

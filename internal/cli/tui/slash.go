@@ -75,7 +75,7 @@ func (m *model) runCommand(name, rest string) tea.Cmd {
 	case "/pr", "/checks", "/ci":
 		return m.ask(githubMessage(name, rest))
 	default:
-		m.emit("  └─ " + errorLine(fmt.Sprintf("unknown command %s", name)))
+		return m.runJournalCommand(name, rest)
 	}
 	return nil
 }

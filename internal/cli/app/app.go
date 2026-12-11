@@ -14,6 +14,7 @@ import (
 	"github.com/aldzikra/koala/internal/cli/render"
 	"github.com/aldzikra/koala/internal/codeinspect"
 	"github.com/aldzikra/koala/internal/config"
+	"github.com/aldzikra/koala/internal/journal"
 	"github.com/aldzikra/koala/internal/prompt"
 	"github.com/aldzikra/koala/internal/provider"
 	"github.com/aldzikra/koala/internal/repository"
@@ -35,6 +36,7 @@ type App struct {
 	Provider  *provider.Switch
 	Repo      *repository.Service
 	Tools     *tool.Service
+	Journal   *journal.Service
 	GitHub    *gh.Client
 
 	// watch holds the active repository watcher mode; see WatchMode.
@@ -84,12 +86,13 @@ func buildApp(ctx context.Context, cfg *config.Config, db *sql.DB, log *slog.Log
 
 	repoRoot := ResolveRepoRoot(cfg)
 	repoSvc := repository.NewService(repository.Options{})
-	gitHubClient, toolSvc := buildTools(cfg, repoRoot, repoSvc)
+	sessionSvc := session.NewService(session.NewRepository(db))
+	journalSvc := newJournal(db, sessionSvc)
+	gitHubClient, toolSvc := buildTools(cfg, repoRoot, repoSvc, journalSvc)
 	render.SetProtectedBranches(cfg.Git.ProtectedBranches)
 
 	clientSwitch := provider.NewSwitch(client)
 	confirms := make(chan ConfirmRequest)
-	sessionSvc := session.NewService(session.NewRepository(db))
 	assistantSvc := assistant.NewService(
 		clientSwitch,
 		sessionSvc,
@@ -114,6 +117,7 @@ func buildApp(ctx context.Context, cfg *config.Config, db *sql.DB, log *slog.Log
 		Confirms:  confirms,
 		Repo:      repoSvc,
 		Tools:     toolSvc,
+		Journal:   journalSvc,
 		Provider:  clientSwitch,
 		GitHub:    gitHubClient,
 		Files:     append([]string(nil), files...),
@@ -122,7 +126,7 @@ func buildApp(ctx context.Context, cfg *config.Config, db *sql.DB, log *slog.Log
 }
 
 // buildTools assembles the tool service and its GitHub client from config.
-func buildTools(cfg *config.Config, repoRoot string, repoSvc *repository.Service) (*gh.Client, *tool.Service) {
+func buildTools(cfg *config.Config, repoRoot string, repoSvc *repository.Service, log *journal.Service) (*gh.Client, *tool.Service) {
 	gitHubClient, gitHubCfg := gitHubToolConfig(cfg, repoRoot)
 	toolSvc := tool.NewDefaultServiceWithConfig(repoRoot, repoSvc, tool.Config{
 		GitOps: tool.GitOpsPolicy{
@@ -130,6 +134,7 @@ func buildTools(cfg *config.Config, repoRoot string, repoSvc *repository.Service
 			ProtectedBranches: cfg.Git.ProtectedBranches,
 		},
 		GitHub:   gitHubCfg,
+		Journal:  log,
 		Security: tool.SecurityConfig{AllowPaths: cfg.Security.AllowPaths},
 		Refactor: tool.RefactorConfig{Limits: codeinspect.Limits{
 			File:       cfg.Refactor.Limits.File,
