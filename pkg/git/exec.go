@@ -45,6 +45,10 @@ func validateArgs(args []string) error {
 		if len(args) < 4 || args[1] != "--cached" || args[2] != "--" {
 			return fmt.Errorf("%w: rm is only allowed as rm --cached -- <paths>", ErrForbidden)
 		}
+	case "revert":
+		if !(len(args) == 2 && args[1] == "--abort") && !(len(args) == 3 && args[1] == "--no-edit") {
+			return fmt.Errorf("%w: only revert --no-edit <commit> is allowed", ErrForbidden)
+		}
 	case "push":
 		return validatePush(args[1:])
 	}
