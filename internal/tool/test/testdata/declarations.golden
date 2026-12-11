@@ -141,6 +141,138 @@
     }
   },
   {
+    "Name": "conflict_resolve",
+    "Description": "Resolve merge, rebase, cherry-pick and revert conflicts: status, context and propose read; apply, auto, choose, continue and abort ask the user first",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": {
+        "action": {
+          "Type": "STRING",
+          "Description": "What to do",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "status",
+            "context",
+            "propose",
+            "apply",
+            "auto",
+            "choose",
+            "continue",
+            "abort"
+          ],
+          "Required": null
+        },
+        "path": {
+          "Type": "STRING",
+          "Description": "Conflicted file (context, propose, choose)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "proposal_ids": {
+          "Type": "ARRAY",
+          "Description": "Proposals to write (apply)",
+          "Properties": null,
+          "Items": {
+            "Type": "STRING",
+            "Description": "Proposal id",
+            "Properties": null,
+            "Items": null,
+            "Enum": null,
+            "Required": null
+          },
+          "Enum": null,
+          "Required": null
+        },
+        "resolutions": {
+          "Type": "ARRAY",
+          "Description": "One per block (propose)",
+          "Properties": null,
+          "Items": {
+            "Type": "OBJECT",
+            "Description": "",
+            "Properties": {
+              "block": {
+                "Type": "INTEGER",
+                "Description": "Block number from context",
+                "Properties": null,
+                "Items": null,
+                "Enum": null,
+                "Required": null
+              },
+              "lines": {
+                "Type": "ARRAY",
+                "Description": "Replacement lines for custom",
+                "Properties": null,
+                "Items": {
+                  "Type": "STRING",
+                  "Description": "One line",
+                  "Properties": null,
+                  "Items": null,
+                  "Enum": null,
+                  "Required": null
+                },
+                "Enum": null,
+                "Required": null
+              },
+              "rationale": {
+                "Type": "STRING",
+                "Description": "Why, including anything dropped from a side",
+                "Properties": null,
+                "Items": null,
+                "Enum": null,
+                "Required": null
+              },
+              "strategy": {
+                "Type": "STRING",
+                "Description": "How to resolve it",
+                "Properties": null,
+                "Items": null,
+                "Enum": [
+                  "ours",
+                  "theirs",
+                  "both_ours_first",
+                  "both_theirs_first",
+                  "custom"
+                ],
+                "Required": null
+              }
+            },
+            "Items": null,
+            "Enum": null,
+            "Required": [
+              "block",
+              "strategy",
+              "rationale"
+            ]
+          },
+          "Enum": null,
+          "Required": null
+        },
+        "side": {
+          "Type": "STRING",
+          "Description": "Whole-file choice (choose)",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "ours",
+            "theirs",
+            "delete"
+          ],
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": [
+        "action"
+      ]
+    }
+  },
+  {
     "Name": "docs_generate",
     "Description": "Scan undocumented exported symbols and related docs, or write documentation-only changes (write requires confirmation)",
     "Parameters": {

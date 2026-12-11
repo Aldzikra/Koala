@@ -53,6 +53,7 @@ func NewDefaultServiceWithConfig(repoRoot string, repoSvc *repository.Service, c
 		policy.ProtectedBranches = DefaultGitOpsPolicy().ProtectedBranches
 	}
 	changes := NewChangeStore()
+	checks := NewRunChecks(repoRoot, repoSvc, cfg.Checks, changes)
 	tools := []Tool{
 		NewReadFile(repoRoot, repoSvc),
 		NewWriteFile(repoRoot, repoSvc),
@@ -61,7 +62,8 @@ func NewDefaultServiceWithConfig(repoRoot string, repoSvc *repository.Service, c
 		NewCodeInspect(repoRoot, repoSvc, cfg.Refactor.Limits),
 		NewEditFile(repoRoot, repoSvc, changes),
 		NewApplyChanges(repoRoot, repoSvc, changes),
-		NewRunChecks(repoRoot, repoSvc, cfg.Checks, changes),
+		checks,
+		NewConflictResolve(repoRoot, repoSvc, changes, checks, cfg.Refactor.Limits, cfg.Security.AllowPaths),
 		NewDocsGenerate(repoRoot, repoSvc, changes, cfg.Refactor.Limits),
 		NewGitStatus(gitClient),
 		NewGitDiff(gitClient),

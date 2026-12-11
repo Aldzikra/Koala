@@ -22,18 +22,7 @@ type DraftReviewer interface {
 }
 
 // ReviewerOf finds the DraftReviewer behind any wrapper around t.
-func ReviewerOf(t Tool) (DraftReviewer, bool) {
-	for {
-		if r, ok := t.(DraftReviewer); ok {
-			return r, true
-		}
-		wrapper, ok := t.(interface{ Unwrap() Tool })
-		if !ok {
-			return nil, false
-		}
-		t = wrapper.Unwrap()
-	}
-}
+func ReviewerOf(t Tool) (DraftReviewer, bool) { return As[DraftReviewer](t) }
 
 // lookup returns the draft and the event a submission would use. The caller
 // holds the lock.

@@ -25,7 +25,7 @@ var journalled = map[string]bool{
 	"git_add": true, "git_commit": true, "git_switch": true, "git_stash": true,
 	"git_push": true, "git_pull": true, "git_fetch": true, "git_ops": true,
 	"github_ops": true, "security_check": true, "write_file": true, "edit_file": true,
-	"apply_changes": true, "docs_generate": true, "readme_generate": true, "workflow_generate": true, "pr_review": true,
+	"apply_changes": true, "docs_generate": true, "readme_generate": true, "workflow_generate": true, "pr_review": true, "conflict_resolve": true,
 }
 
 func (r *recorder) wrap(tools []Tool) []Tool {
@@ -53,6 +53,11 @@ func (t recordedTool) RequiresExplicitApproval(raw json.RawMessage) bool {
 // Run executes the tool and journals what changed.
 func (t recordedTool) Run(ctx context.Context, raw json.RawMessage) (Result, error) {
 	scope := scopeOf(t.Name(), raw, t.rec.store)
+	if own, ok := t.Tool.(interface {
+		journalScope(raw json.RawMessage) journalScope
+	}); ok {
+		scope = own.journalScope(raw)
+	}
 	if !scope.local() && scope.remote == "" {
 		return t.Tool.Run(ctx, raw)
 	}

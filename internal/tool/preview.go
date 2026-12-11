@@ -15,6 +15,8 @@ type Preview struct {
 	After  string
 	// Patch is a ready unified diff, for changes spanning several files.
 	Patch string
+	// Report is formatted like the tool's own output.
+	Report string
 	// Review is set for a pull request review about to be submitted.
 	Review *review.Card
 }
@@ -26,14 +28,18 @@ type Previewer interface {
 }
 
 // PreviewerOf finds the Previewer behind any wrapper around t.
-func PreviewerOf(t Tool) (Previewer, bool) {
+func PreviewerOf(t Tool) (Previewer, bool) { return As[Previewer](t) }
+
+// As finds an optional capability behind any wrapper around t.
+func As[T any](t Tool) (T, bool) {
 	for {
-		if p, ok := t.(Previewer); ok {
-			return p, true
+		if found, ok := t.(T); ok {
+			return found, true
 		}
 		wrapper, ok := t.(interface{ Unwrap() Tool })
 		if !ok {
-			return nil, false
+			var none T
+			return none, false
 		}
 		t = wrapper.Unwrap()
 	}
