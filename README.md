@@ -35,6 +35,7 @@
 - **Pull requests and CI:** open, inspect, and merge pull requests, watch checks, read failing Actions logs, and generate GitHub Actions workflows through your own `gh` login.
 - **Secret protection:** audits the repository for secrets, blocks commits that would leak one, reminds you in the sidebar, and installs a pre-commit hook.
 - **Branch cleanup:** deletes a branch, remote and local, once its pull request is merged.
+- **Undo:** `/undo` reverts what Koala did (staging, commits, branches, stashes, file edits) after checking nothing changed since.
 - **Live status:** the sidebar follows the working tree and the Git index as files change.
 - **Any provider:** Gemini, OpenAI, Claude, OpenRouter, Groq, DeepSeek, Mistral, Grok, local Ollama, or any OpenAI-compatible server.
 - **Set up once:** enter an API key one time and use it in every project; switch provider or model mid-chat.
@@ -251,7 +252,7 @@ On a terminal at least 100 columns wide, Koala opens a full-screen split layout:
   - `CHANGES`: files with their display letter.
   - `PR`: the pull request for this branch and its check counts; after a merge it says `merged · /cleanup to delete branch`.
   - `PLAN`: the steps of the current task, ticked off as they finish.
-  - `CONTEXT`: token use and the number of safety backups.
+  - `CONTEXT`: token use and `undo N · /undo`, the actions of this session that can still be undone.
 
   `ctrl+b` hides it.
 - **File status:** `U` untracked, `M` modified, `A` added, `D` deleted, `R`/`C` renamed or copied, and `!` a merge conflict. `±` marks a file that is only partly staged, and a fully staged file has its letter underlined. A file whose status just changed is highlighted for two seconds. The sidebar, `git_status` and `analyze_diff` all use these letters.
@@ -286,11 +287,35 @@ The split layout uses the terminal's alternate screen, so scroll the conversatio
 | `koala security hook install [--force]` | – | Add a pre-commit hook that runs `koala security --staged` |
 | `koala security hook uninstall` | – | Remove that hook, only if Koala wrote it |
 | – | `/cleanup [branch\|--all]` | Delete branches whose pull request is merged |
+| – | `/undo [list\|<id>] [revert]` | Undo the last action or a chosen one, after approval |
+| – | `/redo` | Reapply the last undo |
+| `koala undo [list\|<id>] [--last] [--yes] [--revert]` | – | The same outside the chat |
 | – | `/copy` | Copy the last answer to the clipboard |
 | – | `/clear` | Archive the conversation and start fresh |
 | – | `/help`, `/exit` | Help, leave |
 
 Useful flags: `--file path` adds a file as context, `--layout auto|split|inline` chooses the interface, and `--provider` and `--model` apply to a single run.
+
+## Undo
+
+Koala journals every action it takes that changes something. `/undo list` shows the latest ten:
+
+| Action | What undo does |
+|--------|----------------|
+| stage, stage hunks, unstage | restores the previous index entries |
+| commit | moves the branch back one commit; the changes stay staged. Refused once pushed: `revert` adds a revert commit instead |
+| switch, create or rename a branch | switches or renames back; a new branch is removed only if it has no new commits |
+| delete a branch, local part of cleanup | recreates the branch at the same commit (its upstream setting is not restored) |
+| stash push | pops it back |
+| stash drop or pop | puts the entry back on the stash list; popped changes stay in the working tree, and the entry returns on top |
+| write, edit, apply changes, docs, README, workflows, `.gitignore` | restores the previous file content |
+| untrack | tracks the file again, only if `security.allow_paths` lists it |
+
+**Cannot be undone:** push, pull, fetch, pull request create, ready, merge and comment, workflow reruns, remote branch deletion, and `stash apply`. They are listed with the manual step to take. `koala commit`, `koala push` and `koala pull` are not journalled.
+
+Undo never uses `reset --hard`, `checkout -- .` or a force push. It refuses when the repository no longer matches the state the action left behind, or when a newer action touched the same file, branch or stash. There is no force option.
+
+Previous file content is kept in `~/.koala/undo/` (mode 0600) and is never sent to the model. Content of sensitive files and files over 2 MB is not saved, so those actions cannot be undone. Koala keeps at most 200 entries per repository, none older than 30 days.
 
 ## Permissions
 
