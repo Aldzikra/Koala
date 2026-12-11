@@ -65,13 +65,13 @@ func TestAutoResolvableOnlyWhenCertain(t *testing.T) {
 		block Block
 		want  string
 	}{
-		"same":       {Block{Ours: []string{"x"}, Theirs: []string{"x"}}, Ours},
+		"same":       {Block{Ours: []string{"x"}, Theirs: []string{"x"}, HasBase: true}, Ours},
 		"ours kept":  {Block{Ours: []string{"b"}, Base: []string{"b"}, Theirs: []string{"t"}, HasBase: true}, Theirs},
 		"theirs old": {Block{Ours: []string{"o"}, Base: []string{"b"}, Theirs: []string{"b"}, HasBase: true}, Ours},
-		"whitespace": {Block{Ours: []string{"x"}, Theirs: []string{"x  "}}, Ours},
+		"whitespace": {Block{Ours: []string{"x"}, Theirs: []string{"x  "}, HasBase: true}, Ours},
 		"different":  {Block{Ours: []string{"o"}, Base: []string{"b"}, Theirs: []string{"t"}, HasBase: true}, ""},
-		"indent":     {Block{Ours: []string{"x"}, Theirs: []string{"  x"}}, ""},
-		"no base":    {Block{Ours: nil, Theirs: []string{"t"}}, ""},
+		"indent":     {Block{Ours: []string{"x"}, Theirs: []string{"  x"}, HasBase: true}, ""},
+		"no base":    {Block{Ours: []string{"x"}, Theirs: []string{"x"}}, ""},
 	} {
 		got, ok := AutoResolvable(c.block)
 		assert.Equal(t, c.want != "", ok, name)

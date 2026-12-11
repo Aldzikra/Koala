@@ -250,3 +250,24 @@ func regexpID(t *testing.T, out string) string {
 }
 
 func splitFields(text string) []string { return strings.Fields(text) }
+
+// The base recovered from the index must match what git writes with diff3.
+func TestConflictStylesAgree(t *testing.T) {
+	outputs := map[string]string{}
+	for _, style := range []string{"merge", "diff3"} {
+		root, svc := diverged(t, text("two"), text("same  "), text("same"), tool.Config{})
+		git(t, root, "config", "merge.conflictStyle", style)
+		conflicting(t, root, "merge", "side")
+		status := run(t, svc, "conflict_resolve", `{"action":"status"}`).Content
+		assert.Contains(t, status, "1 auto-resolvable", style)
+		details := run(t, svc, "conflict_resolve", `{"action":"context","path":"f.txt"}`).Content
+		_, blocks, _ := strings.Cut(details, "## block 0")
+		outputs[style] = blocks[strings.Index(blocks, "\n"):]
+		assert.Contains(t, details, "base> two", style)
+		require.Empty(t, run(t, svc, "conflict_resolve", `{"action":"auto"}`).Error, style)
+		body, err := os.ReadFile(filepath.Join(root, "f.txt"))
+		require.NoError(t, err)
+		assert.Equal(t, "one\nsame  \nthree\n", string(body), style)
+	}
+	assert.Equal(t, outputs["merge"], outputs["diff3"])
+}

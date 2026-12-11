@@ -26,8 +26,8 @@ type Stages struct {
 	HasBase, HasOurs, HasTheirs bool
 }
 
-// Block is one conflict. Lines have no line ending. HasBase is set only for
-// diff3 markers; without it the base of the block is unknown.
+// Block is one conflict. Lines have no line ending. HasBase is set by diff3
+// markers or when the base could be recovered from the index.
 type Block struct {
 	Index              int
 	StartLine, EndLine int

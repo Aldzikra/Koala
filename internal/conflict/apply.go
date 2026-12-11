@@ -10,18 +10,20 @@ import (
 
 // AutoResolvable resolves a block only when no judgement is needed: both sides
 // agree, one side did not change the base, or they differ only in trailing
-// whitespace.
+// whitespace. A block whose base is unknown is never resolved.
 func AutoResolvable(b Block) (Resolution, bool) {
 	pick := func(strategy, why string) (Resolution, bool) {
 		return Resolution{BlockIndex: b.Index, Strategy: strategy, Rationale: why}, true
 	}
 	trimmed := func(line string) string { return strings.TrimRight(line, " \t") }
 	switch {
+	case !b.HasBase:
+		return Resolution{}, false
 	case slices.Equal(b.Ours, b.Theirs):
 		return pick(Ours, "both sides made the same change")
-	case b.HasBase && slices.Equal(b.Ours, b.Base):
+	case slices.Equal(b.Ours, b.Base):
 		return pick(Theirs, "only their side changed the base")
-	case b.HasBase && slices.Equal(b.Theirs, b.Base):
+	case slices.Equal(b.Theirs, b.Base):
 		return pick(Ours, "only our side changed the base")
 	case slices.EqualFunc(b.Ours, b.Theirs, func(a, c string) bool { return trimmed(a) == trimmed(c) }):
 		return pick(Ours, "the sides differ only in trailing whitespace")

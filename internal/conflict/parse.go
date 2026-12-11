@@ -85,6 +85,14 @@ func Parse(path, content string, stages Stages) (FileConflict, error) {
 	if err != nil {
 		return fc, fmt.Errorf("%s: %w", path, err)
 	}
+	// A diff3 add/add has an empty base section, but there is no real base.
+	if !stages.HasBase {
+		for i := range blocks {
+			blocks[i].Base, blocks[i].HasBase = nil, false
+		}
+	} else {
+		fillBase(lines, blocks, stages)
+	}
 	for i := range blocks {
 		b := &blocks[i]
 		b.Index = i

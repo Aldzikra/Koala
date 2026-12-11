@@ -16,6 +16,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Conflict resolution: the `conflict_resolve` tool, `/resolve`, and a CONFLICT
   sidebar section with a status bar segment.
 - `/undo` can restore a file to its conflicted state.
+- File writing tools refuse a conflicted file in every permission mode.
 
 ### Changed
 

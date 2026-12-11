@@ -312,7 +312,9 @@ Every inline comment must point at a line in the diff. The submit card always ap
 
 While files are in conflict the sidebar shows a **CONFLICT** section and the status bar a segment such as `rebase 3/7 2!`. `/resolve` walks through them. During a rebase "ours" is the upstream and "theirs" is your commit being replayed; both are named that way.
 
-Only certain blocks are resolved without judgement: both sides equal, one side unchanged from the base (needs `merge.conflictStyle=diff3`), or trailing whitespace only. Everything else is proposed block by block with a reason. Every write shows a card, even in "allow all": `y` apply, `o` take ours, `t` take theirs, `e` send back with an instruction, `s` skip. Applied resolutions can be undone with `/undo` until you continue.
+Only certain blocks are resolved without judgement: both sides equal, one side unchanged from the base, or trailing whitespace only. A block needs a known base: from diff3 markers, or recovered from the index when the surrounding lines place it uniquely. add/add has none. Everything else is proposed block by block with a reason. Every write shows a card, even in "allow all": `y` apply, `o` take ours, `t` take theirs, `e` send back with an instruction, `s` skip. Applied resolutions can be undone with `/undo` until you continue.
+
+Other tools, and `/undo` of other actions, refuse to write a conflicted file or one that still holds markers, in every permission mode.
 
 Binary, delete/modify and rename conflicts, and secret files, take a whole side or are removed. Configured checks run before `continue`. `abort` first saves the current files under `refs/koala/backup/`. Submodule and symlink conflicts must be resolved by hand.
 
