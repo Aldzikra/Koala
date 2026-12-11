@@ -112,8 +112,8 @@ func (m *model) dialogKey(msg tea.KeyMsg) tea.Cmd {
 	if time.Since(m.dialog.opened) < dialogGuard {
 		return nil
 	}
-	if m.dialog.req.Tool == reviewTool {
-		return m.reviewKey(msg)
+	if isCard(m.dialog.req.Tool) {
+		return m.cardKey(msg)
 	}
 	if _, destructive := dialogDestructive(m.dialog.req); destructive {
 		// Typing the branch name takes precedence over the y/t/a/n hotkeys.

@@ -84,6 +84,7 @@ func sidebarSections(s sidebarState, git gitSnapshot, usage assistant.Usage, wid
 	}
 
 	sidebarSecurity(add, s.security, width)
+	sidebarConflict(add, blank, git.conflict)
 	blank()
 	sidebarBranch(add, git)
 	sidebarChanges(add, blank, git, width, now)

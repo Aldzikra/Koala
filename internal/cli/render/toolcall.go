@@ -49,6 +49,8 @@ func ToolCategory(name string, args json.RawMessage) string {
 		return "sec"
 	case "undo":
 		return "undo"
+	case "conflict_resolve":
+		return "merge"
 	case "workflow_generate":
 		if WorkflowMode(args) == "write" {
 			return "write"
@@ -63,9 +65,10 @@ func ToolCategory(name string, args json.RawMessage) string {
 
 // actionLabels name the tools whose label comes from their action argument.
 var actionLabels = map[string]func(json.RawMessage) string{
-	"security_check": securityLabel,
-	"undo":           undoLabel,
-	"pr_review":      reviewLabel,
+	"security_check":   securityLabel,
+	"undo":             undoLabel,
+	"pr_review":        reviewLabel,
+	"conflict_resolve": conflictLabel,
 }
 
 // ToolLabel is the bold name shown after the category label.
@@ -192,6 +195,8 @@ func toolArgSkip(name string) map[string]bool {
 		skip["which"] = true
 	case "security_check":
 		skip["action"] = true
+	case "conflict_resolve":
+		skip["action"], skip["path"], skip["resolutions"] = true, true, true
 	case "pr_review":
 		skip["action"], skip["comments"], skip["summary"] = true, true, true
 	case "undo":
@@ -248,6 +253,8 @@ func ActivityColor(category string) lipgloss.Color {
 		return theme.Tool.Sec
 	case "undo":
 		return theme.Tool.Undo
+	case "merge":
+		return theme.Tool.Merge
 	}
 	return theme.Tool.Meta
 }
@@ -284,6 +291,14 @@ func renderGitOpsLabel(args json.RawMessage) string {
 	return label
 }
 
+// readInFull reports output the user has to read before approving: a draft
+// review, or conflict blocks.
+func readInFull(tool string, args json.RawMessage) bool {
+	action := ReviewAction(args)
+	return tool == "pr_review" && action == "draft" ||
+		tool == "conflict_resolve" && (action == "context" || action == "propose")
+}
+
 // ToolResult renders the result block for a finished tool call.
 func ToolResult(tool string, args json.RawMessage, text string, failed bool, width int) string {
 	accent := lipgloss.NewStyle().Foreground(ActivityColor(ToolCategory(tool, args)))
@@ -298,9 +313,7 @@ func ToolResult(tool string, args json.RawMessage, text string, failed bool, wid
 		lines = lines[:len(lines)-1]
 	}
 	extra := 0
-	// A draft review is read in full before it is submitted.
-	whole := tool == "pr_review" && !failed && ReviewAction(args) == "draft"
-	if len(lines) > 3 && !whole {
+	if len(lines) > 3 && (failed || !readInFull(tool, args)) {
 		extra = len(lines) - 3
 		lines = lines[:3]
 	}
@@ -320,79 +333,4 @@ func ToolResult(tool string, args json.RawMessage, text string, failed bool, wid
 		out = append(out, theme.Styles.ToolError.Render("│  ✗ failed"))
 	}
 	return strings.Join(out, "\n")
-}
-
-var (
-	protectedBranches = []string{"main", "master"}
-)
-
-// SetProtectedBranches mirrors the git policy into the preview so a push to a
-// protected branch is visibly called out before approval.
-func SetProtectedBranches(branches []string) {
-	if len(branches) == 0 {
-		protectedBranches = nil
-		return
-	}
-	protectedBranches = append([]string(nil), branches...)
-}
-
-// IsProtectedBranch reports whether name matches a configured protected branch.
-func IsProtectedBranch(name string) bool {
-	name = strings.TrimSpace(name)
-	for _, branch := range protectedBranches {
-		if strings.TrimSpace(branch) == name {
-			return true
-		}
-	}
-	return false
-}
-
-// ConfirmLines lists every tool argument so nothing is approved unseen.
-func ConfirmLines(name string, raw json.RawMessage) []string {
-	var args map[string]any
-	if err := json.Unmarshal(raw, &args); err != nil {
-		return []string{Sanitize(string(raw))}
-	}
-	keys := make([]string, 0, len(args))
-	for key := range args {
-		keys = append(keys, key)
-	}
-	sort.Strings(keys)
-
-	var lines []string
-	for _, key := range keys {
-		value := confirmValue(name, key, args[key])
-		lines = append(lines, strings.Split(Sanitize(key+": "+value), "\n")...)
-	}
-	if name == "git_push" {
-		if branch, ok := args["branch"].(string); ok && IsProtectedBranch(branch) {
-			lines = append(lines, "! protected branch")
-		}
-	}
-	return lines
-}
-
-// confirmValue compresses bulky arguments so the approval card stays readable.
-func confirmValue(name, key string, value any) string {
-	text := fmt.Sprint(value)
-	if list, ok := value.([]any); ok {
-		parts := make([]string, len(list))
-		for i, item := range list {
-			parts[i] = fmt.Sprint(item)
-		}
-		text = strings.Join(parts, ", ")
-	}
-	switch {
-	case (name == "write_file" || name == "readme_generate") && key == "content":
-		return fmt.Sprintf("%d lines", strings.Count(strings.TrimSuffix(text, "\n"), "\n")+1)
-	case (name == "apply_changes" || name == "docs_generate") && key == "changes":
-		if list, ok := value.([]any); ok {
-			return fmt.Sprintf("%d operations", len(list))
-		}
-	case name == "edit_file" && key == "edits":
-		if list, ok := value.([]any); ok {
-			return fmt.Sprintf("%d replacements", len(list))
-		}
-	}
-	return text
 }

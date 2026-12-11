@@ -4,6 +4,9 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"strings"
+
+	"github.com/charmbracelet/x/ansi"
 
 	"github.com/aldzikra/koala/internal/cli/render"
 	"github.com/aldzikra/koala/internal/cli/theme"
@@ -40,6 +43,11 @@ func (a *App) toolPreview(ctx context.Context, name string, args json.RawMessage
 	}
 	if preview.Patch != "" {
 		lines = append(lines, render.UnifiedDiff(preview.Patch, width)...)
+	}
+	if preview.Report != "" {
+		for _, line := range render.FormatToolOutput(name, args, strings.TrimSpace(preview.Report)) {
+			lines = append(lines, strings.Split(ansi.Wrap(line, width, ""), "\n")...)
+		}
 	}
 	if preview.Review != nil {
 		lines = append(lines, render.ReviewCard(reviewCard(*preview.Review), width)...)

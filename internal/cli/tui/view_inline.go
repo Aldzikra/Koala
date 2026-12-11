@@ -97,6 +97,9 @@ func (m *model) statusBar() string {
 		}
 		segments = append(segments, fmt.Sprintf("%s +%d ~%d -%d", branch, m.git.staged, m.git.modified, m.git.deleted))
 	}
+	if len(m.git.conflict.files) > 0 {
+		segments = append(segments, m.git.conflict.segment())
+	}
 	if m.width >= 60 {
 		if model := render.Sanitize(m.app.Cfg.Active().Model); model != "" {
 			segments = append(segments, model)
@@ -155,7 +158,7 @@ func (m *model) viewDialog() []string {
 		add("branch: " + m.dialog.confirmInput + "▏")
 	}
 
-	for i, option := range dialogOptions(name) {
+	for i, option := range m.options() {
 		enabled := i != 0 || !m.destructiveBlocked()
 		line := option
 		switch {
