@@ -33,6 +33,7 @@ const (
 	TrackedSecretFile   = "tracked_secret_file"
 	UnignoredSecretFile = "unignored_secret_file"
 	SecretInStaged      = "secret_in_staged"
+	SecretInDiff        = "secret_in_diff"
 	SecretInHistory     = "secret_in_history"
 	GitignoreMissing    = "gitignore_missing"
 	RemoteURLAuth       = "credential_in_remote"

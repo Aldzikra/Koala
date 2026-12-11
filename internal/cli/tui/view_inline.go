@@ -145,7 +145,7 @@ func (m *model) viewDialog() []string {
 
 	name := m.dialog.req.Tool
 	add("koala wants to run " + theme.Styles.Bark.Render("["+render.ToolCategory(name, m.dialog.req.Args)+"]") + " " + theme.Styles.Bold.Render(render.ToolLabel(name, m.dialog.req.Args)))
-	for _, line := range m.dialog.preview {
+	for _, line := range m.dialogPreview() {
 		add(line)
 	}
 	add("")

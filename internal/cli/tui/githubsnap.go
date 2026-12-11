@@ -28,6 +28,8 @@ type githubSnapshot struct {
 	review    string
 	checks    []checkSnapshot
 	pending   bool
+	// reviews counts review requests when this is not the user's own PR.
+	reviews int
 }
 
 // loadGitHub refreshes the pull request shown in the sidebar.
@@ -42,7 +44,7 @@ func (m *model) loadGitHub() tea.Cmd {
 		pr, err := client.PRView(ctx, "")
 		if err != nil {
 			if errors.Is(err, gh.ErrNotFound) {
-				return githubSnapshotMsg{snapshot: githubSnapshot{available: true}}
+				return githubSnapshotMsg{snapshot: githubSnapshot{available: true, reviews: reviewsRequested(m.ctx, client, 0)}}
 			}
 			return githubSnapshotMsg{}
 		}
@@ -58,6 +60,7 @@ func (m *model) loadGitHub() tea.Cmd {
 				Name: check.Name, Status: check.Status, Conclusion: check.Conclusion,
 			})
 		}
+		snapshot.reviews = reviewsRequested(m.ctx, client, pr.Number)
 		snapshot.pending = githubChecksRunning(snapshot.checks)
 		return githubSnapshotMsg{snapshot: snapshot}
 	}

@@ -1,0 +1,1 @@
+{"commit_id":"HEAD_SHA","event":"COMMENT","body":"Looks close.","comments":[{"path":"auth/login.go","line":5,"side":"RIGHT","start_line":4,"start_side":"RIGHT","body":"Compare in constant time.\n\nName it better."}]}

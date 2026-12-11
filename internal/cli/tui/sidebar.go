@@ -130,6 +130,9 @@ func sidebarGitHub(add func(string), blank func(), snapshot githubSnapshot, widt
 		add(theme.Styles.Fur.Render("gh not available"))
 		return
 	}
+	if snapshot.reviews > 0 {
+		add(theme.Styles.Honey.Render("reviews requested: " + itoa(snapshot.reviews) + " · /review"))
+	}
 	if snapshot.number == 0 {
 		add(theme.Styles.Fur.Render("no open pull request"))
 		return

@@ -25,7 +25,7 @@ var journalled = map[string]bool{
 	"git_add": true, "git_commit": true, "git_switch": true, "git_stash": true,
 	"git_push": true, "git_pull": true, "git_fetch": true, "git_ops": true,
 	"github_ops": true, "security_check": true, "write_file": true, "edit_file": true,
-	"apply_changes": true, "docs_generate": true, "readme_generate": true, "workflow_generate": true,
+	"apply_changes": true, "docs_generate": true, "readme_generate": true, "workflow_generate": true, "pr_review": true,
 }
 
 func (r *recorder) wrap(tools []Tool) []Tool {

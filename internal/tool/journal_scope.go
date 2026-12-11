@@ -64,6 +64,11 @@ func scopeOf(name string, raw json.RawMessage, store *ChangeStore) journalScope 
 		return gitOpsScope(in)
 	case "github_ops":
 		return githubScope(in.Action)
+	case "pr_review":
+		if in.Action == "submit" {
+			return journalScope{action: in.Action, remote: "dismiss or delete the review on GitHub"}
+		}
+		return journalScope{}
 	case "security_check":
 		return securityScope(in.Action)
 	default:

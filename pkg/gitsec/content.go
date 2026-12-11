@@ -69,6 +69,24 @@ func hunkStart(header string) int {
 	return line
 }
 
+// ScanDiff reports credentials on the added lines of a unified diff.
+func ScanDiff(diff string) []Finding {
+	var out []Finding
+	scanner := &diffScanner{added: func(_, file string, line int, text string) {
+		if secret, ok := git.FindSecret(text); ok {
+			out = append(out, Finding{
+				Kind: SecretInDiff, Severity: Critical, Path: file, Line: line,
+				Detail: "looks like a secret: " + Redact(secret),
+				Fix:    "remove it from the branch and rotate the key",
+			})
+		}
+	}}
+	for _, line := range strings.Split(diff, "\n") {
+		scanner.feed(line)
+	}
+	return out
+}
+
 func (a *auditor) stagedContent(ctx context.Context) error {
 	return a.diffContent(ctx, true)
 }

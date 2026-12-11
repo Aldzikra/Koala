@@ -129,6 +129,7 @@ func (s *Service) Chat(ctx context.Context, in ChatInput) (ChatOutput, error) {
 	if err != nil {
 		return ChatOutput{}, err
 	}
+	ctx = tool.WithUserMessage(ctx, message)
 	sess, history, systemInstruction, err := s.prepare(ctx, repoRoot, in.Files)
 	if err != nil {
 		return ChatOutput{}, err
@@ -166,6 +167,7 @@ func (s *Service) Stream(ctx context.Context, in ChatInput) (<-chan Event, error
 	if err != nil {
 		return nil, err
 	}
+	ctx = tool.WithUserMessage(ctx, message)
 	sess, history, systemInstruction, err := s.prepare(ctx, repoRoot, in.Files)
 	if err != nil {
 		return nil, err

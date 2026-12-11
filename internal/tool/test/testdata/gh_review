@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+case "$*" in
+  "repo view"*) echo '{"nameWithOwner":"acme/demo","defaultBranchRef":{"name":"main"}}' ;;
+  "pr view"*)
+    cat <<JSON
+{"number":5,"title":"Add login","body":"Closes #2","state":"OPEN","headRefName":"feat/login","headRefOid":"$FAKE_HEAD","baseRefName":"main","author":{"login":"octocat"},"labels":[{"name":"feature"}],"closingIssuesReferences":[{"number":2}],"statusCheckRollup":[{"name":"test","status":"COMPLETED","conclusion":"FAILURE"}]}
+JSON
+    ;;
+  "pr diff"*) cat "$FAKE_DIR/diff" ;;
+  "api --method GET --paginate repos/acme/demo/pulls/5/files")
+    echo '[{"filename":"auth/login.go","status":"added","additions":6,"deletions":0}]'
+    echo '[{"filename":"go.sum","status":"modified","additions":1,"deletions":0}]'
+    ;;
+  "api --method POST repos/acme/demo/pulls/5/reviews --input -")
+    cat >>"$FAKE_DIR/posted"
+    if [ -f "$FAKE_DIR/own" ]; then
+      echo '{"message":"Unprocessable Entity","errors":["Can not approve your own pull request"]}'
+      echo "gh: HTTP 422" >&2
+      exit 1
+    fi
+    echo '{"html_url":"https://github.com/acme/demo/pull/5#review"}'
+    ;;
+  *) echo "unexpected: $*" >&2; exit 1 ;;
+esac

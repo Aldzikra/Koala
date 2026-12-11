@@ -39,7 +39,7 @@ func ToolCategory(name string, args json.RawMessage) string {
 			return "write"
 		}
 		return "read"
-	case "github_ops":
+	case "github_ops", "pr_review":
 		return "gh"
 	case "code_inspect", "edit_file", "apply_changes", "docs_generate":
 		return "code"
@@ -65,6 +65,7 @@ func ToolCategory(name string, args json.RawMessage) string {
 var actionLabels = map[string]func(json.RawMessage) string{
 	"security_check": securityLabel,
 	"undo":           undoLabel,
+	"pr_review":      reviewLabel,
 }
 
 // ToolLabel is the bold name shown after the category label.
@@ -191,6 +192,8 @@ func toolArgSkip(name string) map[string]bool {
 		skip["which"] = true
 	case "security_check":
 		skip["action"] = true
+	case "pr_review":
+		skip["action"], skip["comments"], skip["summary"] = true, true, true
 	case "undo":
 		skip["action"], skip["id"], skip["last"] = true, true, true
 	}
@@ -295,7 +298,9 @@ func ToolResult(tool string, args json.RawMessage, text string, failed bool, wid
 		lines = lines[:len(lines)-1]
 	}
 	extra := 0
-	if len(lines) > 3 {
+	// A draft review is read in full before it is submitted.
+	whole := tool == "pr_review" && !failed && ReviewAction(args) == "draft"
+	if len(lines) > 3 && !whole {
 		extra = len(lines) - 3
 		lines = lines[:3]
 	}

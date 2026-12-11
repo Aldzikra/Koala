@@ -135,11 +135,17 @@ func (r *replState) flush() {
 
 func (r *replState) confirm(ctx context.Context, req app.ConfirmRequest) {
 	r.flush()
-	if r.allowAll || r.allowedTools[req.Tool] {
+	// Merges, comments, and reviews are asked even after "allow all".
+	explicit := r.application.RequiresExplicitApproval(req.Tool, req.Args)
+	if !explicit && (r.allowAll || r.allowedTools[req.Tool]) {
 		req.Reply <- true
 		return
 	}
 	allow, all, tool := confirmTool(ctx, r.application, req)
+	if explicit {
+		req.Reply <- allow
+		return
+	}
 	r.allowAll = all
 	if tool {
 		r.allowedTools[req.Tool] = true

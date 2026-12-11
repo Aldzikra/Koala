@@ -7,3 +7,9 @@ type SecurityConfig struct {
 	// way past the commit guard.
 	AllowPaths []string `mapstructure:"allow_paths" json:"allow_paths"`
 }
+
+// ReviewConfig tunes pull request reviews.
+type ReviewConfig struct {
+	// Signature adds "reviewed with koala" to submitted review comments.
+	Signature bool `mapstructure:"signature" json:"signature"`
+}

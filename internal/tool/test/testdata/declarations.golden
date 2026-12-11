@@ -1075,6 +1075,154 @@
     }
   },
   {
+    "Name": "pr_review",
+    "Description": "Review a pull request: prepare reads it, draft validates your review against the diff, submit posts it after the user approves",
+    "Parameters": {
+      "Type": "OBJECT",
+      "Description": "",
+      "Properties": {
+        "action": {
+          "Type": "STRING",
+          "Description": "",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "prepare",
+            "draft",
+            "submit"
+          ],
+          "Required": null
+        },
+        "batch": {
+          "Type": "INTEGER",
+          "Description": "prepare: batch of a large diff, starting at 1",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "comments": {
+          "Type": "ARRAY",
+          "Description": "",
+          "Properties": null,
+          "Items": {
+            "Type": "OBJECT",
+            "Description": "",
+            "Properties": {
+              "body": {
+                "Type": "STRING",
+                "Description": "Specific, actionable comment; may hold a ```suggestion``` block",
+                "Properties": null,
+                "Items": null,
+                "Enum": null,
+                "Required": null
+              },
+              "line": {
+                "Type": "INTEGER",
+                "Description": "Line number as shown by prepare",
+                "Properties": null,
+                "Items": null,
+                "Enum": null,
+                "Required": null
+              },
+              "path": {
+                "Type": "STRING",
+                "Description": "File path as shown by prepare",
+                "Properties": null,
+                "Items": null,
+                "Enum": null,
+                "Required": null
+              },
+              "severity": {
+                "Type": "STRING",
+                "Description": "",
+                "Properties": null,
+                "Items": null,
+                "Enum": [
+                  "blocker",
+                  "suggestion",
+                  "nit",
+                  "question"
+                ],
+                "Required": null
+              },
+              "side": {
+                "Type": "STRING",
+                "Description": "RIGHT for R lines (default), LEFT for removed L lines",
+                "Properties": null,
+                "Items": null,
+                "Enum": [
+                  "RIGHT",
+                  "LEFT"
+                ],
+                "Required": null
+              },
+              "start_line": {
+                "Type": "INTEGER",
+                "Description": "First line of a multi-line comment, same hunk",
+                "Properties": null,
+                "Items": null,
+                "Enum": null,
+                "Required": null
+              }
+            },
+            "Items": null,
+            "Enum": null,
+            "Required": [
+              "path",
+              "line",
+              "body",
+              "severity"
+            ]
+          },
+          "Enum": null,
+          "Required": null
+        },
+        "draft_id": {
+          "Type": "STRING",
+          "Description": "submit: id returned by draft",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "event": {
+          "Type": "STRING",
+          "Description": "APPROVE only when the user explicitly asked for it",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "COMMENT",
+            "REQUEST_CHANGES",
+            "APPROVE"
+          ],
+          "Required": null
+        },
+        "number": {
+          "Type": "INTEGER",
+          "Description": "Pull request number (default: the current branch's)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        },
+        "summary": {
+          "Type": "STRING",
+          "Description": "draft: overall review body",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
+          "Required": null
+        }
+      },
+      "Items": null,
+      "Enum": null,
+      "Required": [
+        "action"
+      ]
+    }
+  },
+  {
     "Name": "read_file",
     "Description": "Read file content from the repository sandbox",
     "Parameters": {

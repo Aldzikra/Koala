@@ -49,6 +49,7 @@ type Config struct {
 	Checks     ChecksConfig   `mapstructure:"checks" json:"checks"`
 	UI         UIConfig       `mapstructure:"ui" json:"ui"`
 	Security   SecurityConfig `mapstructure:"security" json:"security"`
+	Review     ReviewConfig   `mapstructure:"review" json:"review"`
 	RepoRoot   string         `mapstructure:"repo_root" json:"repo_root"`
 	ConfigFile string         `mapstructure:"-" json:"-"`
 }
@@ -205,6 +206,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("refactor.limits.params", 5)
 	v.SetDefault("checks.timeout", defaultChecksTimeout)
 	v.SetDefault("security.allow_paths", []string{})
+	v.SetDefault("review.signature", false)
 	v.SetDefault("ui.status_lang", "en")
 	v.SetDefault("ui.layout", "auto")
 	v.SetDefault("ui.watch", true)
@@ -244,6 +246,7 @@ func bindEnv(v *viper.Viper) {
 		"github.poll_checks":           {"KOALA_GITHUB_POLL_CHECKS"},
 		"github.default_merge":         {"KOALA_GITHUB_DEFAULT_MERGE"},
 		"github.require_confirm_merge": {"KOALA_GITHUB_REQUIRE_CONFIRM_MERGE"},
+		"review.signature":             {"KOALA_REVIEW_SIGNATURE"},
 		"checks.test":                  {"KOALA_CHECKS_TEST"},
 		"checks.lint":                  {"KOALA_CHECKS_LINT"},
 		"checks.build":                 {"KOALA_CHECKS_BUILD"},
