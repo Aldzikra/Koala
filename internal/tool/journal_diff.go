@@ -87,15 +87,22 @@ func (r journalRepo) diffRefs(ctx context.Context, change *journal.Change, scope
 			// Keeps the commits reachable for as long as the entry may need them.
 			_, _ = r.client.RecordBackup(ctx, "undo-branch-"+name, old)
 		}
-		if now != "" && name == after.branch {
+		if now != "" && name == after.branch && before.branch == after.branch {
 			change.Committed, _ = r.client.CommitPaths(ctx, now)
 		}
 	}
-	if !scope.onlyDeleted && before.branch != after.branch {
-		change.Head = &journal.Move{Before: before.branch, After: after.branch}
-		if before.branch == "" || after.branch == "" {
-			change.Undoable, change.Reason = false, "HEAD was detached"
-		}
+	if !scope.onlyDeleted {
+		diffHead(change, before, after)
+	}
+}
+
+func diffHead(change *journal.Change, before, after repoSnapshot) {
+	if before.branch == after.branch {
+		return
+	}
+	change.Head = &journal.Move{Before: before.branch, After: after.branch}
+	if before.branch == "" || after.branch == "" {
+		change.Undoable, change.Reason = false, "HEAD was detached"
 	}
 }
 

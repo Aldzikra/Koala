@@ -68,7 +68,11 @@ func (u *UndoTool) checkRefs(ctx context.Context, c journal.Change) error {
 // checkMove guards a branch that moves between two commits, or disappears.
 func (u *UndoTool) checkMove(ctx context.Context, c journal.Change, ref journal.Ref, current string) error {
 	if ref.After == "" && ref.Name == current && c.Head == nil {
-		return changed("branch %s is checked out", ref.Name)
+		// Only undoing the first commit may remove the checked out branch.
+		if len(c.Committed) == 0 {
+			return changed("branch %s is checked out", ref.Name)
+		}
+		return u.checkPushed(ctx, ref.Before)
 	}
 	if ref.Before == "" || ref.After == "" {
 		return nil
@@ -80,9 +84,13 @@ func (u *UndoTool) checkMove(ctx context.Context, c journal.Change, ref journal.
 	if err != nil || forward {
 		return err
 	}
-	pushed, err := u.repo.client.Pushed(ctx, ref.Before)
+	return u.checkPushed(ctx, ref.Before)
+}
+
+func (u *UndoTool) checkPushed(ctx context.Context, sha string) error {
+	pushed, err := u.repo.client.Pushed(ctx, sha)
 	if err == nil && pushed {
-		return pushedError{sha: ref.Before}
+		return pushedError{sha: sha}
 	}
 	return err
 }

@@ -285,3 +285,16 @@ func TestUndoPreviewShowsDiffAndMasks(t *testing.T) {
 	assert.True(t, tool.RequiresExplicitApproval(undo, json.RawMessage(`{"action":"undo"}`)))
 	assert.False(t, tool.NeedsConfirmation(undo, json.RawMessage(`{"action":"list"}`)))
 }
+
+func TestUndoFirstCommit(t *testing.T) {
+	r := setupUndo(t)
+	git(t, r.root, "update-ref", "-d", "HEAD")
+	before := git(t, r.root, "ls-files", "-s")
+	r.ok("git_commit", `{"message":"feat: first"}`)
+	head := git(t, r.root, "rev-parse", "HEAD")
+	r.undo()
+	assert.Empty(t, git(t, r.root, "for-each-ref", "refs/heads"))
+	assert.Equal(t, before, git(t, r.root, "ls-files", "-s"))
+	r.redo()
+	assert.Equal(t, head, git(t, r.root, "rev-parse", "HEAD"))
+}
