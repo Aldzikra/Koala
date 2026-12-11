@@ -10,10 +10,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - An action journal, the `undo` tool, `/undo`, `/redo` and `koala undo`.
+- Pull request review: the `pr_review` tool, `/review`, inline comments checked
+  against the diff, and a submit card that is always shown (`review.signature`).
+- A sidebar notice when pull requests are waiting for your review.
 
 ### Changed
 
 - The sidebar CONTEXT section shows `undo N · /undo` instead of `backups N`.
+
+### Fixed
+
+- The plain chat no longer skips the confirmation of merges and comments after
+  "allow all".
 
 ## [1.3.0] - 2026-12-10
 

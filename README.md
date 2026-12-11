@@ -36,6 +36,7 @@
 - **Secret protection:** audits the repository for secrets, blocks commits that would leak one, reminds you in the sidebar, and installs a pre-commit hook.
 - **Branch cleanup:** deletes a branch, remote and local, once its pull request is merged.
 - **Undo:** `/undo` reverts what Koala did (staging, commits, branches, stashes, file edits) after checking nothing changed since.
+- **PR review:** `/review` reads a pull request, drafts inline comments checked against the diff, and posts them only after you approve.
 - **Live status:** the sidebar follows the working tree and the Git index as files change.
 - **Any provider:** Gemini, OpenAI, Claude, OpenRouter, Groq, DeepSeek, Mistral, Grok, local Ollama, or any OpenAI-compatible server.
 - **Set up once:** enter an API key one time and use it in every project; switch provider or model mid-chat.
@@ -286,6 +287,7 @@ The split layout uses the terminal's alternate screen, so scroll the conversatio
 | `koala security [--history] [--json] [--staged]` | – | Audit the repository; exit status 1 on a critical finding |
 | `koala security hook install [--force]` | – | Add a pre-commit hook that runs `koala security --staged` |
 | `koala security hook uninstall` | – | Remove that hook, only if Koala wrote it |
+| – | `/review [number]` | Review a pull request and submit it after approval |
 | – | `/cleanup [branch\|--all]` | Delete branches whose pull request is merged |
 | – | `/undo [list\|<id>] [revert]` | Undo the last action or a chosen one, after approval |
 | – | `/redo` | Reapply the last undo |
@@ -295,6 +297,14 @@ The split layout uses the terminal's alternate screen, so scroll the conversatio
 | – | `/help`, `/exit` | Help, leave |
 
 Useful flags: `--file path` adds a file as context, `--layout auto|split|inline` chooses the interface, and `--provider` and `--model` apply to a single run.
+
+## Pull request review
+
+`/review [number]` (default: the current branch's pull request) reads the description, changed files, diff and CI checks through `gh`. The head commit is fetched and read with `git show`; nothing is checked out. Secrets are masked before anything reaches the model.
+
+Lockfiles, generated, vendored, minified and binary files are only listed. A diff above 3000 changed lines is split into batches, riskiest files first, and the files left out are named.
+
+Every inline comment must point at a line in the diff. The submit card always appears, even in "allow all": `y` submit, `e` send it back with an instruction, `c` change the event, `n` cancel. `APPROVE` needs your explicit request, and GitHub refuses it on your own pull request. `review.signature: true` adds "reviewed with koala" to inline comments. A submitted review cannot be undone from Koala.
 
 ## Undo
 
