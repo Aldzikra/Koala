@@ -176,6 +176,7 @@ If you installed with a custom `PREFIX`, pass the same one. Settings, saved keys
 | The provider rejects the key | Check `koala auth status`; an environment variable may override the saved key |
 | It chats but never edits files | Choose a model with tool calling: `koala model` |
 | `tab` moves focus in VS Code | Press `ctrl+m` to turn off "Tab Key Moves Focus" |
+| The screen is scrambled after a dev server printed logs | Run logging servers in another terminal, or redirect their output to a file; press `ctrl+l` to redraw |
 
 ### 2. Connect a provider
 
@@ -422,13 +423,13 @@ Priority, highest first: flags → environment → `~/.koala/config.yaml` → de
 | `KOALA_ENV_FILE` | – | Env file to load, for development |
 
 For Gemini, `GEMINI_API_KEY` and `GOOGLE_API_KEY` also override the saved key.
-The same settings are available in the config file as `ui.status_lang`, `ui.layout`, `ui.watch`, `ui.watch_debounce` and `ui.watch_poll`.
+The same settings are available in the config file as `ui.status_lang`, `ui.layout`, `ui.watch`, `ui.watch_debounce`, `ui.watch_poll` and `ui.repaint_interval`.
 
 Other settings in the config file:
 
 | Key | Default | Description |
 |---|---|---|
-| `ui.watch`, `ui.watch_debounce`, `ui.watch_poll` | `true`, `300ms`, `2s` | Live sidebar |
+| `ui.watch`, `ui.watch_debounce`, `ui.watch_poll`, `ui.repaint_interval` | `true`, `300ms`, `2s`, `2s` | Live sidebar and screen repaint |
 | `github.enabled`, `github.poll_checks`, `github.default_merge`, `github.require_confirm_merge` | `true`, `60s`, `squash`, `true` | GitHub integration |
 | `checks.test`, `checks.lint`, `checks.build`, `checks.timeout` | empty, `10m` | The only commands `run_checks` may run |
 | `refactor.limits.file`, `.function`, `.complexity`, `.nesting`, `.params` | 400, 60, 15, 4, 5 | `code_inspect` thresholds |
@@ -447,6 +448,8 @@ Shared model settings live under `llm.*` (or the `KOALA_LLM_*` variables above).
 `ui.layout: auto` uses the split layout on a terminal at least 100 columns wide and the inline layout otherwise. `split` always uses the alternate screen, and `inline` keeps the conversation in your normal scrollback. One-shot runs (`koala "message"`) are always inline. If `split` is requested without a terminal, Koala falls back to inline with one warning. Narrowing a split terminal below 100 columns hides the sidebar but keeps the alternate screen.
 
 `ui.watch: true` keeps the sidebar live: Koala watches the working tree and the Git index, so edits, external `git add` calls and branch switches show up without waiting for the next turn. Events are debounced by `ui.watch_debounce`. If the operating system runs out of file watches, Koala falls back to polling status every `ui.watch_poll` and logs one info line. Set `ui.watch: false` to refresh only at startup and after Git tools. One-shot runs do not start a watcher.
+
+`ui.repaint_interval: 2s` redraws the whole TUI when the content changed, so output from another program that scribbles over the screen is repaired. Set it to `0` to disable the periodic repaint; `ctrl+l` always redraws on demand. A resize, returning focus to the terminal and closing a permission card also repaint immediately.
 
 ### Refactor and docs
 

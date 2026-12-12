@@ -82,3 +82,6 @@ ui:
   watch: true
   watch_debounce: 300ms
   watch_poll: 2s
+  # repaint_interval redraws the screen when the content changed. 0 disables
+  # the periodic repaint; ctrl+l always redraws.
+  repaint_interval: 2s

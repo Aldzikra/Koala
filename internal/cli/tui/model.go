@@ -33,6 +33,7 @@ type (
 	eventMsg          struct{ event assistant.Event }
 	turnEndMsg        struct{ err error }
 	tickMsg           struct{}
+	repaintMsg        struct{}
 	filesMsg          []string
 	settingsMsg       struct{ err error }
 	gitSnapshotMsg    struct{ snapshot gitSnapshot }
@@ -115,6 +116,13 @@ type turnState struct {
 	inlineRaw strings.Builder
 }
 
+// repaintState remembers what was last painted so the periodic full repaint
+// only runs when the content changed.
+type repaintState struct {
+	lastView    string
+	noticeShown bool
+}
+
 // splitState is everything only the split layout needs.
 type splitState struct {
 	enabled       bool
@@ -161,6 +169,7 @@ type model struct {
 	menu          menuState
 	search        searchState
 	turn          turnState
+	repaint       repaintState
 	git           gitSnapshot
 	reload        gitReload
 	watch         <-chan struct{}
@@ -212,7 +221,36 @@ func newModel(ctx context.Context, application *app.App, opts Options, print fun
 }
 func (m *model) Init() tea.Cmd {
 	return tea.Batch(textarea.Blink, m.loadFiles, m.loadGit(), m.loadGitHub(), m.loadSecurity(),
-		m.watchIgnores(), m.securityPoll(), waitRepo(m.watch))
+		m.watchIgnores(), m.securityPoll(), waitRepo(m.watch), m.repaintTick())
+}
+
+// repaintInterval reads ui.repaint_interval. Zero disables the periodic
+// repaint; a model built without configuration behaves as if it were off.
+func (m *model) repaintInterval() time.Duration {
+	if m.app == nil || m.app.Cfg == nil {
+		return 0
+	}
+	interval := m.app.Cfg.UI.RepaintInterval
+	if interval < 0 {
+		return 0
+	}
+	return interval
+}
+
+// repaintTick schedules the next periodic repaint, or does nothing when the
+// interval is disabled.
+func (m *model) repaintTick() tea.Cmd {
+	interval := m.repaintInterval()
+	if interval <= 0 {
+		return nil
+	}
+	return tea.Tick(interval, func(time.Time) tea.Msg { return repaintMsg{} })
+}
+
+// repaintNow forces a full redraw and remembers the frame that was painted.
+func (m *model) repaintNow() tea.Cmd {
+	m.repaint.lastView = m.View()
+	return tea.ClearScreen
 }
 
 func (m *model) loadFiles() tea.Msg {

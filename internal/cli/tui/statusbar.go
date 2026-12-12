@@ -151,7 +151,7 @@ func (m *model) splitFooter() []string {
 		}
 		return out
 	}
-	left := theme.Styles.Fur.Render("  ? help · / commands · @ files · shift+tab mode · ctrl+b sidebar")
+	left := theme.Styles.Fur.Render("  ? help · / commands · @ files · shift+tab mode · ctrl+b sidebar · ctrl+l redraw")
 	if m.editor.hint == "" {
 		return []string{left}
 	}

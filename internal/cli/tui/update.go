@@ -16,7 +16,11 @@ func (m *model) Update(msg tea.Msg) (tea.Model, tea.Cmd) {
 	case tea.WindowSizeMsg:
 		m.width, m.height = msg.Width, msg.Height
 		m.resize()
-		return m, nil
+		return m, m.repaintNow()
+	case tea.FocusMsg:
+		return m, m.repaintNow()
+	case repaintMsg:
+		return m, m.handleRepaint()
 	case tickMsg:
 		return m, m.handleTick()
 	case turnMsg:
@@ -58,6 +62,30 @@ func (m *model) finishGitSnapshot(snapshot gitSnapshot) tea.Cmd {
 	}
 	if changed {
 		cmds = append(cmds, highlightTick())
+	}
+	return tea.Batch(cmds...)
+}
+
+// handleRepaint redraws when the content changed or the spinner advanced.
+// The notice is printed only once, the first time a periodic repaint actually
+// recovers the screen.
+func (m *model) handleRepaint() tea.Cmd {
+	next := m.repaintTick()
+	view := m.View()
+	if view == m.repaint.lastView && !m.working() {
+		return next
+	}
+	m.repaint.lastView = view
+	cmds := []tea.Cmd{tea.ClearScreen}
+	if !m.repaint.noticeShown {
+		m.repaint.noticeShown = true
+		m.emit(theme.Styles.Fur.Render(
+			"screen was overwritten by another program; run background servers in another terminal (ctrl+l redraws)"))
+		// The transcript notice changes the split view; remember that frame.
+		m.repaint.lastView = m.View()
+	}
+	if next != nil {
+		cmds = append(cmds, next)
 	}
 	return tea.Batch(cmds...)
 }

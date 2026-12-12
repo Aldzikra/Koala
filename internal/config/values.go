@@ -52,6 +52,7 @@ var knownKeys = map[string]bool{
 	"ui.watch":                     true,
 	"ui.watch_debounce":            true,
 	"ui.watch_poll":                true,
+	"ui.repaint_interval":          true,
 	"repo_root":                    true,
 }
 
@@ -229,6 +230,8 @@ func (c Config) uiValue(key string) (any, bool) {
 		return c.UI.WatchDebounce.String(), true
 	case "ui.watch_poll":
 		return c.UI.WatchPoll.String(), true
+	case "ui.repaint_interval":
+		return c.UI.RepaintInterval.String(), true
 	case "repo_root":
 		return c.RepoRoot, true
 	default:

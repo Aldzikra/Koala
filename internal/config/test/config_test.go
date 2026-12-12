@@ -27,6 +27,7 @@ func isolateHome(t *testing.T) string {
 		"KOALA_LLM_TIMEOUT", "KOALA_LLM_MAX_RETRIES", "KOALA_LLM_TEMPERATURE", "KOALA_LLM_MAX_OUTPUT_TOKENS",
 		"KOALA_LOG_LEVEL", "KOALA_HTTP_ADDR", "KOALA_REPO_ROOT", "KOALA_PROMPTS_DIR", "KOALA_DB_PATH",
 		"KOALA_GITHUB_ENABLED", "KOALA_GITHUB_POLL_CHECKS", "KOALA_GITHUB_DEFAULT_MERGE", "KOALA_GITHUB_REQUIRE_CONFIRM_MERGE",
+		"KOALA_UI_REPAINT_INTERVAL",
 	} {
 		t.Setenv(key, "")
 	}
@@ -67,6 +68,7 @@ func TestLoadDefaults(t *testing.T) {
 	assert.True(t, cfg.UI.Watch)
 	assert.Equal(t, 300*time.Millisecond, cfg.UI.WatchDebounce)
 	assert.Equal(t, 2*time.Second, cfg.UI.WatchPoll)
+	assert.Equal(t, 2*time.Second, cfg.UI.RepaintInterval)
 }
 
 func TestLoadPrecedence(t *testing.T) {
@@ -222,11 +224,17 @@ func TestUIWatchSettings(t *testing.T) {
 	t.Setenv("KOALA_UI_WATCH", "false")
 	t.Setenv("KOALA_UI_WATCH_DEBOUNCE", "150ms")
 	t.Setenv("KOALA_UI_WATCH_POLL", "5s")
+	t.Setenv("KOALA_UI_REPAINT_INTERVAL", "0s")
 
 	cfg := load(t, config.Options{})
 	assert.False(t, cfg.UI.Watch)
 	assert.Equal(t, 150*time.Millisecond, cfg.UI.WatchDebounce)
 	assert.Equal(t, 5*time.Second, cfg.UI.WatchPoll)
+	assert.Zero(t, cfg.UI.RepaintInterval, "zero disables the periodic repaint")
+
+	value, ok := cfg.Value("ui.repaint_interval")
+	require.True(t, ok)
+	assert.Equal(t, "0s", value)
 }
 
 func TestGitHubConfig(t *testing.T) {
@@ -239,6 +247,7 @@ func TestGitHubConfig(t *testing.T) {
 	assert.False(t, cfg.GitHub.Enabled)
 	assert.Equal(t, 15*time.Second, cfg.GitHub.PollChecks)
 	assert.Equal(t, "rebase", cfg.GitHub.DefaultMerge)
+
 
 	value, ok := cfg.Value("github.poll_checks")
 	require.True(t, ok)

@@ -96,7 +96,7 @@ func (m *model) answer(choice int) tea.Cmd {
 	case 3:
 		m.dialog = d
 		m.interrupt()
-		return m.wait()
+		return tea.Batch(tea.ClearScreen, m.wait())
 	}
 	m.turn.status.Restore(time.Now())
 	m.turn.pendingCmd = ""
@@ -105,7 +105,7 @@ func (m *model) answer(choice int) tea.Cmd {
 		m.syncViewport()
 	}
 	d.req.Reply <- true
-	return m.wait()
+	return tea.Batch(tea.ClearScreen, m.wait())
 }
 
 func (m *model) dialogKey(msg tea.KeyMsg) tea.Cmd {

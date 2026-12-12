@@ -38,6 +38,7 @@ func Run(ctx context.Context, application *app.App, opts Options, options ...tea
 	}
 	welcome = contextFilesNotice(welcome, application.Files)
 
+	options = append(options, tea.WithReportFocus())
 	if m.split.enabled {
 		options = append(options, tea.WithAltScreen(), tea.WithMouseCellMotion())
 	}

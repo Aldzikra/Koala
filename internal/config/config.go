@@ -21,6 +21,9 @@ const (
 
 	defaultWatchDebounce = 300 * time.Millisecond
 	defaultWatchPoll     = 2 * time.Second
+	// DefaultRepaintInterval is how often the TUI fully redraws when the
+	// content changed. Zero disables the periodic repaint.
+	DefaultRepaintInterval = 2 * time.Second
 )
 
 // APIKeyEnv lists the environment variables that can hold the API key, in
@@ -67,6 +70,9 @@ type UIConfig struct {
 	WatchDebounce time.Duration `mapstructure:"watch_debounce" json:"watch_debounce"`
 	// WatchPoll is the polling interval used when fsnotify is unavailable.
 	WatchPoll time.Duration `mapstructure:"watch_poll" json:"watch_poll"`
+	// RepaintInterval is how often the TUI fully redraws when the content
+	// changed. Zero disables the periodic repaint.
+	RepaintInterval time.Duration `mapstructure:"repaint_interval" json:"repaint_interval"`
 }
 
 // GitConfig controls what the advanced git tool may do. Destructive actions
@@ -212,6 +218,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("ui.watch", true)
 	v.SetDefault("ui.watch_debounce", defaultWatchDebounce)
 	v.SetDefault("ui.watch_poll", defaultWatchPoll)
+	v.SetDefault("ui.repaint_interval", DefaultRepaintInterval)
 	v.SetDefault("repo_root", ".")
 }
 
@@ -246,6 +253,7 @@ func bindEnv(v *viper.Viper) {
 		"github.poll_checks":           {"KOALA_GITHUB_POLL_CHECKS"},
 		"github.default_merge":         {"KOALA_GITHUB_DEFAULT_MERGE"},
 		"github.require_confirm_merge": {"KOALA_GITHUB_REQUIRE_CONFIRM_MERGE"},
+		"ui.repaint_interval":          {"KOALA_UI_REPAINT_INTERVAL"},
 		"review.signature":             {"KOALA_REVIEW_SIGNATURE"},
 		"checks.test":                  {"KOALA_CHECKS_TEST"},
 		"checks.lint":                  {"KOALA_CHECKS_LINT"},
