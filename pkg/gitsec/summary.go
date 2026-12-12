@@ -1,6 +1,9 @@
 package gitsec
 
-import "strconv"
+import (
+	"strconv"
+	"strings"
+)
 
 // Location is "path" or "path:line".
 func (f Finding) Location() string {
@@ -18,10 +21,13 @@ func (f Finding) Summary() string {
 	case TrackedSecretFile:
 		return f.Path + " is tracked"
 	case SecretInStaged:
-		return "secret staged in " + f.Location()
+		return "secret staged: " + f.Location()
 	case SecretInHistory:
 		return "secret in history: " + f.Path
 	case GitignoreMissing:
+		if detail, ok := strings.CutPrefix(f.Detail, "missing: "); ok && detail != "" {
+			return ".gitignore missing: " + detail
+		}
 		return ".gitignore missing entries"
 	case RemoteURLAuth:
 		return "credential in remote URL"

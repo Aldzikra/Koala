@@ -2,6 +2,7 @@ package tui
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -32,7 +33,7 @@ func TestSecuritySectionAndStatusSegment(t *testing.T) {
 		{Kind: gitsec.ConfigAuth, Severity: gitsec.Warning},
 	}})
 	view := ansi.Strip(m.View())
-	for _, want := range []string{"SECURITY", "! .env not ignored", "! secret staged in", "config.go:12", "/security to fix", "! 4"} {
+	for _, want := range []string{"SECURITY", "! .env not ignored", "! secret staged:", "config.go:12", "/security to fix", "! 4"} {
 		assert.Contains(t, view, want)
 	}
 	assert.NotContains(t, view, "git config", "only three findings are listed")
@@ -103,9 +104,65 @@ func TestSidebarSectionOrder(t *testing.T) {
 	state := sidebarState{security: []gitsec.Finding{{Kind: gitsec.GitignoreMissing, Severity: gitsec.Warning}}}
 	text := ansi.Strip(strings.Join(sidebarSections(state, gitSnapshot{isRepo: true, branch: "main"}, assistant.Usage{}, 30, time.Time{}), "\n"))
 	last := -1
-	for _, header := range []string{"SECURITY", "BRANCH", "CHANGES", "PR\n", "PLAN", "CONTEXT"} {
+	for _, header := range []string{"BRANCH", "CHANGES", "PR\n", "PLAN", "CONTEXT", "SECURITY"} {
 		at := strings.Index(text, header)
 		assert.Greater(t, at, last, header)
 		last = at
 	}
+}
+
+func TestSecurityStaleAndFoldedReminder(t *testing.T) {
+	now := time.Unix(1000, 0)
+	state := sidebarState{audit: auditThrottle{stale: true, lastSuccess: now.Add(-2 * time.Minute)}}
+	text := ansi.Strip(strings.Join(sidebarSections(state, gitSnapshot{isRepo: true, branch: "main"}, assistant.Usage{}, 30, now), "\n"))
+	assert.Contains(t, text, "SECURITY")
+	assert.Contains(t, text, "last checked 2m ago")
+	assert.Contains(t, text, "/security to recheck")
+
+	withFindings := state
+	withFindings.security = []gitsec.Finding{{Kind: gitsec.UnignoredSecretFile, Severity: gitsec.Critical, Path: ".env"}}
+	folded := ansi.Strip(renderSidebarAt(withFindings, gitSnapshot{isRepo: true, branch: "main"}, assistant.Usage{}, 40, 6, now))
+	assert.Contains(t, folded, "! 1 security issue(s) · /security")
+}
+
+func TestSecurityFailureKeepsFindingsAndMarksStale(t *testing.T) {
+	m, _ := testModel()
+	m.split.enabled = true
+	m.Update(tea.WindowSizeMsg{Width: 120, Height: 40})
+	setNow(m, func() time.Time { return time.Unix(1000, 0) })
+	findings := []gitsec.Finding{{Kind: gitsec.UnignoredSecretFile, Severity: gitsec.Critical, Path: ".env"}}
+	m.Update(securityMsg{findings: findings, at: time.Unix(880, 0)})
+	assert.False(t, m.audit.stale)
+	assert.Contains(t, ansi.Strip(m.View()), "/security to fix")
+
+	m.Update(securityMsg{err: errors.New("git is busy")})
+	assert.True(t, m.audit.stale)
+	assert.True(t, m.audit.scheduled, "a retry is scheduled")
+	assert.Equal(t, findings, m.split.side.security, "the old findings stay visible")
+	view := ansi.Strip(m.View())
+	assert.Contains(t, view, "last checked 2m ago")
+	assert.Contains(t, view, "to recheck")
+	assert.NotContains(t, view, "/security to fix")
+}
+
+func TestIgnoreStampBypassesAuditThrottle(t *testing.T) {
+	root := t.TempDir()
+	path := filepath.Join(root, ".gitignore")
+	require.NoError(t, os.WriteFile(path, []byte("*.log\n"), 0o600))
+	first := ignoreStamp(root)
+
+	require.NoError(t, os.WriteFile(path, []byte("*.log\n*.tmp\n"), 0o600))
+	assert.NotEqual(t, first, ignoreStamp(root), "editing .gitignore changes the stamp")
+
+	m, _ := testModel()
+	m.app.Repo = repository.NewService(repository.Options{})
+	m.audit.stamp = first
+	assert.NotNil(t, m.applyIgnoreStamp(ignoreStamp(root)), "a changed stamp audits at once")
+
+	m.audit.stamp, m.audit.scheduled = "same", false
+	assert.NotNil(t, m.applyIgnoreStamp("same"), "an unchanged stamp still gets a throttled audit")
+	assert.True(t, m.audit.scheduled)
+	assert.Equal(t, "1m ago", securityAge(time.Unix(1000, 0), time.Unix(1060, 0)))
+	assert.Equal(t, "just now", securityAge(time.Unix(1000, 0), time.Unix(1030, 0)))
+	assert.Equal(t, "never", securityAge(time.Time{}, time.Unix(1000, 0)))
 }

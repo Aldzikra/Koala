@@ -83,13 +83,16 @@ func (m *model) handleSnapshotMsg(msg tea.Msg) (bool, tea.Cmd) {
 	case gitSnapshotMsg:
 		return true, m.finishGitSnapshot(msg.snapshot)
 	case repoChangedMsg:
-		return true, tea.Batch(m.loadGit(), m.auditThrottled(), waitRepo(m.watch))
+		return true, tea.Batch(m.loadGit(), m.watchIgnores(), waitRepo(m.watch))
+	case ignoreStampMsg:
+		return true, m.applyIgnoreStamp(msg.stamp)
 	case securityMsg:
-		m.split.side.security = msg.findings
-		return true, nil
+		return true, m.applySecurity(msg)
 	case securityDueMsg:
 		m.audit.scheduled = false
 		return true, m.loadSecurity()
+	case securityPollMsg:
+		return true, tea.Batch(m.loadSecurity(), m.securityPoll())
 	case highlightMsg:
 		return true, nil
 	case githubSnapshotMsg:
@@ -104,6 +107,22 @@ func (m *model) handleSnapshotMsg(msg tea.Msg) (bool, tea.Cmd) {
 		return true, m.loadGitHub()
 	}
 	return false, nil
+}
+
+// applySecurity stores a finished audit and keeps the last findings when it
+// failed, marking them stale until a retry succeeds.
+func (m *model) applySecurity(msg securityMsg) tea.Cmd {
+	if msg.err != nil {
+		m.audit.stale = true
+		m.split.side.audit = m.audit
+		return m.retrySecurity()
+	}
+	m.audit.stale = false
+	m.audit.scheduled = false
+	m.audit.lastSuccess = msg.at
+	m.split.side.audit = m.audit
+	m.split.side.security = msg.findings
+	return nil
 }
 
 func (m *model) applySettings(msg settingsMsg) tea.Cmd {

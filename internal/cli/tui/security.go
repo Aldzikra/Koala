@@ -19,10 +19,15 @@ const (
 	sidebarMaxFindings = 3
 )
 
-// auditThrottle spaces the background audits.
+// auditThrottle spaces the background audits and remembers whether the shown
+// findings are still trustworthy.
 type auditThrottle struct {
-	last      time.Time
-	scheduled bool
+	last        time.Time
+	lastSuccess time.Time
+	scheduled   bool
+	stale       bool
+	// stamp fingerprints the ignore files that can change a result.
+	stamp string
 }
 
 // loadSecurity runs a quick audit, without history, off the UI goroutine.
@@ -31,15 +36,16 @@ func (m *model) loadSecurity() tea.Cmd {
 		return nil
 	}
 	m.audit.last = m.currentTime()
+	at := m.audit.last
 	root, repo, allow := m.app.RepoRoot, m.app.Repo, m.app.Cfg.Security.AllowPaths
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, 20*time.Second)
 		defer cancel()
 		findings, err := toolpkg.SecurityAudit(ctx, root, repo, gitsec.Options{AllowPaths: allow})
 		if err != nil {
-			return nil // not a repository, or git is busy: keep what is shown
+			return securityMsg{err: err}
 		}
-		return securityMsg{findings: gitsec.Actionable(findings)}
+		return securityMsg{findings: gitsec.Actionable(findings), at: at}
 	}
 }
 
@@ -57,12 +63,13 @@ func (m *model) auditThrottled() tea.Cmd {
 	return tea.Tick(wait, func(time.Time) tea.Msg { return securityDueMsg{} })
 }
 
-func sidebarSecurity(add func(string), findings []gitsec.Finding, width int) {
-	if len(findings) == 0 {
+func sidebarSecurity(add func(string), blank func(), s sidebarState, width int, now time.Time) {
+	if len(s.security) == 0 && !s.audit.stale {
 		return
 	}
+	blank()
 	add(theme.Styles.DiffDel.Render("SECURITY"))
-	for _, f := range findings[:min(len(findings), sidebarMaxFindings)] {
+	for _, f := range s.security[:min(len(s.security), sidebarMaxFindings)] {
 		// A long path wraps under the marker instead of losing its line number.
 		wrapped := ansi.Wrap(render.Sanitize(f.Summary()), max(width-2, 10), "/")
 		for i, part := range strings.Split(wrapped, "\n") {
@@ -73,7 +80,35 @@ func sidebarSecurity(add func(string), findings []gitsec.Finding, width int) {
 			add(mark + theme.Styles.Text.Render(part))
 		}
 	}
+	if s.audit.stale {
+		hint := "last checked " + securityAge(s.audit.lastSuccess, now) + " · /security to recheck"
+		for _, line := range strings.Split(ansi.Wrap(hint, max(width, 10), " "), "\n") {
+			add(theme.Styles.Fur.Render(line))
+		}
+		return
+	}
 	add(theme.Styles.Fur.Render("/security to fix"))
+}
+
+// securityAge renders how old the last good audit is.
+func securityAge(last, now time.Time) string {
+	if last.IsZero() {
+		return "never"
+	}
+	elapsed := now.Sub(last)
+	if elapsed < 0 {
+		return "just now"
+	}
+	switch {
+	case elapsed < time.Minute:
+		return "just now"
+	case elapsed < time.Hour:
+		return itoa(int(elapsed.Minutes())) + "m ago"
+	case elapsed < 24*time.Hour:
+		return itoa(int(elapsed.Hours())) + "h ago"
+	default:
+		return itoa(int(elapsed.Hours()/24)) + "d ago"
+	}
 }
 
 func securitySegment(count int) barSegment {

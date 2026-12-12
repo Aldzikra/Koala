@@ -50,6 +50,18 @@ func (m *model) scrollSidebar(delta int) {
 }
 
 func (m *model) handleMouse(msg tea.MouseMsg) tea.Cmd {
+	if m.pager.active {
+		if msg.Action != tea.MouseActionPress {
+			return nil
+		}
+		switch msg.Button {
+		case tea.MouseButtonWheelUp:
+			m.scrollPager(-3)
+		case tea.MouseButtonWheelDown:
+			m.scrollPager(3)
+		}
+		return nil
+	}
 	if !m.split.enabled {
 		return nil
 	}

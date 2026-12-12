@@ -17,12 +17,51 @@ func (m *model) syncViewport() {
 	}
 	showSidebar := m.sidebarVisible()
 	width, height := SplitViewportSize(m.width, m.height, m.input.Height(), m.footerHeight(), showSidebar)
+	if m.pendingBar() {
+		height = max(height-1, 1)
+	}
 	m.split.viewport.Width, m.split.viewport.Height = width, height
 	content := m.splitContent(width)
-	m.split.viewport.SetContent(strings.Join(content, "\n"))
-	if m.split.autoScroll || m.dialog != nil {
-		m.split.viewport.GotoBottom()
+	m.split.cardEnd = -1
+	if m.dialog != nil {
+		tail := 0
+		if m.working() {
+			tail = 2 // the blank line and the status line after the card
+		}
+		m.split.cardEnd = len(content) - 1 - tail
 	}
+	m.split.viewport.SetContent(strings.Join(content, "\n"))
+	switch {
+	case m.split.autoScroll:
+		m.split.viewport.GotoBottom()
+		if m.dialog != nil {
+			m.split.dialogScrolled = m.dialog.opened
+		}
+	case m.dialog != nil && !m.split.dialogScrolled.Equal(m.dialog.opened):
+		// A newly opened card gets one scroll to the bottom, then the user's
+		// own scroll position is left alone.
+		m.split.viewport.GotoBottom()
+		m.split.dialogScrolled = m.dialog.opened
+	}
+}
+
+// cardVisible reports whether the open card's last line is inside the viewport.
+func (m *model) cardVisible() bool {
+	if m.split.cardEnd < 0 {
+		return true
+	}
+	top := m.split.viewport.YOffset
+	return m.split.cardEnd >= top && m.split.cardEnd < top+m.split.viewport.Height
+}
+
+// pendingBar reports whether the fixed reminder belongs under the viewport.
+func (m *model) pendingBar() bool {
+	return m.dialog != nil && !m.cardVisible()
+}
+
+func (m *model) pendingBarLine() string {
+	label := " permission pending · y allow · n deny · end to show card"
+	return theme.Styles.Ear.Render(ansi.Truncate(label, max(m.width-1, 10), "…"))
 }
 
 func (m *model) splitContent(width int) []string {
@@ -60,6 +99,9 @@ func (m *model) viewSplit() string {
 		convWidth -= sidebarWidth
 	}
 	middle := m.middleHeight()
+	if m.pendingBar() {
+		middle = max(middle-1, 3)
+	}
 	viewportHeight := middle - 2
 
 	// Every region is a rounded box. Nothing paints a background: inner
@@ -80,6 +122,9 @@ func (m *model) viewSplit() string {
 	input := m.splitInput()
 	footer := m.splitFooter()
 	out := []string{m.splitStatusBar(), body}
+	if m.pendingBar() {
+		out = append(out, m.pendingBarLine())
+	}
 	out = append(out, input...)
 	out = append(out, footer...)
 	return fitHeight(strings.Join(out, "\n"), m.height)

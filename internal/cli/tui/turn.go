@@ -30,6 +30,7 @@ func (m *model) begin(start func(context.Context) (<-chan assistant.Event, error
 	m.turn.turns++
 	m.clearFinishedPlan()
 	m.split.answerRaw.Reset()
+	m.turn.inlineRaw.Reset()
 	m.turn.started = time.Now()
 	m.turn.status.Set(phaseThinking, m.turn.started)
 	m.turn.md = render.NewMarkdown(m.width)
@@ -118,6 +119,10 @@ func (m *model) handleToolResult(event assistant.Event) tea.Cmd {
 	}
 	if needsGitHubRefresh(event.Tool) {
 		cmds = append(cmds, m.loadGitHub())
+	}
+	if event.Tool == "security_check" {
+		// A scan, a .gitignore fix, and untrack all change what is shown.
+		cmds = append(cmds, m.loadSecurity())
 	}
 	if len(cmds) == 0 {
 		return m.wait()

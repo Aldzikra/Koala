@@ -43,25 +43,33 @@ type sidebarState struct {
 	offset int
 	// security holds the open findings, worst first.
 	security []gitsec.Finding
+	// audit records whether those findings are still current.
+	audit auditThrottle
 }
 
 var splitCommitPattern = regexp.MustCompile(`^\d+\.\s+(.+)$`)
 
-// renderSidebar lays out SECURITY, BRANCH, CHANGES, PR, PLAN and CONTEXT for the given
-// content width and height. Height includes the section padding, so callers
-// pass the visible text height. It only reads state.
+// renderSidebar lays out BRANCH, CHANGES, CONFLICT, PR, PLAN, CONTEXT and
+// SECURITY for the given content width and height. Height includes the section
+// padding, so callers pass the visible text height. It only reads state.
 func renderSidebar(s sidebarState, git gitSnapshot, usage assistant.Usage, width, height int) string {
 	return renderSidebarAt(s, git, usage, width, height, time.Time{})
 }
 
 func renderSidebarAt(s sidebarState, git gitSnapshot, usage assistant.Usage, width, height int, now time.Time) string {
-	lines := sidebarSections(s, git, usage, width, now)
+	lines, securityStart, securityEnd := sidebarSectionsAt(s, git, usage, width, now)
 	height = max(height, 0)
 
 	offset := clamp(s.offset, 0, max(len(lines)-height, 0))
 	visible := lines[offset:]
 	if len(visible) > height {
 		visible = visible[:height]
+	}
+	// Keep a reminder on the last visible line when the SECURITY section fell
+	// below the fold.
+	if securityEnd > securityStart && len(visible) > 0 &&
+		(securityEnd <= offset || securityStart >= offset+len(visible)) {
+		visible[len(visible)-1] = securityFoldLine(len(s.security))
 	}
 	for len(visible) < height {
 		visible = append(visible, "")
@@ -72,7 +80,19 @@ func renderSidebarAt(s sidebarState, git gitSnapshot, usage assistant.Usage, wid
 	return strings.Join(visible, "\n")
 }
 
+func securityFoldLine(count int) string {
+	if count == 0 {
+		return theme.Styles.Fur.Render("security check stale · /security")
+	}
+	return theme.Styles.DiffDel.Render("! " + itoa(count) + " security issue(s) · /security")
+}
+
 func sidebarSections(s sidebarState, git gitSnapshot, usage assistant.Usage, width int, now time.Time) []string {
+	lines, _, _ := sidebarSectionsAt(s, git, usage, width, now)
+	return lines
+}
+
+func sidebarSectionsAt(s sidebarState, git gitSnapshot, usage assistant.Usage, width int, now time.Time) ([]string, int, int) {
 	var lines []string
 	add := func(line string) { lines = append(lines, line) }
 	// Sections are separated by a thin rule inside the sidebar box.
@@ -83,15 +103,15 @@ func sidebarSections(s sidebarState, git gitSnapshot, usage assistant.Usage, wid
 		}
 	}
 
-	sidebarSecurity(add, s.security, width)
-	sidebarConflict(add, blank, git.conflict)
-	blank()
 	sidebarBranch(add, git)
 	sidebarChanges(add, blank, git, width, now)
+	sidebarConflict(add, blank, git.conflict)
 	sidebarGitHub(add, blank, s.github, width)
 	sidebarPlan(add, blank, s)
 	sidebarContext(add, blank, git, usage)
-	return lines
+	securityStart := len(lines)
+	sidebarSecurity(add, blank, s, width, now)
+	return lines, securityStart, len(lines)
 }
 
 func sidebarBranch(add func(string), git gitSnapshot) {

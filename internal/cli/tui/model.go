@@ -40,9 +40,15 @@ type (
 	githubPollMsg     struct{}
 	repoChangedMsg    struct{}
 	highlightMsg      struct{}
-	securityMsg       struct{ findings []gitsec.Finding }
-	securityDueMsg    struct{}
-	turnMsg           struct {
+	securityMsg       struct {
+		findings []gitsec.Finding
+		at       time.Time
+		err      error
+	}
+	securityDueMsg  struct{}
+	securityPollMsg struct{}
+	ignoreStampMsg  struct{ stamp string }
+	turnMsg         struct {
 		events <-chan assistant.Event
 		err    error
 	}
@@ -104,6 +110,9 @@ type turnState struct {
 	usage       assistant.Usage
 	status      *statusPicker
 	turns       int
+	// inlineRaw is the current turn's printed output, so the inline pager can
+	// show it without a viewport.
+	inlineRaw strings.Builder
 }
 
 // splitState is everything only the split layout needs.
@@ -119,6 +128,11 @@ type splitState struct {
 	lastRendered  string
 	clipboard     clipboardWriter
 	pendingAction string
+	// cardEnd is the last content line of the open permission card, or -1.
+	cardEnd int
+	// dialogScrolled is the opened time of the dialog already brought into
+	// view, so later renders leave the user's scroll alone.
+	dialogScrolled time.Time
 }
 
 // Options configures the interactive session.
@@ -142,6 +156,7 @@ type model struct {
 	input         textarea.Model
 	perm          permissions
 	dialog        *dialog
+	pager         pagerState
 	editor        editorState
 	menu          menuState
 	search        searchState
@@ -196,7 +211,8 @@ func newModel(ctx context.Context, application *app.App, opts Options, print fun
 	return m
 }
 func (m *model) Init() tea.Cmd {
-	return tea.Batch(textarea.Blink, m.loadFiles, m.loadGit(), m.loadGitHub(), m.loadSecurity(), waitRepo(m.watch))
+	return tea.Batch(textarea.Blink, m.loadFiles, m.loadGit(), m.loadGitHub(), m.loadSecurity(),
+		m.watchIgnores(), m.securityPoll(), waitRepo(m.watch))
 }
 
 func (m *model) loadFiles() tea.Msg {

@@ -144,16 +144,37 @@ func (m *model) previewWidth(tool string) int {
 	return max(min(width, 96), 40) - 6
 }
 
-// dialogHeight is how many preview lines a card shows at once, leaving room
-// for the options and the screen around them.
-func (m *model) dialogHeight() int { return max(m.height-18, 4) }
+// scrollDialogPreview moves the preview window inside a long card. PgUp and
+// PgDn scroll the transcript instead.
+func (m *model) scrollDialogPreview(direction int) {
+	d := m.dialog
+	step := m.dialogHeight()
+	if direction < 0 {
+		d.scroll = max(d.scroll-step, 0)
+		return
+	}
+	d.scroll = min(d.scroll+step, max(len(d.preview)-step, 0))
+}
 
-// dialogPreview windows a long card; other dialogs show everything.
+// dialogHeight is how many preview lines a card shows at once, leaving room
+// for the card frame and its options. In split mode it follows the viewport,
+// so the options stay pinned at the bottom of the screen.
+func (m *model) dialogHeight() int {
+	if m.split.enabled {
+		_, height := SplitViewportSize(m.width, m.height, m.input.Height(), m.footerHeight(), m.sidebarVisible())
+		if m.pendingBar() {
+			height = max(height-1, 1)
+		}
+		return max(height-(6+len(m.options())), 4)
+	}
+	return max(m.height-18, 4)
+}
+
+// dialogPreview windows a long preview so the card, including its options,
+// stays inside the viewport. The options follow this window, which makes them
+// sticky at the bottom of the card.
 func (m *model) dialogPreview() []string {
 	d := m.dialog
-	if !isCard(d.req.Tool) {
-		return d.preview
-	}
 	height := m.dialogHeight()
 	var out []string
 	if len(d.preview) <= height {
@@ -161,7 +182,7 @@ func (m *model) dialogPreview() []string {
 	} else {
 		start := min(d.scroll, len(d.preview)-height)
 		out = append(out, d.preview[start:start+height]...)
-		out = append(out, theme.Styles.Honey.Render("lines "+itoa(start+1)+"-"+itoa(start+height)+" of "+itoa(len(d.preview))+" · pgup/pgdn"))
+		out = append(out, theme.Styles.Honey.Render("lines "+itoa(start+1)+"-"+itoa(start+height)+" of "+itoa(len(d.preview))+" · ctrl+u/ctrl+d"))
 	}
 	if d.editing {
 		out = append(out, "", theme.Styles.Honey.Render("what should change? enter to send, esc to go back"), "> "+d.confirmInput+"▏")
