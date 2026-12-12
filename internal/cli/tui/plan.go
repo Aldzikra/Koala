@@ -12,6 +12,7 @@ import (
 // --- plan ---------------------------------------------------------------
 
 func (m *model) planCall(tool string, args json.RawMessage) {
+	m.rememberPlanArgs(args)
 	action := m.beginAction(tool, args)
 	m.planGitCall(tool, action)
 	m.planRefactorCall(tool)
@@ -48,19 +49,42 @@ func (m *model) planGitCall(tool, action string) {
 		case "analyze_diff":
 			m.setPlan("analyze diff", planNow)
 		case "semantic_commit":
-			m.markFirstNow("commit ")
+			if m.hasPRPlan() {
+				m.finishPrefix("create branch", planDone)
+				m.markFirstNow("commit")
+			} else {
+				m.markFirstNow("commit ")
+			}
+		}
+	case "git_switch":
+		if planArgBool(m.split.pendingArgs, "create") {
+			m.startPRPlan(m.planBase(m.split.pendingArgs))
+			m.markFirstNow("create branch")
 		}
 	case "git_commit":
-		m.markFirstNow("commit ")
+		if m.hasPRPlan() {
+			m.finishPrefix("create branch", planDone)
+			m.markFirstNow("commit")
+		} else {
+			m.markFirstNow("commit ")
+		}
 	case "git_push":
-		m.markFirstNow("push ")
+		if m.hasPRPlan() {
+			m.finishPrefix("create branch", planDone)
+			m.finishPrefix("commit", planDone)
+			m.markFirstNow("push ")
+		} else {
+			m.markFirstNow("push ")
+		}
 	case "github_ops":
 		switch action {
 		case "pr_create":
-			if branch := render.Sanitize(m.git.branch); branch != "" && branch != "(detached)" {
-				m.setPlan("push "+branch, planTodo)
-			}
-			m.setPlan("open PR", planNow)
+			m.startPRPlan(m.planBase(m.split.pendingArgs))
+			m.setPRPlanBranch(m.planBranch(m.split.pendingArgs))
+			m.finishPrefix("create branch", planDone)
+			m.finishPrefix("commit", planDone)
+			m.markFirstNow("push ")
+			m.markFirstNow("open PR")
 		case "run_wait":
 			m.setPlan("wait for checks", planNow)
 		}
@@ -114,15 +138,19 @@ func (m *model) planGitResult(tool, action string, failed bool) {
 		case "analyze_diff":
 			m.setState("analyze diff", resultState(failed))
 		case "semantic_commit":
-			m.finishFirstNow("commit ", resultState(failed))
+			m.finishFirstNow("commit", resultState(failed))
 		}
+	case "git_switch":
+		m.finishFirstNow("create branch", resultState(failed))
 	case "git_commit":
-		m.finishFirstNow("commit ", resultState(failed))
+		m.finishFirstNow("commit", resultState(failed))
 	case "git_push":
 		m.finishFirstNow("push ", resultState(failed))
 	case "github_ops":
 		switch action {
 		case "pr_create":
+			m.finishPrefix("create branch", resultState(failed))
+			m.finishPrefix("commit", resultState(failed))
 			m.finishPrefix("push ", resultState(failed))
 			m.finishFirstNow("open PR", resultState(failed))
 		case "run_wait":

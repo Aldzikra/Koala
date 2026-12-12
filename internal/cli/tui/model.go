@@ -2,6 +2,7 @@ package tui
 
 import (
 	"context"
+	"encoding/json"
 	"os/exec"
 	"strings"
 	"time"
@@ -136,6 +137,7 @@ type splitState struct {
 	lastRendered  string
 	clipboard     clipboardWriter
 	pendingAction string
+	pendingArgs   json.RawMessage
 	// cardEnd is the last content line of the open permission card, or -1.
 	cardEnd int
 	// dialogScrolled is the opened time of the dialog already brought into
