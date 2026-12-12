@@ -110,7 +110,9 @@ func TestGitTools(t *testing.T) {
 	assert.Equal(t, "no diff", ok("git_diff", `{}`).Content)
 
 	require.NoError(t, os.WriteFile(filepath.Join(root, "new.txt"), []byte("new\n"), 0o600))
-	ok("git_add", `{"paths":["new.txt"]}`)
+	added := ok("git_add", `{"paths":["new.txt"]}`)
+	assert.Contains(t, added.Content, "A  new.txt", "the status is read after staging")
+	assert.NotContains(t, added.Content, "?? new.txt")
 	assert.Contains(t, ok("git_diff", `{"staged":true}`).Content, "+new")
 	ok("git_commit", `{"message":"feat: new"}`)
 	assert.Contains(t, ok("git_log", `{"limit":1}`).Content, "feat: new")

@@ -194,6 +194,16 @@ func TestFormatToolOutput(t *testing.T) {
 			},
 		},
 		{
+			name:  "status after staging",
+			tool:  "git_add",
+			input: "Staged: new.txt\nA  new.txt",
+			plain: "Staged: new.txt\nA new.txt",
+			checks: [][]string{
+				{ansiTMeta, ansiAdd},
+				{ansiAdd, ansiText},
+			},
+		},
+		{
 			name:  "hunk staging",
 			tool:  "git_ops",
 			args:  `{"action":"stage_hunks"}`,

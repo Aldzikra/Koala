@@ -63,7 +63,20 @@ func formatStagingLine(line string) string {
 		rest := formatFallbackLine(match[4])
 		return match[1] + theme.Styles.DiffAdd.Render(match[2]) + match[3] + rest
 	}
+	if isStatusLine(line) {
+		return formatStatusLine(line)
+	}
 	return formatFallbackLine(line)
+}
+
+// isStatusLine recognises the XY<space>path rows stagedStatus reports after an
+// add, so the new status letter (A for a new file) is styled.
+func isStatusLine(line string) bool {
+	if len(line) < 3 || line[2] != ' ' {
+		return false
+	}
+	letter, _, _ := FileStatus(line[0], line[1])
+	return letter != ""
 }
 
 func stylePathList(list string, staged bool) string {

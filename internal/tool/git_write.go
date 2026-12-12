@@ -96,7 +96,47 @@ func (t *GitAddTool) Run(ctx context.Context, args json.RawMessage) (Result, err
 	if err := t.gitClient.Add(ctx, in.Paths); err != nil {
 		return Result{Error: err.Error()}, nil
 	}
-	return Result{Content: "Staged: " + strings.Join(in.Paths, ", ")}, nil
+	content := "Staged: " + strings.Join(in.Paths, ", ")
+	if status := stagedStatus(ctx, t.gitClient, in.Paths); status != "" {
+		content += "\n" + status
+	}
+	return Result{Content: content}, nil
+}
+
+// stagedStatus reports each staged path with the status it has *after* the
+// add, so a new file shows A instead of its earlier untracked U.
+func stagedStatus(ctx context.Context, client *git.Client, paths []string) string {
+	snapshot, err := client.StatusSnapshot(ctx)
+	if err != nil {
+		return ""
+	}
+	var out strings.Builder
+	for _, file := range snapshot.Files {
+		if !statusPathWanted(paths, file.Path) {
+			continue
+		}
+		_, _ = fmt.Fprintf(&out, "%s%s %s\n", statusColumn(file.Index), statusColumn(file.Work), file.Path)
+	}
+	return strings.TrimSuffix(out.String(), "\n")
+}
+
+// statusColumn renders porcelain v2's "." (unchanged) as a space so the line
+// matches the two-column status rows the renderer styles.
+func statusColumn(code string) string {
+	if code == "" || code == "." {
+		return " "
+	}
+	return code
+}
+
+func statusPathWanted(paths []string, file string) bool {
+	for _, raw := range paths {
+		path := strings.TrimPrefix(strings.TrimSpace(raw), "./")
+		if path == "" || path == "." || path == file || strings.HasPrefix(file, path+"/") {
+			return true
+		}
+	}
+	return false
 }
 
 // GitSwitchTool switches or creates a branch.
