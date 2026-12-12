@@ -226,21 +226,23 @@ On a terminal at least 100 columns wide, Koala opens a full-screen split layout:
 
 ```text
  koala │ ! 1 │ main  A0 M2 U1 D0 │ gemini-2.5-pro │ ask          ctrl+b sidebar · ctrl+o output
- you › split my changes into clean commits                       │ SECURITY
-                                                                  │ ! .env not ignored
- koala › There are 3 groups of changes.                           │ /security to fix
-   ├─ [git] ops analyze_diff                                      │ BRANCH
-   │    4 files · +118 -14 · code                                 │ feat/refresh → origin
-   ├─ [git] ops split_commits                                     │ ↑2 ↓0 · base main
-   │    3 commits planned                                         │ CHANGES  2 staged · 3 changed · 1 untracked
-   └─ done in 3s · 2 tools                                        │   M internal/auth/refresh.go
-                                                                  │  ±M docs/API.md
-                                                                  │ U  notes.txt
-                                                                  │ PR
+ you › split my changes into clean commits                       │ BRANCH
+                                                                  │ feat/refresh → origin
+ koala › There are 3 groups of changes.                           │ ↑2 ↓0 · base main
+   ├─ [git] ops analyze_diff                                      │ CHANGES  2 staged · 3 changed · 1 untracked
+   │    4 files · +118 -14 · code                                 │   M internal/auth/refresh.go
+   ├─ [git] ops split_commits                                     │  ±M docs/API.md
+   │    3 commits planned                                         │ U  notes.txt
+   └─ done in 3s · 2 tools                                        │ PR
                                                                   │ #12 open · checks ✓3
                                                                   │ PLAN
  [  =  ] Pruning branches… (4s · esc to interrupt)                │ [x] analyze diff
                                                                   │ [>] commit 1/3 feat(auth)
+                                                                  │
+                                                                  │ ──────────────────────────────
+                                                                  │ SECURITY
+                                                                  │ ! .env not ignored
+                                                                  │ /security to fix
 ─────────────────────────────────────────────────────────────────────────────────────────────
 │ > Ask koala something, e.g. "commit my changes" (tab)
   ? help · / commands · @ files · shift+tab mode · ctrl+b sidebar
@@ -249,18 +251,19 @@ On a terminal at least 100 columns wide, Koala opens a full-screen split layout:
 - **Status bar:** branch with `A` added, `M` modified, `U` untracked and `D` deleted counts, the model, tokens used and the permission mode. The letters keep the same colours as the sidebar.
 - **Conversation:** your messages after `you ›`, answers after `koala ›`, and every tool call as a branch of a tree, with its result underneath. The thinking line names what Koala is doing, such as reading files, committing or pushing.
 - **Sidebar**, top to bottom:
-  - `SECURITY`, only when there is something to fix: up to three findings and `/security to fix`. The status bar shows the total as a red `! N`.
   - `BRANCH`: upstream, ahead and behind.
   - `CHANGES`: files with their display letter.
+  - `CONFLICT`: only while a merge, rebase or cherry-pick has conflicted files.
   - `PR`: the pull request for this branch and its check counts; after a merge it says `merged · /cleanup to delete branch`.
   - `PLAN`: the steps of the current task, ticked off as they finish.
   - `CONTEXT`: token use and `undo N · /undo`, the actions of this session that can still be undone.
+  - `SECURITY`, last and only when there is something to fix or the last check is stale: up to three findings and `/security to fix`, or `last checked 2m ago · /security to recheck`. The status bar shows the total as a red `! N`. If the section does not fit, its last visible line becomes `! N security issue(s) · /security`.
 
   `ctrl+b` hides it.
 - **File status:** `U` untracked, `M` modified, `A` added, `D` deleted, `R`/`C` renamed or copied, and `!` a merge conflict. `±` marks a file that is only partly staged, and a fully staged file has its letter underlined. A file whose status just changed is highlighted for two seconds. The sidebar, `git_status` and `analyze_diff` all use these letters.
-- **Permission card:** anything that changes files or Git state opens a card with a preview or diff. Answer with `y` (allow), `t` (always for this tool), `a` (allow all) or `n` (no, and tell Koala what to do instead).
+- **Permission card:** anything that changes files or Git state opens a card with a preview or diff. Answer with `y` (allow), `t` (always for this tool), `a` (allow all) or `n` (no, and tell Koala what to do instead). A long card scrolls inside itself with `ctrl+u`/`ctrl+d` while the answer options stay pinned at the bottom.
 
-The split layout uses the terminal's alternate screen, so scroll the conversation with `pgup`/`pgdn` or the mouse wheel; hold `shift` to select text with the mouse, or use `/copy`. When you exit, the last answer is printed back to your normal terminal. Narrow terminals and `ui.layout: inline` keep the conversation in your regular scrollback instead.
+The split layout uses the terminal's alternate screen, so scroll the conversation with `pgup`/`pgdn` or the mouse wheel; hold `shift` to select text with the mouse, or use `/copy`. Scrolling works while a permission card is open too: the card is brought into view once, then `pgup`/`pgdn`, `ctrl+↑`/`ctrl+↓`, `home` and `end` move the conversation without answering it. If the card scrolls out of view, a fixed line says `permission pending · y allow · n deny · end to show card`; `y` and `n` still answer and `end` returns to the card. In the inline layout, `ctrl+o` opens a temporary full-screen pager with the current turn and the whole card, and `q` or `esc` comes back without closing the card. When you exit, the last answer is printed back to your normal terminal. Narrow terminals and `ui.layout: inline` keep the conversation in your regular scrollback instead.
 
 ## Commands
 
@@ -293,6 +296,7 @@ The split layout uses the terminal's alternate screen, so scroll the conversatio
 | – | `/cleanup [branch\|--all]` | Delete branches whose pull request is merged |
 | – | `/undo [list\|<id>] [revert]` | Undo the last action or a chosen one, after approval |
 | – | `/redo` | Reapply the last undo |
+| – | `/reset [soft\|mixed\|hard\|keep] [target]` | Move `HEAD`, with a backup first. Without a mode Koala asks which one |
 | `koala undo [list\|<id>] [--last] [--yes] [--revert]` | – | The same outside the chat |
 | – | `/copy` | Copy the last answer to the clipboard |
 | – | `/clear` | Archive the conversation and start fresh |
@@ -332,10 +336,17 @@ Koala journals every action it takes that changes something. `/undo list` shows 
 | stash drop or pop | puts the entry back on the stash list; popped changes stay in the working tree, and the entry returns on top |
 | write, edit, apply changes, docs, README, workflows, `.gitignore` | restores the previous file content |
 | untrack | tracks the file again, only if `security.allow_paths` lists it |
+| reset | moves the branch back or forward; a hard reset also restores the working tree and index from its backup |
 
 **Cannot be undone:** push, pull, fetch, pull request create, ready, merge and comment, workflow reruns, remote branch deletion, and `stash apply`. They are listed with the manual step to take. `koala commit`, `koala push` and `koala pull` are not journalled.
 
-Undo never uses `reset --hard`, `checkout -- .` or a force push. It refuses when the repository no longer matches the state the action left behind, or when a newer action touched the same file, branch or stash. There is no force option.
+Undo never uses `reset --hard`, `checkout -- .` or a force push. The one exception is undoing a hard reset: Koala restores exactly the backup it made, which is the only way back. It refuses when the repository no longer matches the state the action left behind, or when a newer action touched the same file, branch or stash. There is no force option.
+
+### Reset
+
+`git_ops` with `action=reset` and `/reset` accept `mode=soft|mixed|hard|keep`, optionally with `target` (default `HEAD`) and `paths`. Paths only unstage, which is always safe. Before moving `HEAD`, Koala saves a backup at `refs/koala/backup/<timestamp>-reset`; for `hard` it also snapshots the working tree and index, so `/undo` can bring the changes back. The card lists the commits that would be dropped, whether they are already pushed, the files a hard reset would discard, and the recovery path.
+
+`soft`, `mixed`, `keep` and paths use the normal permission card. `hard` needs `git.allow_destructive: true`, asks even in allow-all, and requires typing the branch name. Koala refuses to drop commits that are already pushed (unless a soft or mixed reset is confirmed, with a force-push warning and a `git revert` suggestion), a `keep` target that is not an ancestor, a protected branch moving behind a remote commit, and any reset during an active merge or rebase (use `conflict_resolve` with `abort` first).
 
 Previous file content is kept in `~/.koala/undo/` (mode 0600) and is never sent to the model. Content of sensitive files and files over 2 MB is not saved, so those actions cannot be undone. Koala keeps at most 200 entries per repository, none older than 30 days.
 
@@ -371,10 +382,10 @@ The **security guard** is not a permission and no mode skips it. `git_add`, `git
 | `ctrl+_` | Undo |
 | `esc` | Stop the answer; twice clears the input |
 | `shift+tab` | Change permission mode |
-| `ctrl+o` | Show full tool output |
+| `ctrl+o` | Show full tool output; with a permission card open, show the whole turn and card in a pager |
 | `ctrl+b` | Show or hide the sidebar (split layout) |
-| `pgup` `pgdn`, `ctrl+↑` `ctrl+↓` | Scroll the conversation (split layout) |
-| `end` | Jump to the newest output and resume auto-scroll |
+| `pgup` `pgdn`, `ctrl+↑` `ctrl+↓` | Scroll the conversation (split layout), including while a card is open |
+| `home` `end` | Jump to the top or newest output; `end` also returns to an off-screen permission card |
 | `ctrl+l`, `ctrl+z` | Redraw, suspend |
 | `ctrl+c` or `ctrl+d` twice | Exit |
 
@@ -472,7 +483,7 @@ Findings show only the first four characters of a secret.
 
 - **Fix:** `security_check` can add the missing `.gitignore` entries (`fix_gitignore`) or stop tracking a secret file without deleting it (`untrack`). Both show a preview first.
 - **Guard:** commits and pull requests that would leak a secret are blocked, see [Permissions](#permissions).
-- **Reminder:** a quick audit runs when Koala starts and as files change, at most every 10 seconds.
+- **Reminder:** a quick audit runs when Koala starts, every 60 seconds while the interface is open, and as files change, at most every 10 seconds. Editing `.gitignore` anywhere, `.git/info/exclude`, the global `core.excludesFile`, or `.koala.yaml` bypasses that limit and audits immediately, and refreshes the file list so ignored files disappear. `/security` and any `security_check` scan, `fix_gitignore` or `untrack` update the sidebar at once. If an audit fails, the last findings stay visible but the section says `last checked 2m ago · /security to recheck` and Koala retries shortly.
 - **Hook and CI:** `koala security hook install` protects commits made outside Koala. `workflow_generate` with `security: true` adds a job that runs `koala security`, or gitleaks when Koala is not installed.
 
 The checks match known shapes; they do not prove a repository is clean.
