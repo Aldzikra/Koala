@@ -53,6 +53,32 @@ var argumentRules = map[string]func([]string) error{
 	"merge":       validateSequence,
 	"rebase":      validateSequence,
 	"cherry-pick": validateSequence,
+	"reset":       validateReset,
+}
+
+// resetFlags are the only reset modes the wrapper accepts. Short forms such as
+// -q or --quiet are rejected with them.
+var resetFlags = map[string]bool{
+	"--soft": true, "--mixed": true, "--hard": true, "--keep": true,
+}
+
+// validateReset only lets Reset build the command: one mode plus a ref, or
+// paths after "--". A bare pathspec could be read as a ref and is refused.
+func validateReset(args []string) error {
+	if len(args) == 0 {
+		return fmt.Errorf("%w: reset needs a mode or -- <paths>", ErrForbidden)
+	}
+	if args[0] == "--" {
+		_, err := checkPaths(args[1:])
+		return err
+	}
+	if !resetFlags[args[0]] {
+		return fmt.Errorf("%w: reset %s not allowed", ErrForbidden, args[0])
+	}
+	if len(args) != 2 {
+		return fmt.Errorf("%w: reset takes one target ref", ErrForbidden)
+	}
+	return checkRef(args[1])
 }
 
 // validateSequence only lets an unfinished operation be continued or aborted.
