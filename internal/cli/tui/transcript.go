@@ -131,15 +131,22 @@ func (m *model) emit(text string) {
 		return
 	}
 	if !m.split.enabled {
-		m.print(text)
+		m.emitInline(text)
 		return
 	}
 	m.addBlock(transcriptBlock{kind: blockText, raw: text})
 }
 
+// emitInline prints and remembers the line for the inline context pager.
+func (m *model) emitInline(text string) {
+	m.turn.inlineRaw.WriteString(text)
+	m.turn.inlineRaw.WriteString("\n")
+	m.print(text)
+}
+
 func (m *model) emitUser(text string) {
 	if !m.split.enabled {
-		m.print(render.User(text, m.width))
+		m.emitInline(render.User(text, m.width))
 		return
 	}
 	m.addBlock(transcriptBlock{kind: blockUser, raw: text})
@@ -147,7 +154,7 @@ func (m *model) emitUser(text string) {
 
 func (m *model) emitToolCall(tool string, args json.RawMessage) {
 	if !m.split.enabled {
-		m.print("\n" + render.ToolCall(tool, args, m.width))
+		m.emitInline("\n" + render.ToolCall(tool, args, m.width))
 		return
 	}
 	m.addBlock(transcriptBlock{kind: blockToolCall, tool: tool, args: args})
@@ -155,7 +162,7 @@ func (m *model) emitToolCall(tool string, args json.RawMessage) {
 
 func (m *model) emitToolResult(tool string, args json.RawMessage, text string, failed bool) {
 	if !m.split.enabled {
-		m.print(render.ToolResult(tool, args, text, failed, m.width))
+		m.emitInline(render.ToolResult(tool, args, text, failed, m.width))
 		return
 	}
 	m.addBlock(transcriptBlock{kind: blockToolResult, tool: tool, args: args, raw: text, failed: failed})

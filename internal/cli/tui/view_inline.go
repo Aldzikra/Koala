@@ -27,6 +27,9 @@ var shortcuts = [][2]string{
 }
 
 func (m *model) View() string {
+	if m.pager.active {
+		return m.viewPager()
+	}
 	if m.turn.away {
 		return ""
 	}
@@ -131,7 +134,13 @@ func formatTokens(n int) string {
 }
 
 func (m *model) viewDialog() []string {
-	width := max(min(m.width, 96), 40)
+	return m.dialogCardLines(max(min(m.width, 96), 40), m.dialogPreview())
+}
+
+// dialogCardLines draws the permission card at width. The caller supplies the
+// preview window, so the inline pager can pass the whole preview while normal
+// rendering passes the scrolled one.
+func (m *model) dialogCardLines(width int, preview []string) []string {
 	inner := width - 2
 	out := []string{
 		theme.Styles.Ear.Render("┌┄ ") + theme.Styles.EarBold.Render("permission") +
@@ -148,7 +157,7 @@ func (m *model) viewDialog() []string {
 
 	name := m.dialog.req.Tool
 	add("koala wants to run " + theme.Styles.Bark.Render("["+render.ToolCategory(name, m.dialog.req.Args)+"]") + " " + theme.Styles.Bold.Render(render.ToolLabel(name, m.dialog.req.Args)))
-	for _, line := range m.dialogPreview() {
+	for _, line := range preview {
 		add(line)
 	}
 	add("")
@@ -172,7 +181,7 @@ func (m *model) viewDialog() []string {
 		}
 		add("  " + line)
 	}
-	add(theme.Styles.Fur.Render("↑↓ select · enter confirm · esc cancel"))
+	add(theme.Styles.Fur.Render("↑↓ select · enter confirm · esc cancel · ctrl+o view full context"))
 	out = append(out, theme.Styles.Ear.Render("└"+strings.Repeat("┄", max(inner, 0))+"┘"))
 	return out
 }

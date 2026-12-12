@@ -112,6 +112,12 @@ func (m *model) dialogKey(msg tea.KeyMsg) tea.Cmd {
 	if time.Since(m.dialog.opened) < dialogGuard {
 		return nil
 	}
+	if msg.String() == "ctrl+o" && !m.split.enabled {
+		return m.openPager()
+	}
+	if m.dialogViewportKey(msg) {
+		return nil
+	}
 	if isCard(m.dialog.req.Tool) {
 		return m.cardKey(msg)
 	}
@@ -122,6 +128,37 @@ func (m *model) dialogKey(msg tea.KeyMsg) tea.Cmd {
 		}
 	}
 	return m.handleDialogChoice(msg)
+}
+
+// dialogViewportKey scrolls the conversation even while a permission card is
+// open, so a long card does not trap the user at the bottom. The dialog keys
+// that choose an answer still reach dialogKey.
+func (m *model) dialogViewportKey(msg tea.KeyMsg) bool {
+	if !m.split.enabled {
+		return false
+	}
+	switch msg.String() {
+	case "pgup":
+		m.scrollPage(-1)
+	case "pgdown":
+		m.scrollPage(1)
+	case "ctrl+up":
+		m.scrollLine(-1)
+	case "ctrl+down":
+		m.scrollLine(1)
+	case "home":
+		m.split.viewport.GotoTop()
+		m.split.autoScroll = false
+		m.syncViewport()
+	case "end":
+		m.scrollEnd()
+	case "ctrl+o":
+		// The split view already has the whole context on screen.
+		return false
+	default:
+		return false
+	}
+	return true
 }
 
 func (m *model) handleDestructiveInput(msg tea.KeyMsg) (tea.Cmd, bool) {
@@ -151,6 +188,10 @@ func (m *model) handleDestructiveInput(msg tea.KeyMsg) (tea.Cmd, bool) {
 func (m *model) handleDialogChoice(msg tea.KeyMsg) tea.Cmd {
 	count := len(dialogOptions(m.dialog.req.Tool))
 	switch msg.String() {
+	case "ctrl+u":
+		m.scrollDialogPreview(-1)
+	case "ctrl+d":
+		m.scrollDialogPreview(1)
 	case "up", "ctrl+p", "k":
 		m.dialog.cursor = (m.dialog.cursor + count - 1) % count
 	case "down", "ctrl+n", "j", "tab":
