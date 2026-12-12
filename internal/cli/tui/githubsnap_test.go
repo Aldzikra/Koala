@@ -94,6 +94,21 @@ func TestGitHubPollMessageReloads(t *testing.T) {
 	assert.NotNil(t, cmd)
 }
 
+func TestSidebarBaseBranch(t *testing.T) {
+	t.Run("open pull request base wins", func(t *testing.T) {
+		state := sidebarState{github: githubSnapshot{available: true, number: 12, state: "open", base: "release"}}
+		out := ansi.Strip(renderSidebarForTest(state, git.StatusSnapshot{Branch: "feat/x", Base: "main"}, 0, 44, 22))
+		assert.Contains(t, out, "base release")
+		assert.NotContains(t, out, "base main")
+	})
+
+	t.Run("falls back to the repository default", func(t *testing.T) {
+		state := sidebarState{github: githubSnapshot{available: true}}
+		out := ansi.Strip(renderSidebarForTest(state, git.StatusSnapshot{Branch: "feat/x", Base: "main"}, 0, 44, 22))
+		assert.Contains(t, out, "base main")
+	})
+}
+
 func TestRenderSidebarGitHub(t *testing.T) {
 	t.Run("available with checks", func(t *testing.T) {
 		snapshot := githubSnapshot{

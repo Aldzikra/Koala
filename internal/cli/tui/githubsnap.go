@@ -25,6 +25,7 @@ type githubSnapshot struct {
 	number    int
 	state     string
 	draft     bool
+	base      string
 	review    string
 	checks    []checkSnapshot
 	pending   bool
@@ -53,6 +54,7 @@ func (m *model) loadGitHub() tea.Cmd {
 			number:    pr.Number,
 			state:     pr.State,
 			draft:     pr.IsDraft,
+			base:      pr.BaseRefName,
 			review:    pr.ReviewDecision,
 		}
 		for _, check := range pr.Checks {

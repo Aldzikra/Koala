@@ -2,10 +2,12 @@ package tui
 
 import (
 	"context"
+	"sync"
 	"time"
 
 	tea "github.com/charmbracelet/bubbletea"
 
+	"github.com/aldzikra/koala/pkg/gh"
 	"github.com/aldzikra/koala/pkg/git"
 )
 
@@ -17,6 +19,29 @@ type fileState struct {
 	Index     string
 	Work      string
 	ChangedAt time.Time
+}
+
+// defaultBranchCache remembers gh repo view's default branch for the whole
+// session. The load runs off the UI goroutine, so the value is guarded.
+type defaultBranchCache struct {
+	mu     sync.Mutex
+	branch string
+	loaded bool
+}
+
+func (c *defaultBranchCache) resolve(ctx context.Context, client *gh.Client) string {
+	c.mu.Lock()
+	defer c.mu.Unlock()
+	if c.loaded {
+		return c.branch
+	}
+	c.loaded = true
+	if client != nil {
+		if branch, err := client.DefaultBranch(ctx); err == nil {
+			c.branch = branch
+		}
+	}
+	return c.branch
 }
 
 // gitSnapshot is the display state of the repository, refreshed off the UI
@@ -47,12 +72,20 @@ func (m *model) loadGit() tea.Cmd {
 	}
 	m.reload.inFlight = true
 	root, log := m.app.RepoRoot, m.app.Journal
+	ghClient, branches := m.app.GitHub, &m.defaultBranch
 	return func() tea.Msg {
 		ctx, cancel := context.WithTimeout(m.ctx, 2*time.Second)
 		defer cancel()
 		snapshot, err := git.New(root).StatusSnapshot(ctx)
 		if err != nil {
 			return gitSnapshotMsg{}
+		}
+		base := snapshot.Base
+		if name := branches.resolve(ctx, ghClient); name != "" {
+			base = name
+		}
+		if base == snapshot.Branch {
+			base = ""
 		}
 		undoable := 0
 		if log != nil {
@@ -70,7 +103,7 @@ func (m *model) loadGit() tea.Cmd {
 			isRepo:    true,
 			branch:    snapshot.Branch,
 			upstream:  snapshot.Upstream,
-			base:      snapshot.Base,
+			base:      base,
 			ahead:     snapshot.Ahead,
 			behind:    snapshot.Behind,
 			staged:    snapshot.Staged,

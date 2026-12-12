@@ -103,7 +103,7 @@ func sidebarSectionsAt(s sidebarState, git gitSnapshot, usage assistant.Usage, w
 		}
 	}
 
-	sidebarBranch(add, git)
+	sidebarBranch(add, git, s.github)
 	sidebarChanges(add, blank, git, width, now)
 	sidebarConflict(add, blank, git.conflict)
 	sidebarGitHub(add, blank, s.github, width)
@@ -114,7 +114,7 @@ func sidebarSectionsAt(s sidebarState, git gitSnapshot, usage assistant.Usage, w
 	return lines, securityStart, len(lines)
 }
 
-func sidebarBranch(add func(string), git gitSnapshot) {
+func sidebarBranch(add func(string), git gitSnapshot, github githubSnapshot) {
 	add(theme.Styles.EarBold.Render("BRANCH"))
 	branch := render.Sanitize(git.branch)
 	switch {
@@ -137,8 +137,15 @@ func sidebarBranch(add func(string), git gitSnapshot) {
 			ahead = theme.Styles.Sprout.Render("↑" + itoa(git.ahead))
 		}
 		tail := theme.Styles.Fur.Render(" ↓" + itoa(git.behind))
-		if git.base != "" {
-			tail += theme.Styles.Fur.Render(" · base " + render.Sanitize(git.base))
+		// The open PR's base wins; otherwise use the repository default. A
+		// branch is never its own base, even when its upstream is the same.
+		base := github.base
+		if base == "" {
+			base = git.base
+		}
+		base = render.Sanitize(base)
+		if base != "" {
+			tail += theme.Styles.Fur.Render(" · base " + base)
 		}
 		add(ahead + tail)
 	}

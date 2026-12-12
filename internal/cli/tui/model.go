@@ -171,6 +171,7 @@ type model struct {
 	turn          turnState
 	repaint       repaintState
 	git           gitSnapshot
+	defaultBranch defaultBranchCache
 	reload        gitReload
 	watch         <-chan struct{}
 	split         splitState

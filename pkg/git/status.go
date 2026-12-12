@@ -37,8 +37,15 @@ func (c *Client) StatusSnapshot(ctx context.Context) (StatusSnapshot, error) {
 		return StatusSnapshot{}, err
 	}
 	snap := ParseStatusSnapshot(out)
-	if snap.Base == "" && snap.Branch != "" && snap.Branch != "(detached)" && !snap.NoCommits {
-		snap.Base = c.defaultBase(ctx)
+	if snap.Branch != "" && snap.Branch != "(detached)" && !snap.NoCommits {
+		// The branch's upstream is not the pull request base: a feature
+		// branch may track a different remote branch. Prefer the repository
+		// default and keep the upstream only when no default is known.
+		if base := c.defaultBase(ctx); base != "" {
+			snap.Base = base
+		} else if snap.Base == snap.Branch {
+			snap.Base = ""
+		}
 	}
 	return snap, nil
 }
@@ -46,6 +53,13 @@ func (c *Client) StatusSnapshot(ctx context.Context) (StatusSnapshot, error) {
 // defaultBase names the branch a new change would most likely target. It is
 // best-effort: a repository without main or master simply has no base.
 func (c *Client) defaultBase(ctx context.Context) string {
+	// origin/HEAD is the remote's default branch and is more accurate than
+	// guessing main or master.
+	if out, _, err := c.run(ctx, "rev-parse", "--abbrev-ref", "origin/HEAD"); err == nil {
+		if name := strings.TrimPrefix(strings.TrimSpace(out), "origin/"); name != "" && name != "HEAD" {
+			return name
+		}
+	}
 	for _, name := range []string{"main", "master"} {
 		if _, _, err := c.run(ctx, "rev-parse", "--verify", "--quiet", "refs/heads/"+name); err == nil {
 			return name
@@ -110,7 +124,10 @@ func parseStatusHeader(snap *StatusSnapshot, header string) {
 	case strings.HasPrefix(header, "branch.upstream "):
 		snap.Upstream = strings.TrimSpace(strings.TrimPrefix(header, "branch.upstream "))
 		if idx := strings.IndexByte(snap.Upstream, '/'); idx >= 0 {
-			snap.Base = snap.Upstream[idx+1:]
+			// A branch pushed with -u tracks itself; that is not a base.
+			if base := snap.Upstream[idx+1:]; base != snap.Branch {
+				snap.Base = base
+			}
 		}
 	case strings.HasPrefix(header, "branch.ab "):
 		fields := strings.Fields(strings.TrimPrefix(header, "branch.ab "))

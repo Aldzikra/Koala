@@ -49,6 +49,19 @@ func TestParseStatusSnapshotV2(t *testing.T) {
 	assert.Equal(t, "src/conflict.go", snap.Files[6].Path)
 }
 
+func TestParseStatusSnapshotSelfUpstreamIsNotBase(t *testing.T) {
+	out := strings.Join([]string{
+		"# branch.head feat/x",
+		"# branch.upstream origin/feat/x",
+		"# branch.ab +0 -0",
+	}, "\n")
+
+	snap := git.ParseStatusSnapshot(out)
+	assert.Equal(t, "feat/x", snap.Branch)
+	assert.Equal(t, "origin/feat/x", snap.Upstream)
+	assert.Empty(t, snap.Base, "a branch pushed with -u tracks itself, not a base")
+}
+
 func TestParseStatusSnapshotEdgeCases(t *testing.T) {
 	initial := git.ParseStatusSnapshot("# branch.oid (initial)\n# branch.head main")
 	assert.True(t, initial.NoCommits)
