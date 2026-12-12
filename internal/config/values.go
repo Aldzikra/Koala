@@ -36,6 +36,7 @@ var knownKeys = map[string]bool{
 	"github.poll_checks":           true,
 	"github.default_merge":         true,
 	"github.require_confirm_merge": true,
+	"github.timeout":               true,
 	"refactor.limits.file":         true,
 	"refactor.limits.function":     true,
 	"refactor.limits.complexity":   true,
@@ -188,6 +189,8 @@ func (c Config) gitValue(key string) (any, bool) {
 		return c.GitHub.DefaultMerge, true
 	case "github.require_confirm_merge":
 		return c.GitHub.RequireConfirmMerge, true
+	case "github.timeout":
+		return c.GitHub.Timeout.String(), true
 	default:
 		return nil, false
 	}

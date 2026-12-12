@@ -2,6 +2,9 @@
 set -eu
 
 mode="${FAKE_GH_MODE:-ok}"
+if [ -n "${FAKE_GH_LOG:-}" ]; then
+  printf '%s\n' "$*" >> "$FAKE_GH_LOG"
+fi
 case "$mode" in
   unauth)
     echo "You are not logged into any GitHub hosts. Run gh auth login to authenticate." >&2
@@ -36,12 +39,50 @@ case "$join" in
 JSON
     ;;
   "pr list"*)
-    echo '[{"number":42,"title":"Add GitHub integration","state":"OPEN","isDraft":false,"url":"https://github.com/acme/demo/pull/42","headRefName":"feat/pr-github-actions","baseRefName":"main","reviewDecision":"APPROVED","mergeable":"MERGEABLE","author":{"login":"octocat"}}]'
+    case "$join" in
+      *"--head feat/pr-github-actions"*)
+        echo '[{"number":42,"title":"Add GitHub integration","state":"OPEN","isDraft":false,"url":"https://github.com/acme/demo/pull/42","headRefName":"feat/pr-github-actions","baseRefName":"main","reviewDecision":"APPROVED","mergeable":"MERGEABLE","author":{"login":"octocat"}}]'
+        ;;
+      *"--head "*)
+        if [ "$mode" = "existing" ]; then
+          echo '[{"number":7,"title":"Existing","state":"OPEN","isDraft":false,"url":"https://github.com/acme/demo/pull/7","headRefName":"feat/x","baseRefName":"main","reviewDecision":"","mergeable":"MERGEABLE","author":{"login":"octocat"}}]'
+        else
+          echo '[]'
+        fi
+        ;;
+      *)
+        echo '[{"number":42,"title":"Add GitHub integration","state":"OPEN","isDraft":false,"url":"https://github.com/acme/demo/pull/42","headRefName":"feat/pr-github-actions","baseRefName":"main","reviewDecision":"APPROVED","mergeable":"MERGEABLE","author":{"login":"octocat"}}]'
+        ;;
+    esac
     ;;
   "pr checks"*)
     echo '[{"name":"test","state":"SUCCESS","bucket":"pass","link":"https://github.com/acme/demo/runs/1"}]'
     ;;
   "pr create"*)
+    case "$mode" in
+      existing)
+        echo "a pull request already exists for feat/x" >&2
+        exit 3
+        ;;
+      slowcreate)
+        # exec so the context kills this process directly, not a child that
+        # keeps the captured pipes open after the test fails it.
+        exec sleep 10
+        ;;
+      promptcreate)
+        # A prompt would block here; the client must give us /dev/null.
+        cat >/dev/null
+        ;;
+    esac
+    if [ -n "${FAKE_GH_BODY:-}" ]; then
+      previous=""
+      for arg in "$@"; do
+        if [ "$previous" = "--body-file" ]; then
+          cp "$arg" "$FAKE_GH_BODY"
+        fi
+        previous="$arg"
+      done
+    fi
     echo "https://github.com/acme/demo/pull/42"
     ;;
   "pr merge"*|"pr comment"*|"pr ready"*|"run rerun"*|"run watch"*)

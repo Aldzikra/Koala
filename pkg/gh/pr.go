@@ -3,6 +3,7 @@ package gh
 import (
 	"context"
 	"fmt"
+	"os"
 	"strconv"
 	"strings"
 )
@@ -74,6 +75,7 @@ func (c *Client) PRView(ctx context.Context, ref string) (*PullRequest, error) {
 type PRListOptions struct {
 	State  string
 	Author string
+	Head   string
 	Limit  int
 }
 
@@ -89,6 +91,9 @@ func (c *Client) PRList(ctx context.Context, opts PRListOptions) ([]PullRequest,
 	}
 	args := []string{"pr", "list", "--state", state, "--limit", strconv.Itoa(limit),
 		"--json", "number,title,state,isDraft,url,headRefName,baseRefName,reviewDecision,mergeable,author"}
+	if head := strings.TrimSpace(opts.Head); head != "" {
+		args = append(args, "--head", head)
+	}
 	if author := strings.TrimSpace(opts.Author); author != "" {
 		args = append(args, "--author", author)
 	}
@@ -114,17 +119,91 @@ type PRCreateOptions struct {
 	Labels    []string
 }
 
-// PRCreate opens a pull request and returns its JSON view.
+// OpenPR returns the open pull request whose head is branch, or nil.
+func (c *Client) OpenPR(ctx context.Context, branch string) (*PullRequest, error) {
+	branch = strings.TrimSpace(branch)
+	if branch == "" {
+		return nil, nil
+	}
+	list, err := c.PRList(ctx, PRListOptions{State: "open", Head: branch, Limit: 1})
+	if err != nil {
+		return nil, err
+	}
+	if len(list) == 0 {
+		return nil, nil
+	}
+	return &list[0], nil
+}
+
+// PRCreate opens a pull request and returns its JSON view. The call is fully
+// non-interactive: it names the repository, head owner, base and body so gh
+// never prompts, even when the repository has several remotes or forks.
 func (c *Client) PRCreate(ctx context.Context, opts PRCreateOptions) (*PullRequest, error) {
 	if strings.TrimSpace(opts.Title) == "" {
 		return nil, fmt.Errorf("%w: title is required", ErrForbidden)
 	}
-	args := []string{"pr", "create", "--title", opts.Title, "--body", opts.Body}
-	if opts.Head != "" {
-		args = append(args, "--head", opts.Head)
+	slug, owner, err := c.originRepo(ctx)
+	if err != nil {
+		return nil, err
 	}
-	if opts.Base != "" {
-		args = append(args, "--base", opts.Base)
+	branch, err := c.headBranch(ctx, opts.Head)
+	if err != nil {
+		return nil, err
+	}
+	if existing, err := c.OpenPR(ctx, branch); err == nil && existing != nil {
+		return existing, nil
+	} else if ctx.Err() != nil {
+		return nil, ctx.Err()
+	}
+
+	args, cleanup, err := c.createArgs(ctx, opts, slug, owner, branch)
+	if err != nil {
+		return nil, err
+	}
+	defer cleanup()
+	if _, err := c.run(ctx, args...); err != nil {
+		return nil, err
+	}
+	return c.PRView(ctx, branch)
+}
+
+// headBranch resolves the head once so the pre-check, create and view all use
+// the same branch.
+func (c *Client) headBranch(ctx context.Context, head string) (string, error) {
+	branch := strings.TrimSpace(head)
+	if branch == "" {
+		branch = c.currentBranch(ctx)
+	}
+	if branch == "" {
+		return "", fmt.Errorf("%w: head branch is required", ErrForbidden)
+	}
+	return branch, nil
+}
+
+// createArgs builds a fully specified gh pr create command. The body lives in
+// a private file so it never appears in the process list.
+func (c *Client) createArgs(ctx context.Context, opts PRCreateOptions, slug, owner, branch string) ([]string, func(), error) {
+	head := branch
+	if !strings.Contains(head, ":") {
+		head = owner + ":" + branch
+	}
+	base := strings.TrimSpace(opts.Base)
+	if base == "" {
+		if name, err := c.DefaultBranch(ctx); err == nil {
+			base = strings.TrimSpace(name)
+		}
+	}
+	if base == "" {
+		return nil, nil, fmt.Errorf("%w: base branch is required", ErrForbidden)
+	}
+	bodyFile, err := writeBodyFile(opts.Body)
+	if err != nil {
+		return nil, nil, err
+	}
+	cleanup := func() { _ = os.Remove(bodyFile) }
+	args := []string{
+		"pr", "create", "--repo", slug, "--head", head,
+		"--base", base, "--title", opts.Title, "--body-file", bodyFile,
 	}
 	if opts.Draft {
 		args = append(args, "--draft")
@@ -139,10 +218,31 @@ func (c *Client) PRCreate(ctx context.Context, opts PRCreateOptions) (*PullReque
 			args = append(args, "--label", label)
 		}
 	}
-	if _, err := c.run(ctx, args...); err != nil {
-		return nil, err
+	return args, cleanup, nil
+}
+
+// writeBodyFile keeps the body out of the argv and in a private temporary file.
+func writeBodyFile(body string) (string, error) {
+	file, err := os.CreateTemp("", "koala-pr-*.md")
+	if err != nil {
+		return "", fmt.Errorf("create pull request body: %w", err)
 	}
-	return c.PRView(ctx, opts.Head)
+	name := file.Name()
+	_, writeErr := file.WriteString(body)
+	closeErr := file.Close()
+	if writeErr != nil {
+		_ = os.Remove(name)
+		return "", fmt.Errorf("write pull request body: %w", writeErr)
+	}
+	if closeErr != nil {
+		_ = os.Remove(name)
+		return "", fmt.Errorf("close pull request body: %w", closeErr)
+	}
+	if err := os.Chmod(name, 0o600); err != nil {
+		_ = os.Remove(name)
+		return "", fmt.Errorf("secure pull request body: %w", err)
+	}
+	return name, nil
 }
 
 // PRChecks returns the checks for one pull request.

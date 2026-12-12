@@ -8,6 +8,10 @@ import (
 
 const defaultGitHubPoll = 60 * time.Second
 
+// DefaultGitHubTimeout bounds one gh call. It is deliberately short: a hung
+// gh prompt must never freeze the conversation.
+const DefaultGitHubTimeout = 30 * time.Second
+
 // GitHubConfig controls the GitHub CLI integration. Koala never stores a
 // GitHub token; gh owns authentication.
 type GitHubConfig struct {
@@ -20,6 +24,8 @@ type GitHubConfig struct {
 	// RequireConfirmMerge keeps merge, rerun, and comment behind an explicit
 	// confirmation even in "allow all" mode.
 	RequireConfirmMerge bool `mapstructure:"require_confirm_merge" json:"require_confirm_merge"`
+	// Timeout bounds one gh call. Zero uses the default.
+	Timeout time.Duration `mapstructure:"timeout" json:"timeout"`
 }
 
 func normalizeGitHub(c *Config) {
@@ -29,6 +35,9 @@ func normalizeGitHub(c *Config) {
 	}
 	if c.GitHub.PollChecks <= 0 {
 		c.GitHub.PollChecks = defaultGitHubPoll
+	}
+	if c.GitHub.Timeout <= 0 {
+		c.GitHub.Timeout = DefaultGitHubTimeout
 	}
 }
 

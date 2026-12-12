@@ -51,6 +51,10 @@ func (c *Client) exec(ctx context.Context, timeout time.Duration, input string, 
 	var stdout, stderr bytes.Buffer
 	if input != "" {
 		cmd.Stdin = strings.NewReader(input)
+	} else if devnull, err := os.Open(os.DevNull); err == nil {
+		// gh must never wait for a prompt or an inherited terminal.
+		defer func() { _ = devnull.Close() }()
+		cmd.Stdin = devnull
 	}
 	cmd.Stdout = &stdout
 	cmd.Stderr = &stderr

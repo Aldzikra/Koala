@@ -40,6 +40,8 @@ github:
   poll_checks: 60s
   default_merge: squash
   require_confirm_merge: true
+  # timeout bounds one gh call; a hung prompt never freezes the chat.
+  timeout: 30s
 
 # refactor.limits controls code_inspect. Defaults shown.
 refactor:

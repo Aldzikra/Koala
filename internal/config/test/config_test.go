@@ -27,7 +27,7 @@ func isolateHome(t *testing.T) string {
 		"KOALA_LLM_TIMEOUT", "KOALA_LLM_MAX_RETRIES", "KOALA_LLM_TEMPERATURE", "KOALA_LLM_MAX_OUTPUT_TOKENS",
 		"KOALA_LOG_LEVEL", "KOALA_HTTP_ADDR", "KOALA_REPO_ROOT", "KOALA_PROMPTS_DIR", "KOALA_DB_PATH",
 		"KOALA_GITHUB_ENABLED", "KOALA_GITHUB_POLL_CHECKS", "KOALA_GITHUB_DEFAULT_MERGE", "KOALA_GITHUB_REQUIRE_CONFIRM_MERGE",
-		"KOALA_UI_REPAINT_INTERVAL",
+		"KOALA_GITHUB_TIMEOUT", "KOALA_UI_REPAINT_INTERVAL",
 	} {
 		t.Setenv(key, "")
 	}
@@ -64,6 +64,7 @@ func TestLoadDefaults(t *testing.T) {
 	assert.Equal(t, 60*time.Second, cfg.GitHub.PollChecks)
 	assert.Equal(t, "squash", cfg.GitHub.DefaultMerge)
 	assert.True(t, cfg.GitHub.RequireConfirmMerge)
+	assert.Equal(t, 30*time.Second, cfg.GitHub.Timeout)
 	assert.Equal(t, "en", cfg.UI.StatusLang)
 	assert.True(t, cfg.UI.Watch)
 	assert.Equal(t, 300*time.Millisecond, cfg.UI.WatchDebounce)
@@ -242,12 +243,17 @@ func TestGitHubConfig(t *testing.T) {
 	t.Setenv("KOALA_GITHUB_ENABLED", "false")
 	t.Setenv("KOALA_GITHUB_POLL_CHECKS", "15s")
 	t.Setenv("KOALA_GITHUB_DEFAULT_MERGE", "rebase")
+	t.Setenv("KOALA_GITHUB_TIMEOUT", "5s")
 
 	cfg := load(t, config.Options{})
 	assert.False(t, cfg.GitHub.Enabled)
 	assert.Equal(t, 15*time.Second, cfg.GitHub.PollChecks)
 	assert.Equal(t, "rebase", cfg.GitHub.DefaultMerge)
+	assert.Equal(t, 5*time.Second, cfg.GitHub.Timeout)
 
+	timeout, ok := cfg.Value("github.timeout")
+	require.True(t, ok)
+	assert.Equal(t, "5s", timeout)
 
 	value, ok := cfg.Value("github.poll_checks")
 	require.True(t, ok)

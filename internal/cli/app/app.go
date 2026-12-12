@@ -159,11 +159,12 @@ func gitHubToolConfig(cfg *config.Config, repoRoot string) (*gh.Client, tool.Git
 		DefaultMerge:        cfg.GitHub.DefaultMerge,
 		RequireConfirmMerge: cfg.GitHub.RequireConfirmMerge,
 		ProtectedBranches:   cfg.Git.ProtectedBranches,
+		Timeout:             cfg.GitHub.Timeout,
 	}
 	if !cfg.GitHub.Enabled {
 		return nil, gitHubCfg
 	}
-	client := gh.New(repoRoot)
+	client := gh.New(repoRoot).WithTimeout(cfg.GitHub.Timeout)
 	gitHubCfg.Client = client
 	return client, gitHubCfg
 }

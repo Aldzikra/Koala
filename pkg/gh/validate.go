@@ -23,6 +23,7 @@ var allowedFlags = map[string]bool{
 	"--log-failed": true, "--failed": true, "--branch": true,
 	"--workflow": true, "--interval": true, "--squash": true, "--merge": true,
 	"--rebase": true, "--delete-branch": true, "--search": true,
+	"--repo": true, "--body-file": true,
 }
 
 // apiPathPattern limits gh api reads to comments and changed files.

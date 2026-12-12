@@ -17,7 +17,7 @@ func TestValidateArgsAllowlist(t *testing.T) {
 		{"run", "watch", "1", "--exit-status"},
 		{"pr", "merge", "1", "--admin"},
 		{"auth", "token"},
-		{"pr", "create", "--title", "x", "--body-file", "x"},
+		{"pr", "create", "--title", "x", "--unknown", "x"},
 	} {
 		err := validateArgs(args)
 		if args[0] == "run" && len(args) == 4 && args[3] == "--exit-status" {
@@ -28,6 +28,7 @@ func TestValidateArgsAllowlist(t *testing.T) {
 	}
 
 	assert.NoError(t, validateArgs([]string{"pr", "view", "42", "--json", "number"}))
+	assert.NoError(t, validateArgs([]string{"pr", "create", "--title", "x", "--repo", "acme/demo", "--body-file", "x"}))
 	assert.NoError(t, validateArgs([]string{"api", "--method", "GET", "repos/acme/demo/pulls/1/comments"}))
 	assert.NoError(t, validateArgs([]string{"api", "repos/acme/demo/issues/1/comments"}))
 }

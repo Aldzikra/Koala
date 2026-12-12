@@ -42,6 +42,7 @@ type GitHubConfig struct {
 	DefaultMerge        string
 	RequireConfirmMerge bool
 	ProtectedBranches   []string
+	Timeout             time.Duration
 }
 
 // DefaultGitHubConfig registers github_ops against the user's gh CLI.
@@ -51,5 +52,6 @@ func DefaultGitHubConfig(repoRoot string) GitHubConfig {
 		DefaultMerge:        "squash",
 		RequireConfirmMerge: true,
 		ProtectedBranches:   []string{"main", "master"},
+		Timeout:             30 * time.Second,
 	}
 }

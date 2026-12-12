@@ -430,7 +430,7 @@ Other settings in the config file:
 | Key | Default | Description |
 |---|---|---|
 | `ui.watch`, `ui.watch_debounce`, `ui.watch_poll`, `ui.repaint_interval` | `true`, `300ms`, `2s`, `2s` | Live sidebar and screen repaint |
-| `github.enabled`, `github.poll_checks`, `github.default_merge`, `github.require_confirm_merge` | `true`, `60s`, `squash`, `true` | GitHub integration |
+| `github.enabled`, `github.poll_checks`, `github.default_merge`, `github.require_confirm_merge`, `github.timeout` | `true`, `60s`, `squash`, `true`, `30s` | GitHub integration |
 | `checks.test`, `checks.lint`, `checks.build`, `checks.timeout` | empty, `10m` | The only commands `run_checks` may run |
 | `refactor.limits.file`, `.function`, `.complexity`, `.nesting`, `.params` | 400, 60, 15, 4, 5 | `code_inspect` thresholds |
 | `security.allow_paths` | empty | Files tracked on purpose, such as test fixtures: paths, `dir/` or patterns |
@@ -441,7 +441,7 @@ security:
     - testdata/
 ```
 
-GitHub settings live under `github.*`: `enabled` (default `true`), `poll_checks` (default `60s`), `default_merge` (`squash`, `merge`, or `rebase`) and `require_confirm_merge` (default `true`). With `github.enabled: false`, Koala does not register the GitHub tools or poll the sidebar; the rest of Git still works. GitHub calls fail with a clear hint when `gh` is missing, not logged in, or the remote is not GitHub.
+GitHub settings live under `github.*`: `enabled` (default `true`), `poll_checks` (default `60s`), `default_merge` (`squash`, `merge`, or `rebase`), `require_confirm_merge` (default `true`) and `timeout` (default `30s`, the limit for one `gh` call). `gh pr create` never prompts: Koala passes the repository, fork owner, head, base and a private body file, and returns an existing open pull request for the branch instead of creating a duplicate. With `github.enabled: false`, Koala does not register the GitHub tools or poll the sidebar; the rest of Git still works. GitHub calls fail with a clear hint when `gh` is missing, not logged in, or the remote is not GitHub.
 
 Shared model settings live under `llm.*` (or the `KOALA_LLM_*` variables above). Configs written before `llm.*` existed keep working: `gemini.timeout`, `gemini.max_retries`, `gemini.temperature` and `gemini.max_output_tokens` (and their `KOALA_GEMINI_*` variables) are used when the matching `llm.*` value is unset. Koala prints one `config: gemini.<key> is deprecated, use llm.<key>` warning per process. `koala config set` writes the new `llm.*` keys.
 

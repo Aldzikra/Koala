@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strconv"
 	"strings"
+	"time"
 
 	"github.com/aldzikra/koala/pkg/gh"
 	"github.com/aldzikra/koala/pkg/git"
@@ -60,9 +61,43 @@ func (t *GitHubOpsTool) prCreate(ctx context.Context, in githubOpsArgs) (Result,
 		Reviewers: in.Reviewers, Labels: in.Labels,
 	})
 	if err != nil {
+		if timedOut, reason := createInterrupted(err); timedOut {
+			return Result{Error: t.reportCreateResult(head, reason, err)}, nil
+		}
 		return Result{Error: err.Error()}, nil
 	}
 	return truncated("opened pull request\n" + formatPR(pr)), nil
+}
+
+// createInterrupted reports whether a create failed because the user pressed
+// Esc or the gh call hit its timeout, both of which mean the PR may exist.
+func createInterrupted(err error) (bool, string) {
+	switch {
+	case errors.Is(err, context.Canceled):
+		return true, "was interrupted"
+	case errors.Is(err, context.DeadlineExceeded):
+		return true, "timed out"
+	default:
+		return false, ""
+	}
+}
+
+// reportCreateResult rechecks the same head after an interrupt or timeout so a
+// pull request that gh already created is not reported as a failure.
+func (t *GitHubOpsTool) reportCreateResult(head, reason string, cause error) string {
+	timeout := t.client.Timeout()
+	if timeout <= 0 {
+		timeout = 30 * time.Second
+	}
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
+	defer cancel()
+	pr, err := t.client.OpenPR(ctx, head)
+	if err == nil && pr != nil {
+		return fmt.Sprintf("pull request creation %s, but #%d is already open: %s",
+			reason, pr.Number, pr.URL)
+	}
+	return fmt.Sprintf("pull request creation %s; check `gh pr list --head %s` before retrying: %v",
+		reason, head, cause)
 }
 
 func (t *GitHubOpsTool) createBranches(ctx context.Context, in githubOpsArgs) (string, string, error) {
@@ -82,13 +117,20 @@ func (t *GitHubOpsTool) createBranches(ctx context.Context, in githubOpsArgs) (s
 		base = strings.TrimSpace(snapshot.Base)
 	}
 	if base == "" {
-		base = t.fallbackBase(ctx, head)
+		// The GitHub default branch is the real target; a local main/master
+		// guess is only a fallback for repositories without a remote.
+		if name, err := t.client.DefaultBranch(ctx); err == nil {
+			base = strings.TrimSpace(name)
+		}
 	}
-	if head == base {
-		return "", "", &headBlockedError{head: head, base: base}
+	if base == "" {
+		base = t.fallbackBase(ctx, head)
 	}
 	if t.opts.protected(head) {
 		return "", "", &headBlockedError{head: head, base: base, protected: true}
+	}
+	if head == base {
+		return "", "", &headBlockedError{head: head, base: base}
 	}
 	return head, base, nil
 }

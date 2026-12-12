@@ -219,6 +219,7 @@ func setDefaults(v *viper.Viper) {
 	v.SetDefault("ui.watch_debounce", defaultWatchDebounce)
 	v.SetDefault("ui.watch_poll", defaultWatchPoll)
 	v.SetDefault("ui.repaint_interval", DefaultRepaintInterval)
+	v.SetDefault("github.timeout", DefaultGitHubTimeout)
 	v.SetDefault("repo_root", ".")
 }
 
@@ -253,6 +254,7 @@ func bindEnv(v *viper.Viper) {
 		"github.poll_checks":           {"KOALA_GITHUB_POLL_CHECKS"},
 		"github.default_merge":         {"KOALA_GITHUB_DEFAULT_MERGE"},
 		"github.require_confirm_merge": {"KOALA_GITHUB_REQUIRE_CONFIRM_MERGE"},
+		"github.timeout":               {"KOALA_GITHUB_TIMEOUT"},
 		"ui.repaint_interval":          {"KOALA_UI_REPAINT_INTERVAL"},
 		"review.signature":             {"KOALA_REVIEW_SIGNATURE"},
 		"checks.test":                  {"KOALA_CHECKS_TEST"},

@@ -5,7 +5,7 @@ package gh
 
 import "time"
 
-const defaultTimeout = 60 * time.Second
+const defaultTimeout = 30 * time.Second
 
 // Client runs gh inside one repository.
 type Client struct {
@@ -26,4 +26,12 @@ func (c *Client) WithTimeout(timeout time.Duration) *Client {
 		clone.timeout = timeout
 	}
 	return &clone
+}
+
+// Timeout is the effective timeout applied to one gh call.
+func (c *Client) Timeout() time.Duration {
+	if c.timeout > 0 {
+		return c.timeout
+	}
+	return defaultTimeout
 }

@@ -82,11 +82,12 @@ func NewDefaultServiceWithConfig(repoRoot string, repoSvc *repository.Service, c
 		NewSecurityCheck(repoRoot, repoSvc, gitClient, cfg.Security.AllowPaths),
 	}
 	if cfg.GitHub.Client != nil {
-		tools = append(tools, NewGitHubOps(cfg.GitHub.Client, gitClient, GitHubOptions{
+		client := cfg.GitHub.Client.WithTimeout(cfg.GitHub.Timeout)
+		tools = append(tools, NewGitHubOps(client, gitClient, GitHubOptions{
 			DefaultMerge:        cfg.GitHub.DefaultMerge,
 			RequireConfirmMerge: cfg.GitHub.RequireConfirmMerge,
 			ProtectedBranches:   cfg.GitHub.ProtectedBranches,
-		}), NewPRReview(cfg.GitHub.Client, gitClient, cfg.Refactor.Limits, cfg.ReviewSignature))
+		}), NewPRReview(client, gitClient, cfg.Refactor.Limits, cfg.ReviewSignature))
 	}
 	guard := &commitGuard{client: gitClient, repoSvc: repoSvc, root: repoRoot, allow: cfg.Security.AllowPaths}
 	if cfg.Journal != nil {

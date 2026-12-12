@@ -69,6 +69,61 @@ func TestPRMutations(t *testing.T) {
 	assert.ErrorIs(t, client.PRComment(ctx, 42, " "), gh.ErrForbidden)
 }
 
+func TestPRCreateIsNonInteractive(t *testing.T) {
+	client := fakeGH(t, "promptcreate").WithTimeout(3 * time.Second)
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "gh.log")
+	bodyPath := filepath.Join(dir, "body.md")
+	t.Setenv("FAKE_GH_LOG", logPath)
+	t.Setenv("FAKE_GH_BODY", bodyPath)
+
+	pr, err := client.PRCreate(context.Background(), gh.PRCreateOptions{
+		Title: "Add GitHub integration", Body: "hello\nworld", Head: "feat/x", Base: "main",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 42, pr.Number)
+
+	logged, err := os.ReadFile(logPath)
+	require.NoError(t, err)
+	calls := string(logged)
+	assert.Contains(t, calls, "pr list --state open --limit 1")
+	assert.Contains(t, calls, "--head feat/x")
+	assert.Contains(t, calls, "pr create --repo acme/demo --head acme:feat/x")
+	assert.Contains(t, calls, "--base main")
+	assert.Contains(t, calls, "--body-file ")
+	assert.NotContains(t, calls, "--body hello")
+
+	body, err := os.ReadFile(bodyPath)
+	require.NoError(t, err)
+	assert.Equal(t, "hello\nworld", string(body))
+}
+
+func TestPRCreateReturnsExistingPullRequest(t *testing.T) {
+	client := fakeGH(t, "existing")
+	dir := t.TempDir()
+	logPath := filepath.Join(dir, "gh.log")
+	t.Setenv("FAKE_GH_LOG", logPath)
+
+	pr, err := client.PRCreate(context.Background(), gh.PRCreateOptions{
+		Title: "Add GitHub integration", Body: "body", Head: "feat/x", Base: "main",
+	})
+	require.NoError(t, err)
+	assert.Equal(t, 7, pr.Number)
+
+	logged, err := os.ReadFile(logPath)
+	require.NoError(t, err)
+	assert.NotContains(t, string(logged), "pr create", "an open pull request must not be created twice")
+}
+
+func TestPRCreateTimeout(t *testing.T) {
+	client := fakeGH(t, "slowcreate").WithTimeout(100 * time.Millisecond)
+	_, err := client.PRCreate(context.Background(), gh.PRCreateOptions{
+		Title: "Add GitHub integration", Body: "body", Head: "feat/x", Base: "main",
+	})
+	require.Error(t, err)
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+}
+
 func TestRunsAndFailedLogs(t *testing.T) {
 	client := fakeGH(t, "ok")
 	ctx := context.Background()
