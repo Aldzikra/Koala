@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/aldzikra/koala/internal/journal"
 	"github.com/aldzikra/koala/pkg/git"
 	"github.com/aldzikra/koala/pkg/llm"
 )
@@ -17,59 +18,80 @@ type GitOpsTool struct {
 	spec
 	gitClient *git.Client
 	policy    GitOpsPolicy
+	journal   *journal.Service
 }
 
-// NewGitOps creates the advanced git tool.
-func NewGitOps(gitClient *git.Client, policy GitOpsPolicy) *GitOpsTool {
+// NewGitOps creates the advanced git tool. An optional journal records resets
+// with the backup refs their undo needs.
+func NewGitOps(gitClient *git.Client, policy GitOpsPolicy, journals ...*journal.Service) *GitOpsTool {
 	if policy.ProtectedBranches == nil {
 		policy.ProtectedBranches = DefaultGitOpsPolicy().ProtectedBranches
 	}
+	var svc *journal.Service
+	if len(journals) > 0 {
+		svc = journals[0]
+	}
 	return &GitOpsTool{
-		spec: spec{
-			name:        "git_ops",
-			description: "Advanced git workflows: inspect diffs and hunks, stage per hunk, manage branches and stashes, resolve conflicts, summarize pull requests, read blame and list backups",
-			// RequiresConfirmation is true so plan mode and the HTTP API treat
-			// this tool as a writer. Actual prompts use NeedsConfirmation,
-			// which allows read-only actions without approval.
-			confirm: true,
-			schema: &llm.Schema{
-				Type: llm.SchemaObject,
-				Properties: map[string]*llm.Schema{
-					"action": {
-						Type: llm.SchemaString,
-						Enum: []string{
-							"analyze_diff", "hunks", "stage_hunks", "unstage", "split_commits",
-							"semantic_commit", "branch", "stash", "conflicts", "pr_summary",
-							"blame_context", "backups",
-						},
-						Description: "The advanced git workflow to run",
-					},
-					"staged":       {Type: llm.SchemaBoolean, Description: "Use the index instead of the working tree (analyze_diff, hunks)"},
-					"path":         {Type: llm.SchemaString, Description: "Repository-relative file path (hunks, conflicts, blame_context, stage_hunks, unstage)"},
-					"hunk_indexes": {Type: llm.SchemaArray, Items: &llm.Schema{Type: llm.SchemaInteger}, Description: "Zero-based hunk indexes to stage or unstage; empty means the whole file"},
-					"paths":        {Type: llm.SchemaArray, Items: &llm.Schema{Type: llm.SchemaString}, Description: "Repository-relative paths to stage or unstage entirely"},
-					"message":      {Type: llm.SchemaString, Description: "Commit message (semantic_commit)"},
-					"sub": {
-						Type:        llm.SchemaString,
-						Enum:        []string{"list", "create", "switch", "rename", "delete", "show", "push", "apply", "pop", "drop"},
-						Description: "Sub-action for branch and stash",
-					},
-					"name":       {Type: llm.SchemaString, Description: "Branch name, or stash message when pushing a stash"},
-					"new_name":   {Type: llm.SchemaString, Description: "New branch name (branch rename)"},
-					"ref":        {Type: llm.SchemaString, Description: "Stash reference, for example stash@{0}"},
-					"base":       {Type: llm.SchemaString, Description: "Base branch or ref for pr_summary; defaults to the upstream branch, then main, then master"},
-					"start_line": {Type: llm.SchemaInteger, Description: "First line for blame_context"},
-					"end_line":   {Type: llm.SchemaInteger, Description: "Last line for blame_context (at most 200 lines)"},
-					"confirm_text": {
-						Type:        llm.SchemaString,
-						Description: "Exact branch name required to force-delete an unmerged branch with destructive actions enabled",
-					},
-				},
-				Required: []string{"action"},
-			},
-		},
+		spec:      gitOpsSpec(),
 		gitClient: gitClient,
 		policy:    policy,
+		journal:   svc,
+	}
+}
+
+// gitOpsSpec is the tool declaration, split out to keep the constructor small.
+func gitOpsSpec() spec {
+	return spec{
+		name:        "git_ops",
+		description: "Advanced git workflows: inspect diffs and hunks, stage per hunk, manage branches and stashes, resolve conflicts, summarize pull requests, read blame and list backups",
+		// RequiresConfirmation is true so plan mode and the HTTP API treat
+		// this tool as a writer. Actual prompts use NeedsConfirmation,
+		// which allows read-only actions without approval.
+		confirm: true,
+		schema: &llm.Schema{
+			Type: llm.SchemaObject,
+			Properties: map[string]*llm.Schema{
+				"action": {
+					Type: llm.SchemaString,
+					Enum: []string{
+						"analyze_diff", "hunks", "stage_hunks", "unstage", "split_commits",
+						"semantic_commit", "branch", "stash", "conflicts", "pr_summary",
+						"blame_context", "backups", "reset",
+					},
+					Description: "The advanced git workflow to run",
+				},
+				"staged":       {Type: llm.SchemaBoolean, Description: "Use the index instead of the working tree (analyze_diff, hunks)"},
+				"path":         {Type: llm.SchemaString, Description: "Repository-relative file path (hunks, conflicts, blame_context, stage_hunks, unstage)"},
+				"hunk_indexes": {Type: llm.SchemaArray, Items: &llm.Schema{Type: llm.SchemaInteger}, Description: "Zero-based hunk indexes to stage or unstage; empty means the whole file"},
+				"paths":        {Type: llm.SchemaArray, Items: &llm.Schema{Type: llm.SchemaString}, Description: "Repository-relative paths to stage or unstage entirely"},
+				"message":      {Type: llm.SchemaString, Description: "Commit message (semantic_commit)"},
+				"sub": {
+					Type:        llm.SchemaString,
+					Enum:        []string{"list", "create", "switch", "rename", "delete", "show", "push", "apply", "pop", "drop"},
+					Description: "Sub-action for branch and stash",
+				},
+				"name":       {Type: llm.SchemaString, Description: "Branch name, or stash message when pushing a stash"},
+				"new_name":   {Type: llm.SchemaString, Description: "New branch name (branch rename)"},
+				"ref":        {Type: llm.SchemaString, Description: "Stash reference, for example stash@{0}"},
+				"base":       {Type: llm.SchemaString, Description: "Base branch or ref for pr_summary; defaults to the upstream branch, then main, then master"},
+				"start_line": {Type: llm.SchemaInteger, Description: "First line for blame_context"},
+				"end_line":   {Type: llm.SchemaInteger, Description: "Last line for blame_context (at most 200 lines)"},
+				"mode": {
+					Type:        llm.SchemaString,
+					Enum:        []string{"soft", "mixed", "hard", "keep"},
+					Description: "Reset mode (reset)",
+				},
+				"target": {
+					Type:        llm.SchemaString,
+					Description: "Ref to reset to; defaults to HEAD (reset)",
+				},
+				"confirm_text": {
+					Type:        llm.SchemaString,
+					Description: "Exact branch name required for a hard reset, or for a soft/mixed reset of pushed commits",
+				},
+			},
+			Required: []string{"action"},
+		},
 	}
 }
 
@@ -88,6 +110,8 @@ type gitOpsArgs struct {
 	StartLine   int      `json:"start_line"`
 	EndLine     int      `json:"end_line"`
 	ConfirmText string   `json:"confirm_text"`
+	Mode        string   `json:"mode"`
+	Target      string   `json:"target"`
 }
 
 // NeedsConfirmation keeps read-only actions (diff inspection, conflicts,
@@ -100,6 +124,8 @@ func (t *GitOpsTool) NeedsConfirmation(raw json.RawMessage) bool {
 	switch strings.TrimSpace(in.Action) {
 	case "analyze_diff", "hunks", "split_commits", "conflicts", "pr_summary", "blame_context", "backups":
 		return false
+	case "reset":
+		return true
 	case "branch":
 		switch strings.TrimSpace(in.Sub) {
 		case "", "list":
@@ -115,6 +141,17 @@ func (t *GitOpsTool) NeedsConfirmation(raw json.RawMessage) bool {
 	default:
 		return true
 	}
+}
+
+// RequiresExplicitApproval makes a hard reset ask again even in allow-all
+// mode; no mode lets it run unasked.
+func (t *GitOpsTool) RequiresExplicitApproval(raw json.RawMessage) bool {
+	in, err := decodeArgs[gitOpsArgs](raw)
+	if err != nil {
+		return true
+	}
+	return strings.TrimSpace(in.Action) == "reset" &&
+		strings.EqualFold(strings.TrimSpace(in.Mode), "hard")
 }
 
 // gitOpsHandler runs one git_ops action.
@@ -134,6 +171,7 @@ func (t *GitOpsTool) handlers() map[string]gitOpsHandler {
 		"pr_summary":      t.prSummary,
 		"blame_context":   t.blameContext,
 		"backups":         t.backups,
+		"reset":           t.reset,
 	}
 }
 

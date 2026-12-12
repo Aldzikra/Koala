@@ -59,6 +59,19 @@ type Change struct {
 	Files     []File   `json:"files,omitempty"`
 	Stash     *Stash   `json:"stash,omitempty"`
 	Committed []string `json:"committed,omitempty"`
+	Reset     *Reset   `json:"reset,omitempty"`
+}
+
+// Reset is a git reset that moved HEAD. Before is the old tip, After the new
+// one, and Branch the checked out branch it moved. Backup names the ref holding
+// the old tip; Worktree names the ref holding the discarded index and files.
+type Reset struct {
+	Mode     string `json:"mode"`
+	Branch   string `json:"branch,omitempty"`
+	Before   string `json:"before"`
+	After    string `json:"after"`
+	Backup   string `json:"backup,omitempty"`
+	Worktree string `json:"worktree,omitempty"`
 }
 
 // Move is a change of the checked out branch.
@@ -101,7 +114,7 @@ type Stash struct {
 
 // Empty reports whether nothing changed.
 func (c Change) Empty() bool {
-	return c.Head == nil && c.Stash == nil &&
+	return c.Head == nil && c.Stash == nil && c.Reset == nil &&
 		len(c.Refs) == 0 && len(c.Index) == 0 && len(c.Files) == 0
 }
 
@@ -134,6 +147,11 @@ func (c Change) Invert() Change {
 		stash.Op = stashInverse[stash.Op]
 		out.Stash = &stash
 	}
+	if c.Reset != nil {
+		reset := *c.Reset
+		reset.Before, reset.After = reset.After, reset.Before
+		out.Reset = &reset
+	}
 	return out
 }
 
@@ -157,6 +175,9 @@ func (c Change) Objects() map[string]bool {
 	}
 	if c.Stash != nil {
 		objects["stash"] = true
+	}
+	if c.Reset != nil {
+		objects["head"] = true
 	}
 	return objects
 }

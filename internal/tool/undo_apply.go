@@ -14,9 +14,14 @@ import (
 )
 
 // apply assumes check passed. It orders ref work so that a branch exists before
-// HEAD moves to it and is deleted only after HEAD left it.
-func (u *UndoTool) apply(ctx context.Context, c *journal.Change) error {
+// HEAD moves to it and is deleted only after HEAD left it. undo says which way
+// the change is applied, so a hard reset only restores its worktree backup on
+// the way back.
+func (u *UndoTool) apply(ctx context.Context, c *journal.Change, undo bool) error {
 	if err := u.applyRefs(ctx, *c); err != nil {
+		return err
+	}
+	if err := u.applyReset(ctx, c.Reset, undo); err != nil {
 		return err
 	}
 	for _, f := range c.Files {
@@ -30,6 +35,34 @@ func (u *UndoTool) apply(ctx context.Context, c *journal.Change) error {
 		}
 	}
 	return u.applyStash(ctx, c)
+}
+
+// applyReset moves HEAD for a reset entry. A hard reset restores the saved
+// index and files only when it is being undone; redoing it discards them again.
+func (u *UndoTool) applyReset(ctx context.Context, r *journal.Reset, undo bool) error {
+	if r == nil {
+		return nil
+	}
+	client := u.repo.client
+	switch r.Mode {
+	case "hard":
+		if err := client.Reset(ctx, "hard", r.After, nil); err != nil {
+			return err
+		}
+		if r.Worktree == "" || !undo {
+			return nil
+		}
+		sha, err := client.ResolveRef(ctx, r.Worktree)
+		if err != nil {
+			return err
+		}
+		return client.StashApplyIndexed(ctx, sha)
+	case "keep":
+		return client.Reset(ctx, "keep", r.After, nil)
+	default:
+		// soft stops here. mixed restores its index entries in apply's loop.
+		return client.Reset(ctx, "soft", r.After, nil)
+	}
 }
 
 // renameOf pairs a removed and a created branch with the same tip.

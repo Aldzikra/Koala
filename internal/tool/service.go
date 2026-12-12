@@ -76,7 +76,7 @@ func NewDefaultServiceWithConfig(repoRoot string, repoSvc *repository.Service, c
 		NewGitFetch(gitClient),
 		NewGitPush(gitClient, policy),
 		NewGitPull(gitClient),
-		NewGitOps(gitClient, policy),
+		NewGitOps(gitClient, policy, cfg.Journal),
 		NewReadme(repoRoot, repoSvc, gitClient, prompts.FS),
 		NewWorkflowGenerate(repoRoot, repoSvc, gitClient, prompts.FS),
 		NewSecurityCheck(repoRoot, repoSvc, gitClient, cfg.Security.AllowPaths),

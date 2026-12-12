@@ -14,6 +14,7 @@ var commands = []menuItem{
 	{"/commit", "commit staged changes (optional: message)"},
 	{"/push", "push the current branch"},
 	{"/pull", "pull the current branch"},
+	{"/reset", "reset the branch safely (soft, mixed, hard, keep)"},
 	{"/readme", "generate README.md (optional: template)"},
 	{"/refactor", "inspect, plan, edit in small steps, then run checks"},
 	{"/docs", "scan documentation gaps, then write docs"},
@@ -37,6 +38,9 @@ var commands = []menuItem{
 
 func (m *model) handleKey(msg tea.KeyMsg) tea.Cmd {
 	m.editor.hint = ""
+	if m.pager.active {
+		return m.pagerKey(msg)
+	}
 	if m.dialog != nil {
 		return m.dialogKey(msg)
 	}

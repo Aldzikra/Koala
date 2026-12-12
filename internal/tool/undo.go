@@ -193,7 +193,7 @@ func (u *UndoTool) undo(ctx context.Context, in undoArgs) (string, error) {
 	}
 	u.entry, u.ofConflict = entry.ID, entry.Tool == conflictTool
 	change := entry.Data.Invert()
-	err = u.check(ctx, change)
+	err = u.check(ctx, change, true)
 	var pushed pushedError
 	if errors.As(err, &pushed) && in.Revert {
 		return u.revert(ctx, entry, pushed.sha)
@@ -201,7 +201,7 @@ func (u *UndoTool) undo(ctx context.Context, in undoArgs) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	if err := u.apply(ctx, &change); err != nil {
+	if err := u.apply(ctx, &change, true); err != nil {
 		return "", fmt.Errorf("undo #%d failed: %w", entry.ID, err)
 	}
 	id, err := u.journal.Record(ctx, journal.Entry{
@@ -241,10 +241,10 @@ func (u *UndoTool) redo(ctx context.Context, _ undoArgs) (string, error) {
 	}
 	u.entry, u.ofConflict = entry.ID, entry.Tool == conflictTool
 	change := entry.Data
-	if err := u.check(ctx, change); err != nil {
+	if err := u.check(ctx, change, false); err != nil {
 		return "", err
 	}
-	if err := u.apply(ctx, &change); err != nil {
+	if err := u.apply(ctx, &change, false); err != nil {
 		return "", fmt.Errorf("redo #%d failed: %w", entry.ID, err)
 	}
 	err = errors.Join(

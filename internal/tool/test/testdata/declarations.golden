@@ -631,7 +631,8 @@
             "conflicts",
             "pr_summary",
             "blame_context",
-            "backups"
+            "backups",
+            "reset"
           ],
           "Required": null
         },
@@ -645,7 +646,7 @@
         },
         "confirm_text": {
           "Type": "STRING",
-          "Description": "Exact branch name required to force-delete an unmerged branch with destructive actions enabled",
+          "Description": "Exact branch name required for a hard reset, or for a soft/mixed reset of pushed commits",
           "Properties": null,
           "Items": null,
           "Enum": null,
@@ -680,6 +681,19 @@
           "Properties": null,
           "Items": null,
           "Enum": null,
+          "Required": null
+        },
+        "mode": {
+          "Type": "STRING",
+          "Description": "Reset mode (reset)",
+          "Properties": null,
+          "Items": null,
+          "Enum": [
+            "soft",
+            "mixed",
+            "hard",
+            "keep"
+          ],
           "Required": null
         },
         "name": {
@@ -762,6 +776,14 @@
             "pop",
             "drop"
           ],
+          "Required": null
+        },
+        "target": {
+          "Type": "STRING",
+          "Description": "Ref to reset to; defaults to HEAD (reset)",
+          "Properties": null,
+          "Items": null,
+          "Enum": null,
           "Required": null
         }
       },

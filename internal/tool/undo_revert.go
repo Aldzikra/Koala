@@ -82,7 +82,7 @@ func (u *UndoTool) Preview(ctx context.Context, raw json.RawMessage) (Preview, e
 	preview := Preview{Notes: []string{fmt.Sprintf("%s #%d %s: %s", in.Action, entry.ID, entry.Tool, entry.Summary)}}
 	preview.Notes = append(preview.Notes, restoreNotes(change)...)
 	preview.Patch = call.filePatch(change)
-	err = call.check(ctx, change)
+	err = call.check(ctx, change, true)
 	var pushed pushedError
 	if errors.As(err, &pushed) && in.Revert {
 		preview.Notes = append(preview.Notes, "pushed: creates a revert commit for "+shortSHA(pushed.sha))

@@ -88,6 +88,10 @@ func gitOpsScope(in journalArgs) journalScope {
 	case "stash":
 		scope.action = in.Action + " " + in.Sub
 		scope.stash = in.Sub == "push" || in.Sub == "pop" || in.Sub == "drop" || in.Sub == "apply"
+	case "reset":
+		// The reset handler journals itself: it needs the backup refs and the
+		// stash commit, which a plain snapshot cannot express.
+		return journalScope{}
 	}
 	return scope
 }

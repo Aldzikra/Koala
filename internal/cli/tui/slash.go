@@ -43,6 +43,9 @@ func (m *model) submit(text string) tea.Cmd {
 
 // runCommand dispatches one slash command.
 func (m *model) runCommand(name, rest string) tea.Cmd {
+	if cmd, handled := m.promptCommand(name, rest); handled {
+		return cmd
+	}
 	switch name {
 	case "/copy":
 		m.CopyAnswer()
@@ -63,22 +66,31 @@ func (m *model) runCommand(name, rest string) tea.Cmd {
 		return m.begin(func(ctx context.Context) (<-chan assistant.Event, error) {
 			return m.app.GitTurn(ctx, name, strings.TrimSpace(rest))
 		})
-	case "/readme":
-		return m.ask(readmeMessage(rest))
-	case "/refactor":
-		return m.ask(refactorMessage(rest))
-	case "/docs":
-		return m.ask(docsMessage(rest))
-	case "/cleanup":
-		return m.ask(cleanupMessage(rest))
-	case "/security":
-		return m.ask(securityMessage)
-	case "/pr", "/checks", "/ci", "/review":
-		return m.ask(githubMessage(name, rest))
 	default:
 		return m.runJournalCommand(name, rest)
 	}
 	return nil
+}
+
+// promptCommand starts the slash commands that only send a prompt.
+func (m *model) promptCommand(name, rest string) (tea.Cmd, bool) {
+	switch name {
+	case "/reset":
+		return m.ask(resetMessage(rest)), true
+	case "/readme":
+		return m.ask(readmeMessage(rest)), true
+	case "/refactor":
+		return m.ask(refactorMessage(rest)), true
+	case "/docs":
+		return m.ask(docsMessage(rest)), true
+	case "/cleanup":
+		return m.ask(cleanupMessage(rest)), true
+	case "/security":
+		return tea.Batch(m.ask(securityMessage), m.loadSecurity()), true
+	case "/pr", "/checks", "/ci", "/review":
+		return m.ask(githubMessage(name, rest)), true
+	}
+	return nil, false
 }
 
 // ask starts a turn with a prompt built by a slash command.
@@ -165,6 +177,16 @@ func cleanupMessage(rest string) string {
 	default:
 		return fmt.Sprintf("Call github_ops with action=branch_cleanup and branch=%q, then report what was deleted.", target)
 	}
+}
+
+// resetMessage builds the agent prompt for /reset. Without a mode the model
+// must ask instead of guessing, because the modes keep different things.
+func resetMessage(rest string) string {
+	rest = strings.TrimSpace(rest)
+	if rest == "" {
+		return "The developer asked to reset this branch but did not name a mode. Explain in one line each: soft keeps changes staged, mixed keeps changes in the files (unstaged), hard discards commits AND uncommitted changes, and keep moves history but preserves local changes when safe. Ask which mode and which ref, then call git_ops with action=reset only after they answer. Never suggest hard unless they ask for it."
+	}
+	return fmt.Sprintf("Call git_ops with action=reset for %q. Show the approval card, state exactly what will be kept or discarded, and mention that /undo restores the backup. Use hard only when the developer explicitly asked to discard work.", rest)
 }
 
 // refactorMessage builds the agent prompt for /refactor.

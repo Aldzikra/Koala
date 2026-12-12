@@ -27,7 +27,7 @@ func changed(format string, args ...any) error {
 	return fmt.Errorf("refused: "+format+"; %w", append(args, errNoForce)...)
 }
 
-func (u *UndoTool) check(ctx context.Context, c journal.Change) error {
+func (u *UndoTool) check(ctx context.Context, c journal.Change, undo bool) error {
 	checks := []func(context.Context, journal.Change) error{
 		u.checkRefs, u.checkIndex, u.checkFiles, u.checkStash, u.checkSecrets,
 	}
@@ -36,7 +36,7 @@ func (u *UndoTool) check(ctx context.Context, c journal.Change) error {
 			return err
 		}
 	}
-	return nil
+	return u.checkReset(ctx, c, undo)
 }
 
 func (u *UndoTool) checkRefs(ctx context.Context, c journal.Change) error {
@@ -100,6 +100,61 @@ func refState(sha string) string {
 		return "missing"
 	}
 	return "at " + shortSHA(sha)
+}
+
+// checkReset verifies the branch is still where the reset left it and that a
+// hard reset's worktree backup can be applied cleanly.
+func (u *UndoTool) checkReset(ctx context.Context, c journal.Change, undo bool) error {
+	r := c.Reset
+	if r == nil {
+		return nil
+	}
+	if r.After == "" {
+		return changed("the reset entry has no target commit")
+	}
+	head, err := u.repo.client.ResolveRef(ctx, "HEAD")
+	if err != nil {
+		return err
+	}
+	if r.Before != "" && head != r.Before {
+		return changed("HEAD moved from %s to %s since the reset", shortSHA(r.Before), shortSHA(head))
+	}
+	if r.Branch != "" {
+		branch, err := u.repo.client.CurrentBranch(ctx)
+		if err != nil {
+			return err
+		}
+		if branch != r.Branch {
+			return changed("HEAD is on %q, expected %q", branch, r.Branch)
+		}
+	}
+	if _, err := u.repo.client.ResolveRef(ctx, r.After); err != nil {
+		return changed("the target commit %s is gone", shortSHA(r.After))
+	}
+	return u.checkWorktree(ctx, r, undo)
+}
+
+// checkWorktree makes sure a hard reset undo can overwrite the files without
+// losing newer edits. Untracked files are left alone. Redo discards the restored
+// files on purpose, so it needs no clean tree.
+func (u *UndoTool) checkWorktree(ctx context.Context, r *journal.Reset, undo bool) error {
+	if r.Worktree == "" || !undo {
+		return nil
+	}
+	if _, err := u.repo.client.ResolveRef(ctx, r.Worktree); err != nil {
+		return changed("the worktree backup %s is gone", r.Worktree)
+	}
+	out, err := u.repo.client.Status(ctx)
+	if err != nil {
+		return err
+	}
+	for _, line := range strings.Split(out, "\n") {
+		line = strings.TrimSpace(line)
+		if line != "" && !strings.HasPrefix(line, "??") {
+			return changed("the working tree has newer changes; commit or stash them first")
+		}
+	}
+	return nil
 }
 
 func (u *UndoTool) checkIndex(ctx context.Context, c journal.Change) error {
